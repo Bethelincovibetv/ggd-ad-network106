@@ -76,6 +76,8 @@ const AdRotator = () => {
         ad_type: isWatch ? 'watch' : 'banner',
         target_state: adData.targetState && adData.targetState !== 'all' ? adData.targetState : null,
         expires_at: isWatch ? null : endDate.toISOString(),
+        animation_type: isWatch ? 'none' : adData.animationType,
+        creative_meta: isWatch ? {} : { reveal_message: adData.revealMessage || '' },
         deduct_credits: false,
         youtube_url: isWatch ? adData.youtubeUrl : null,
         watch_duration_seconds: isWatch ? adData.watchDurationSeconds : null,

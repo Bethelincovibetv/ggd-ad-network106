@@ -100,10 +100,12 @@ export type Database = {
       ads: {
         Row: {
           ad_type: string
+          animation_type: string
           approved: boolean
           budget_credits: number | null
           clicks: number | null
           created_at: string
+          creative_meta: NonNullable<Json>
           description: string | null
           expires_at: string | null
           id: string
@@ -122,10 +124,12 @@ export type Database = {
         ComputedFields: never
         Insert: {
           ad_type?: string
+          animation_type?: string
           approved?: boolean
           budget_credits?: number | null
           clicks?: number | null
           created_at?: string
+          creative_meta?: NonNullable<Json>
           description?: string | null
           expires_at?: string | null
           id?: string
@@ -143,10 +147,12 @@ export type Database = {
         }
         Update: {
           ad_type?: string
+          animation_type?: string
           approved?: boolean
           budget_credits?: number | null
           clicks?: number | null
           created_at?: string
+          creative_meta?: NonNullable<Json>
           description?: string | null
           expires_at?: string | null
           id?: string

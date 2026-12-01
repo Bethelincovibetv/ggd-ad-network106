@@ -13,6 +13,8 @@ import { NIGERIAN_STATES } from "@/utils/nigerianStates";
 import { MarketingLinkGeneratorModal } from "@/components/MarketingLinkGeneratorModal";
 import YouTubeEmbed from "@/components/YouTubeEmbed";
 import { generateBannerIdempotencyKey } from "@/lib/bannerAds";
+import { AdAnimationType } from "@/lib/adAnimation";
+import AnimatedBannerCreative from "@/components/AnimatedBannerCreative";
 
 interface AdCreationFormProps {
   onAdCreated: (adData: any) => Promise<boolean | void> | boolean | void;
@@ -34,6 +36,8 @@ const AdCreationForm: React.FC<AdCreationFormProps> = ({ onAdCreated, onCancel, 
     isActive: true,
     targetState: 'all',
     adType: 'banner' as 'banner' | 'watch',
+    animationType: 'none' as AdAnimationType,
+    revealMessage: '',
     youtubeUrl: '',
     watchDurationSeconds: 30,
     rewardCredits: 5,
@@ -454,6 +458,61 @@ const AdCreationForm: React.FC<AdCreationFormProps> = ({ onAdCreated, onCancel, 
                 </Button>
               )}
             </div>
+
+            <section className="space-y-3 rounded-xl border border-border bg-muted/20 p-3" aria-label="Animation style">
+              <div>
+                <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Animation style</Label>
+                <p className="mt-1 text-xs text-muted-foreground">Choose a lightweight effect for your banner. Static is the default.</p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { value: 'none' as const, label: 'Static', detail: 'Classic banner' },
+                  { value: 'pulse_glow' as const, label: 'Pulse', detail: 'Subtle attention' },
+                  { value: 'cube_3d' as const, label: '3D showcase', detail: 'Rotating panels' },
+                  { value: 'scratch_reveal' as const, label: 'Tap to reveal', detail: 'Interactive offer' },
+                ].map((option) => (
+                  <Button
+                    key={option.value}
+                    type="button"
+                    variant={newAd.animationType === option.value ? 'default' : 'outline'}
+                    aria-pressed={newAd.animationType === option.value}
+                    onClick={() => setNewAd({ ...newAd, animationType: option.value })}
+                    className="h-auto min-h-14 justify-start px-3 py-2 text-left"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-xs font-semibold">{option.label}</span>
+                      <span className="block text-[10px] font-normal opacity-75">{option.detail}</span>
+                    </span>
+                  </Button>
+                ))}
+              </div>
+              {newAd.animationType === 'scratch_reveal' && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="reveal-message" className="text-xs">Message revealed on tap (optional)</Label>
+                  <Input
+                    id="reveal-message"
+                    maxLength={180}
+                    value={newAd.revealMessage}
+                    onChange={(event) => setNewAd({ ...newAd, revealMessage: event.target.value })}
+                    placeholder="Use your own offer or campaign message"
+                    className="h-10"
+                  />
+                </div>
+              )}
+              <div className="overflow-hidden rounded-lg border border-border bg-background">
+                <AnimatedBannerCreative
+                  key={`${newAd.animationType}-${newAd.title}-${newAd.revealMessage}`}
+                  ad={{
+                    title: newAd.title || 'Your campaign headline',
+                    description: newAd.description || 'Your campaign message appears here.',
+                    image_url: newAd.imageUrl || null,
+                    animation_type: newAd.animationType,
+                    creative_meta: { reveal_message: newAd.revealMessage },
+                  }}
+                />
+              </div>
+            </section>
+
             <div className="flex gap-2.5">
               <Button variant="outline" onClick={() => setStep(1)} className="flex-1 h-12 rounded-2xl text-sm font-semibold border-border/40">Back</Button>
               <Button

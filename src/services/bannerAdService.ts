@@ -8,6 +8,7 @@ import {
   normalizeIdempotencyKey,
   resolveIdempotencyHeaders,
 } from "@/lib/bannerAds";
+import { normalizeAdAnimationType, normalizeAdCreativeMeta } from "@/lib/adAnimation";
 
 export interface CreateBannerAdInput {
   idempotencyKey?: string;
@@ -29,6 +30,8 @@ export interface CreateBannerAdInput {
   watch_duration_seconds?: number | null;
   reward_credits?: number | null;
   budget_credits?: number | null;
+  animation_type?: string | null;
+  creative_meta?: unknown;
 }
 
 export interface CreateBannerAdResult {
@@ -111,6 +114,11 @@ export async function createBannerAdIdempotent(
 
     const requestBody = {
       ...input,
+      animation_type: normalizeAdAnimationType(input.animation_type),
+      creative_meta: normalizeAdCreativeMeta(
+        input.creative_meta,
+        normalizeAdAnimationType(input.animation_type),
+      ),
       idempotency_key: key,
     };
 
@@ -178,6 +186,8 @@ export async function createBannerAdIdempotent(
         : input.expires_at ?? new Date(Date.now() + durationDays * 86400000).toISOString();
 
     try {
+      const animationType = normalizeAdAnimationType(input.animation_type);
+      if (animationType !== "none") throw new Error("Use direct insert for animated banners");
       const { data: rpcData, error: rpcError } = await (supabase as any).rpc(
         "create_banner_ad_idempotent",
         {
@@ -252,6 +262,11 @@ export async function createBannerAdIdempotent(
       is_active: input.is_active ?? true,
       approved: Boolean(input.approved),
       expires_at: computedExpiresAt,
+      animation_type: normalizeAdAnimationType(input.animation_type),
+      creative_meta: normalizeAdCreativeMeta(
+        input.creative_meta,
+        normalizeAdAnimationType(input.animation_type),
+      ),
     };
 
     if (input.ad_type === "watch") {
