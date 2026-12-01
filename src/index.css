@@ -424,7 +424,136 @@ All colors MUST be HSL.
   .btn-3d-orange:active,
   .btn-3d-purple:active,
   .btn-3d-blue:active,
-  .btn-3d-emerald:active {
+  .btn-3d-emerald:active,
+  .ggd-ad-pulse,
+  .ggd-ad-pulse-cta,
+  .ggd-cta-vibe,
+  .ggd-reveal-pop {
     transform: none !important;
+    animation: none !important;
   }
 }
+
+/* ============================================================
+   GGD Ad Network Rich-Media Banner Animations
+   ============================================================ */
+
+@keyframes ggdAdPulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.35), 0 10px 26px -10px rgba(234, 88, 12, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(249, 115, 22, 0), 0 14px 34px -8px rgba(234, 88, 12, 0.55);
+  }
+}
+
+@keyframes ggdAdCtaRipple {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.55), 0 6px 16px rgba(234, 88, 12, 0.38);
+  }
+  50% {
+    transform: scale(1.04);
+    box-shadow: 0 0 0 8px rgba(255, 255, 255, 0), 0 10px 22px rgba(234, 88, 12, 0.5);
+  }
+}
+
+@keyframes ggdRevealPop {
+  0% {
+    opacity: 0.4;
+    transform: scale(0.9);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ggdCtaVibe {
+  0%, 72%, 100% {
+    transform: translateX(0) scale(1);
+  }
+  78% {
+    transform: translateX(-2px) scale(1.03);
+  }
+  84% {
+    transform: translateX(2px) scale(1.03);
+  }
+  90% {
+    transform: translateX(-1.5px) scale(1.02);
+  }
+  95% {
+    transform: translateX(1.5px) scale(1.02);
+  }
+}
+
+.ggd-ad-pulse {
+  animation: ggdAdPulseGlow 2.4s ease-in-out infinite;
+}
+
+.ggd-ad-pulse-cta {
+  animation: ggdAdCtaRipple 2s ease-in-out infinite;
+}
+
+.ggd-reveal-pop {
+  animation: ggdRevealPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ggd-cta-vibe {
+  animation: ggdCtaVibe 2.2s ease-in-out infinite;
+}
+
+.ggd-ad-cube-stage {
+  position: relative;
+  width: 100%;
+  height: 240px;
+  perspective: 950px;
+  overflow: hidden;
+  border-radius: 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .ggd-ad-cube-stage {
+    height: 270px;
+  }
+}
+
+.ggd-ad-cube {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.ggd-ad-cube-face {
+  position: absolute;
+  inset: 10px;
+  backface-visibility: hidden;
+  border-radius: 0.75rem;
+  border: 1px solid hsl(var(--border) / 0.85);
+  background: hsl(var(--card) / 0.96);
+  box-shadow: 0 12px 28px -12px rgba(15, 23, 42, 0.25);
+  overflow: hidden;
+}
+
+.ggd-ad-cube-face-1 {
+  transform: rotateY(0deg) translateZ(var(--ggd-cube-z, 150px));
+}
+
+.ggd-ad-cube-face-2 {
+  transform: rotateY(90deg) translateZ(var(--ggd-cube-z, 150px));
+}
+
+.ggd-ad-cube-face-3 {
+  transform: rotateY(180deg) translateZ(var(--ggd-cube-z, 150px));
+}
+
+.ggd-ad-cube-face-4 {
+  transform: rotateY(270deg) translateZ(var(--ggd-cube-z, 150px));
+}
+

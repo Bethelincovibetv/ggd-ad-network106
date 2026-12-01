@@ -160,59 +160,414 @@ const AdRotator = () => {
     const apiEndpoint = `${SUPABASE_URL}/functions/v1/serve-ads`;
 
     const rotatorHtml = `<!-- GGD Ad Network - Paste this anywhere on your site -->
-<div id="ggd-ad-rotator" style="max-width:300px;margin:20px auto;font-family:Arial,sans-serif;"></div>
+<div id="ggd-ad-rotator" style="max-width:340px;margin:20px auto;font-family:system-ui,-apple-system,Arial,sans-serif;"></div>
 <script>
 (function(){
-  var API = "${apiEndpoint}";
+  var API = ${JSON.stringify(apiEndpoint)};
   var container = document.getElementById("ggd-ad-rotator");
+  if (!container) return;
   var ads = [];
   var idx = 0;
+  var activeCleanup = null;
+  var rotateTimer = null;
+  var pauseUntil = 0;
 
   var style = document.createElement("style");
-  style.textContent = ".ggd-ad{border:1px solid #ddd;border-radius:10px;overflow:hidden;box-shadow:0 4px 8px rgba(0,0,0,.1);cursor:pointer;transition:all .3s}.ggd-ad:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,0,0,.15)}.ggd-ad img{width:100%;height:auto;max-height:360px;object-fit:contain;display:block;background:#f8fafc;margin:0 auto}.ggd-ad-body{padding:15px}.ggd-ad h3{font-size:18px;font-weight:bold;margin:0 0 8px;color:#333}.ggd-ad p{font-size:14px;color:#666;line-height:1.4;margin:0 0 12px}.ggd-cta{display:block;background:linear-gradient(45deg,#ea580c,#dc2626);color:#fff;padding:10px;border-radius:5px;text-align:center;font-weight:bold;font-size:14px;text-decoration:none}.ggd-cta:hover{background:linear-gradient(45deg,#dc2626,#b91c1c)}.ggd-foot{font-size:10px;color:#999;text-align:center;padding:5px;background:#f9f9f9}";
+  style.textContent = [
+    ".ggd-ad{position:relative;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 6px 18px rgba(15,23,42,.1);transition:transform .25s ease,box-shadow .25s ease}",
+    ".ggd-ad:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(15,23,42,.15)}",
+    ".ggd-ad-pulse{animation:ggdPulse 2.3s ease-in-out infinite;border-color:rgba(249,115,22,.5)}",
+    "@keyframes ggdPulse{0%,100%{box-shadow:0 0 0 0 rgba(249,115,22,.35),0 8px 20px rgba(234,88,12,.2)}50%{box-shadow:0 0 0 7px rgba(249,115,22,0),0 12px 28px rgba(234,88,12,.38)}}",
+    ".ggd-ad-img{width:100%;height:auto;max-height:320px;object-fit:contain;display:block;background:#f8fafc}",
+    ".ggd-ad-body{padding:14px}",
+    ".ggd-ad-title{font-size:16px;font-weight:800;margin:0 0 6px;color:#0f172a;line-height:1.3}",
+    ".ggd-ad-desc{font-size:13px;color:#475569;line-height:1.45;margin:0 0 12px}",
+    ".ggd-cta{display:block;background:linear-gradient(135deg,#f97316,#dc2626);color:#fff;padding:10px 14px;border-radius:8px;text-align:center;font-weight:800;font-size:13px;text-decoration:none;box-shadow:0 4px 12px rgba(220,38,38,.28)}",
+    ".ggd-cta-pulse{animation:ggdCtaRip 1.9s ease-in-out infinite}",
+    "@keyframes ggdCtaRip{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(249,115,22,.5)}50%{transform:scale(1.03);box-shadow:0 0 0 8px rgba(249,115,22,0)}}",
+    ".ggd-foot{font-size:10px;color:#64748b;text-align:center;padding:6px;background:#f8fafc;border-top:1px solid #f1f5f9}",
+    ".ggd-scratch-wrap{position:relative;min-height:220px;background:linear-gradient(135deg,#0f172a,#1e293b,#451a03);color:#fff;overflow:hidden;user-select:none}",
+    ".ggd-scratch-under{padding:14px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px}",
+    ".ggd-scratch-under img{max-height:110px;width:100%;object-fit:contain;border-radius:8px;background:rgba(0,0,0,.25)}",
+    ".ggd-scratch-prize{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid rgba(252,211,77,.6);background:rgba(245,158,11,.22);font-size:14px;font-weight:800;color:#fff}",
+    ".ggd-scratch-canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;z-index:2;transition:opacity .3s ease}",
+    ".ggd-scratch-confetti{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}",
+    ".ggd-scratch-badge{position:absolute;left:50%;top:55%;transform:translate(-50%,-50%);z-index:2;pointer-events:none;background:rgba(15,23,42,.88);color:#fde68a;border:1px solid rgba(252,211,77,.7);padding:7px 14px;border-radius:999px;font-size:12px;font-weight:800;white-space:nowrap;animation:ggdBounce 1.2s infinite}",
+    "@keyframes ggdBounce{0%,100%{transform:translate(-50%,-50%)}50%{transform:translate(-50%,-62%)}}",
+    ".ggd-cube-stage{position:relative;height:230px;perspective:850px;overflow:hidden;touch-action:pan-y;cursor:grab;user-select:none;background:#f8fafc}",
+    ".ggd-cube{position:relative;width:100%;height:100%;transform-style:preserve-3d}",
+    ".ggd-cube-face{position:absolute;inset:10px;backface-visibility:hidden;border-radius:10px;border:1px solid #e2e8f0;background:#fff;box-shadow:0 8px 20px rgba(15,23,42,.12);padding:12px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;overflow:hidden}",
+    ".ggd-cube-tip{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,.78);color:#fff;padding:4px 10px;border-radius:999px;font-size:10px;font-weight:700;pointer-events:none;white-space:nowrap}"
+  ].join("");
   document.head.appendChild(style);
 
+  function safeUrl(u){
+    if (typeof u !== "string") return "";
+    var t = u.trim();
+    return /^https?:\\/\\//i.test(t) ? t : "";
+  }
+
   function track(adId, evt) {
-    navigator.sendBeacon ? navigator.sendBeacon(API + "?ad_id=" + adId + "&event=" + evt) :
-      fetch(API + "?ad_id=" + adId + "&event=" + evt, {method:"GET"});
+    if (!adId) return;
+    var u = API + "?ad_id=" + encodeURIComponent(adId) + "&event=" + encodeURIComponent(evt);
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon(u);
+    } else {
+      fetch(u, { method: "GET" }).catch(function(){});
+    }
+  }
+
+  function openAd(ad) {
+    var href = safeUrl(ad.target_url);
+    if (!href) return;
+    track(ad.id, "click");
+    window.open(href, "_blank", "noopener,noreferrer");
+  }
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function buildScratchCard(ad, card) {
+    var wrap = el("div", "ggd-scratch-wrap");
+    var under = el("div", "ggd-scratch-under");
+    var imgSrc = safeUrl(ad.image_url);
+    if (imgSrc) {
+      var img = el("img");
+      img.loading = "lazy";
+      img.src = imgSrc;
+      img.alt = ad.title || "Sponsored reward";
+      under.appendChild(img);
+    }
+    under.appendChild(el("div", "ggd-ad-title", ad.title || ""));
+    under.lastChild.style.color = "#fde68a";
+    under.lastChild.style.fontSize = "13px";
+    var meta = ad.creative_meta && typeof ad.creative_meta === "object" ? ad.creative_meta : {};
+    var revealMsg = (typeof meta.reveal_message === "string" && meta.reveal_message.trim()) || ad.description || ad.title || "Special Offer Unlocked!";
+    under.appendChild(el("div", "ggd-scratch-prize", revealMsg));
+    var cta = el("a", "ggd-cta", "Claim Prize Now \\u2192");
+    cta.href = safeUrl(ad.target_url) || "#";
+    cta.target = "_blank";
+    cta.rel = "noopener noreferrer";
+    cta.style.width = "100%";
+    cta.style.boxSizing = "border-box";
+    cta.addEventListener("click", function(e){
+      e.stopPropagation();
+      track(ad.id, "click");
+    });
+    under.appendChild(cta);
+    wrap.appendChild(under);
+
+    var foil = el("canvas", "ggd-scratch-canvas");
+    var confetti = el("canvas", "ggd-scratch-confetti");
+    var badge = el("div", "ggd-scratch-badge", "\\ud83d\\udc49 Swipe/Scratch here to reveal!");
+    wrap.appendChild(foil);
+    wrap.appendChild(confetti);
+    wrap.appendChild(badge);
+    card.appendChild(wrap);
+
+    var revealed = false;
+    var drawing = false;
+    var lastPt = null;
+    var moves = 0;
+    var confettiRaf = 0;
+
+    function drawFoil() {
+      var w = Math.max(260, wrap.clientWidth || 300);
+      var h = Math.max(220, wrap.clientHeight || 220);
+      foil.width = w;
+      foil.height = h;
+      var ctx = foil.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return;
+      var g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, "#d1d5db");
+      g.addColorStop(0.5, "#e5e7eb");
+      g.addColorStop(1, "#9ca3af");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      var hg = ctx.createLinearGradient(w * 0.1, 0, w * 0.9, h);
+      hg.addColorStop(0.35, "rgba(255,255,255,0)");
+      hg.addColorStop(0.5, "rgba(255,255,255,0.48)");
+      hg.addColorStop(0.65, "rgba(255,255,255,0)");
+      ctx.fillStyle = hg;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "rgba(17,24,39,0.72)";
+      ctx.font = "800 13px system-ui,sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("\\ud83e\\ude99 SCRATCH TO UNBOX YOUR OFFER", w / 2, Math.round(h * 0.28));
+    }
+
+    function runConfetti() {
+      var w = Math.max(260, wrap.clientWidth || 300);
+      var h = Math.max(220, wrap.clientHeight || 220);
+      confetti.width = w;
+      confetti.height = h;
+      var cctx = confetti.getContext("2d");
+      if (!cctx) return;
+      var cols = ["#f59e0b","#ef4444","#10b981","#3b82f6","#fde047","#ffffff"];
+      var pts = [];
+      for (var i = 0; i < 48; i++) {
+        var ang = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.3;
+        var spd = 3 + Math.random() * 5;
+        pts.push({ x: w * 0.5, y: h * 0.45, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 1, s: 5 + Math.random() * 4, c: cols[i % cols.length], a: 1 });
+      }
+      function step() {
+        cctx.clearRect(0, 0, w, h);
+        var alive = 0;
+        for (var j = 0; j < pts.length; j++) {
+          var p = pts[j];
+          p.x += p.vx; p.y += p.vy; p.vy += 0.18; p.a -= 0.016;
+          if (p.a <= 0.02 || p.y > h + 16) continue;
+          alive++;
+          cctx.globalAlpha = p.a;
+          cctx.fillStyle = p.c;
+          cctx.fillRect(p.x, p.y, p.s, p.s * 0.6);
+        }
+        if (alive > 0) confettiRaf = requestAnimationFrame(step);
+        else cctx.clearRect(0, 0, w, h);
+      }
+      confettiRaf = requestAnimationFrame(step);
+    }
+
+    function scratch(cx, cy, start) {
+      if (revealed) return;
+      var ctx = foil.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return;
+      var r = foil.getBoundingClientRect();
+      var x = (cx - r.left) * (foil.width / (r.width || 1));
+      var y = (cy - r.top) * (foil.height / (r.height || 1));
+      ctx.save();
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.lineWidth = 56;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      if (!start && lastPt) {
+        ctx.beginPath();
+        ctx.moveTo(lastPt.x, lastPt.y);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(x, y, 28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      lastPt = { x: x, y: y };
+    }
+
+    function checkReveal() {
+      if (revealed) return;
+      var ctx = foil.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return;
+      var d = ctx.getImageData(0, 0, foil.width, foil.height).data;
+      var clr = 0, tot = 0;
+      for (var i = 3; i < d.length; i += 64) { tot++; if (d[i] < 32) clr++; }
+      if (tot && (clr / tot) >= 0.4) {
+        revealed = true;
+        drawing = false;
+        pauseUntil = Date.now() + 12000;
+        foil.style.opacity = "0";
+        foil.style.pointerEvents = "none";
+        badge.style.display = "none";
+        track(ad.id, "scratch_reveal");
+        runConfetti();
+      }
+    }
+
+    function getXY(ev) {
+      if (ev.touches && ev.touches[0]) return [ev.touches[0].clientX, ev.touches[0].clientY];
+      return [ev.clientX, ev.clientY];
+    }
+
+    function onStart(ev) {
+      if (revealed) return;
+      ev.preventDefault(); ev.stopPropagation();
+      pauseUntil = Date.now() + 10000;
+      badge.style.display = "none";
+      drawing = true;
+      var xy = getXY(ev);
+      scratch(xy[0], xy[1], true);
+      moves = 0;
+    }
+    function onMove(ev) {
+      if (!drawing || revealed) return;
+      ev.preventDefault(); ev.stopPropagation();
+      var xy = getXY(ev);
+      scratch(xy[0], xy[1], false);
+      if (++moves % 4 === 0) checkReveal();
+    }
+    function onEnd(ev) {
+      if (!drawing) return;
+      ev.preventDefault(); ev.stopPropagation();
+      drawing = false; lastPt = null;
+      checkReveal();
+    }
+
+    foil.addEventListener("pointerdown", onStart);
+    foil.addEventListener("pointermove", onMove);
+    foil.addEventListener("pointerup", onEnd);
+    foil.addEventListener("pointercancel", onEnd);
+    requestAnimationFrame(drawFoil);
+
+    return function(){
+      if (confettiRaf) cancelAnimationFrame(confettiRaf);
+      foil.removeEventListener("pointerdown", onStart);
+      foil.removeEventListener("pointermove", onMove);
+      foil.removeEventListener("pointerup", onEnd);
+      foil.removeEventListener("pointercancel", onEnd);
+    };
+  }
+
+  function buildCube(ad, card) {
+    var stage = el("div", "ggd-cube-stage");
+    var cube = el("div", "ggd-cube");
+    var imgSrc = safeUrl(ad.image_url);
+
+    var f1 = el("div", "ggd-cube-face");
+    if (imgSrc) {
+      var im1 = el("img");
+      im1.src = imgSrc; im1.alt = ad.title || ""; im1.style.maxHeight = "120px"; im1.style.width = "100%"; im1.style.objectFit = "contain";
+      f1.appendChild(im1);
+    }
+    f1.appendChild(el("div", "ggd-ad-title", ad.title || ""));
+
+    var f2 = el("div", "ggd-cube-face");
+    f2.appendChild(el("div", "ggd-ad-title", ad.title || ""));
+    f2.appendChild(el("div", "ggd-ad-desc", ad.description || "Tap to learn more"));
+
+    var f3 = el("div", "ggd-cube-face");
+    if (imgSrc) {
+      var im3 = el("img");
+      im3.src = imgSrc; im3.alt = ad.title || ""; im3.style.maxHeight = "175px"; im3.style.width = "100%"; im3.style.objectFit = "contain";
+      f3.appendChild(im3);
+    } else {
+      f3.appendChild(el("div", "ggd-ad-title", ad.title || ""));
+    }
+
+    var f4 = el("div", "ggd-cube-face");
+    f4.appendChild(el("div", "ggd-ad-title", ad.title || ""));
+    var cbtn = el("span", "ggd-cta", "Visit Offer \\u2192");
+    f4.appendChild(cbtn);
+
+    var faces = [f1, f2, f3, f4];
+    for (var i = 0; i < faces.length; i++) cube.appendChild(faces[i]);
+    stage.appendChild(cube);
+    stage.appendChild(el("div", "ggd-cube-tip", "\\ud83d\\udd79\\ufe0f Swipe to rotate 3D box"));
+    card.appendChild(stage);
+
+    var yaw = 0, vel = 0, dragging = false, lastX = 0, moved = 0, raf = 0;
+    function layoutFaces() {
+      var z = Math.max(100, Math.round(((stage.clientWidth || 300) - 20) / 2));
+      for (var k = 0; k < faces.length; k++) {
+        faces[k].style.transform = "rotateY(" + (k * 90) + "deg) translateZ(" + z + "px)";
+      }
+      cube.style.transform = "translateZ(-" + z + "px) rotateY(" + yaw.toFixed(2) + "deg)";
+    }
+    function loop() {
+      if (!dragging) {
+        if (Math.abs(vel) > 0.04) { yaw += vel; vel *= 0.94; }
+        else { yaw += 0.25; }
+        layoutFaces();
+      }
+      raf = requestAnimationFrame(loop);
+    }
+    function pDown(e) {
+      dragging = true; moved = 0; vel = 0;
+      lastX = e.clientX;
+      pauseUntil = Date.now() + 8000;
+    }
+    function pMove(e) {
+      if (!dragging) return;
+      var dx = e.clientX - lastX;
+      lastX = e.clientX;
+      moved += Math.abs(dx);
+      yaw += dx * 0.5;
+      vel = dx * 0.35;
+      layoutFaces();
+    }
+    function pUp() { dragging = false; }
+
+    stage.addEventListener("pointerdown", pDown);
+    window.addEventListener("pointermove", pMove);
+    window.addEventListener("pointerup", pUp);
+    stage.addEventListener("click", function(e){
+      if (moved > 6) { e.preventDefault(); e.stopPropagation(); moved = 0; }
+      else { e.stopPropagation(); openAd(ad); }
+    });
+    raf = requestAnimationFrame(loop);
+
+    return function(){
+      if (raf) cancelAnimationFrame(raf);
+      stage.removeEventListener("pointerdown", pDown);
+      window.removeEventListener("pointermove", pMove);
+      window.removeEventListener("pointerup", pUp);
+    };
   }
 
   function render(ad) {
-    container.innerHTML =
-      '<div class="ggd-ad" onclick="window.open(\\'' + ad.target_url + '\\',\\'_blank\\')">' +
-      (ad.image_url ? '<img loading="lazy" src="' + ad.image_url + '" alt="' + ad.title + '">' : '') +
-      '<div class="ggd-ad-body"><h3>' + ad.title + '</h3>' +
-      '<p>' + (ad.description || '') + '</p>' +
-      '<a class="ggd-cta" href="' + ad.target_url + '" target="_blank" rel="noopener">Learn More →</a></div>' +
-      '<div class="ggd-foot">Powered by GGD AD NETWORK</div></div>';
+    if (activeCleanup) { activeCleanup(); activeCleanup = null; }
+    container.innerHTML = "";
+    var anim = ad.animation_type || "none";
+    var card = el("div", "ggd-ad" + (anim === "pulse_glow" ? " ggd-ad-pulse" : ""));
+
+    if (anim === "scratch_reveal") {
+      activeCleanup = buildScratchCard(ad, card);
+    } else if (anim === "cube_3d") {
+      activeCleanup = buildCube(ad, card);
+    } else {
+      card.style.cursor = "pointer";
+      var imgSrc = safeUrl(ad.image_url);
+      if (imgSrc) {
+        var img = el("img", "ggd-ad-img");
+        img.loading = "lazy";
+        img.src = imgSrc;
+        img.alt = ad.title || "Sponsored advert";
+        card.appendChild(img);
+      }
+      var body = el("div", "ggd-ad-body");
+      body.appendChild(el("h3", "ggd-ad-title", ad.title || ""));
+      if (ad.description) body.appendChild(el("p", "ggd-ad-desc", ad.description));
+      var cta = el("a", "ggd-cta" + (anim === "pulse_glow" ? " ggd-cta-pulse" : ""), anim === "pulse_glow" ? "Explore Offer \\u2192" : "Learn More \\u2192");
+      cta.href = safeUrl(ad.target_url) || "#";
+      cta.target = "_blank";
+      cta.rel = "noopener noreferrer";
+      cta.addEventListener("click", function(e){
+        e.stopPropagation();
+        track(ad.id, "click");
+      });
+      body.appendChild(cta);
+      card.appendChild(body);
+      card.addEventListener("click", function(){ openAd(ad); });
+    }
+
+    card.appendChild(el("div", "ggd-foot", "Powered by GGD AD NETWORK"));
+    container.appendChild(card);
     track(ad.id, "impression");
   }
 
   function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
-  function rotate() {
+  function rotate(force) {
     if (!ads.length) { container.innerHTML = ""; return; }
-    var pool = shuffle(ads.slice());
-    render(pool[idx % pool.length]);
-    idx = (idx + 1) % pool.length;
+    if (!force && Date.now() < pauseUntil) return;
+    render(ads[idx % ads.length]);
+    idx = (idx + 1) % ads.length;
   }
 
   fetch(API)
-    .then(function(r){return r.json()})
+    .then(function(r){ return r.json(); })
     .then(function(d){
-      ads = d.ads || [];
-      rotate();
-      if (ads.length > 1) setInterval(rotate, 8000);
+      ads = shuffle((d.ads || []).slice());
+      rotate(true);
+      if (ads.length > 1) rotateTimer = setInterval(function(){ rotate(false); }, 8000);
     })
     .catch(function(e){ console.error("GGD Ad Network error:", e); });
-
-  container.addEventListener("click", function(){
-    if (ads.length) track(ads[(idx - 1 + ads.length) % ads.length].id, "click");
-  });
 })();
 </script>`;
 
     setRotatorCode(rotatorHtml);
-    toast.success("Embed code generated! This fetches live ads from your network.");
+    toast.success("Embed code generated! Includes interactive scratch cards, 3D cubes & pulse banners.");
   };
 
   const copyRotatorCode = () => {
