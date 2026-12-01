@@ -23,6 +23,8 @@ export interface BannerAdRecord {
   idempotency_key?: string | null;
   external_reference?: string | null;
   duration_days?: number | null;
+  animation_type?: string | null;
+  creative_meta?: unknown;
 }
 
 export type BannerStatus = 'active' | 'paused' | 'pending' | 'rejected' | 'expired';

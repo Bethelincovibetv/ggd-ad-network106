@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Megaphone, ExternalLink, Share2 } from 'lucide-react';
+import AnimatedBannerCreative from '@/components/AnimatedBannerCreative';
 
 interface Props { ad: any; currentUserId?: string | null }
 
@@ -18,6 +19,10 @@ const SponsoredAdCard: React.FC<Props> = ({ ad }) => {
     supabase.from('ad_events').insert({ ad_id: ad.id, event_type: 'impression' }).then(() => {});
   }, [ad.id]);
 
+  const handleEngagement = (event: string) => {
+    supabase.from('ad_events').insert({ ad_id: ad.id, event_type: event }).then(() => {});
+  };
+
   const open = async () => {
     await supabase.from('ads').update({ clicks: (ad.clicks || 0) + 1 }).eq('id', ad.id);
     await supabase.from('ad_events').insert({ ad_id: ad.id, event_type: 'click' });
@@ -32,6 +37,8 @@ const SponsoredAdCard: React.FC<Props> = ({ ad }) => {
       window.open(`https://wa.me/?text=${encodeURIComponent(`${shareText}\n${ad.target_url}`)}`, '_blank');
     }
   };
+
+  const hasAnimatedCreative = Boolean(ad.animation_type && ad.animation_type !== 'none');
 
   return (
     <Card className="border-2 border-orange-500/40 bg-gradient-to-br from-orange-500/[0.05] via-amber-500/[0.02] to-transparent shadow-sm overflow-hidden rounded-xl">
@@ -51,10 +58,21 @@ const SponsoredAdCard: React.FC<Props> = ({ ad }) => {
         {ad.description && (
           <p className="px-3 pb-2 text-[14px] leading-snug whitespace-pre-wrap break-words">{ad.description}</p>
         )}
-        {ad.image_url && (
-          <button onClick={open} className="block w-full bg-slate-950/[0.03] dark:bg-black/20 p-1 sm:p-2 overflow-hidden focus:outline-none">
-            <img loading="lazy" src={ad.image_url} alt={ad.title} className="w-full h-auto max-h-[460px] object-contain block mx-auto rounded-lg hover:scale-[1.01] transition-transform duration-300" />
-          </button>
+        {(ad.image_url || hasAnimatedCreative) && (
+          <div
+            onClick={open}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                open();
+              }
+            }}
+            role="button"
+            tabIndex={0}
+            className="block w-full cursor-pointer bg-slate-950/[0.03] dark:bg-black/20 p-1 sm:p-2 overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+          >
+            <AnimatedBannerCreative ad={ad} onEngagement={handleEngagement} />
+          </div>
         )}
         <div className="p-3 grid grid-cols-2 gap-2">
           <Button onClick={open} className="h-11 rounded-xl bg-gradient-to-r from-orange-500 to-red-600 font-bold text-xs">

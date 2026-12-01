@@ -31,11 +31,15 @@ export function normalizeAdCreativeMeta(
   const rawMessage = (value as Record<string, unknown>).reveal_message;
   if (typeof rawMessage !== "string") return {};
 
+  const sanitizedMessage = Array.from(rawMessage.replace(/[<>]/g, ""), (ch) => {
+    const code = ch.charCodeAt(0);
+    return code <= 31 || code === 127 ? " " : ch;
+  })
+    .join("")
+    .trim()
+    .slice(0, 180);
+
   return {
-    reveal_message: rawMessage
-      .replace(/[<>]/g, "")
-      .replace(/[\u0000-\u001F\u007F]/g, " ")
-      .trim()
-      .slice(0, 180),
+    reveal_message: sanitizedMessage,
   };
 }

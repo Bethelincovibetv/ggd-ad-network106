@@ -43,11 +43,14 @@ import {
   Percent,
   Loader2,
   Save,
+  Sparkles,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { notifyAdOrBusinessStatusPush } from "@/services/pushNotificationService";
 import { NIGERIAN_STATES } from "@/utils/nigerianStates";
+import AnimatedBannerCreative from "@/components/AnimatedBannerCreative";
+import { normalizeAdAnimationType } from "@/lib/adAnimation";
 import {
   BannerAdRecord,
   BannerSourceFilter,
@@ -65,6 +68,25 @@ import {
 import { createBannerAdIdempotent } from "@/services/bannerAdService";
 
 export type Ad = BannerAdRecord;
+
+const ANIMATION_PRESET_LABELS: Record<string, { label: string; cls: string }> = {
+  cube_3d: {
+    label: '3D Interactive Cube',
+    cls: 'bg-purple-500/15 text-purple-600 border-purple-500/30 dark:text-purple-400',
+  },
+  scratch_reveal: {
+    label: 'Tap / Scratch to Reveal',
+    cls: 'bg-amber-500/15 text-amber-600 border-amber-500/30 dark:text-amber-400',
+  },
+  pulse_glow: {
+    label: 'Pulsing Glow',
+    cls: 'bg-orange-500/15 text-orange-600 border-orange-500/30 dark:text-orange-400',
+  },
+  none: {
+    label: 'Static Banner',
+    cls: 'bg-muted text-muted-foreground border-border',
+  },
+};
 
 interface AdminAdManagerProps {
   initialAdId?: string;
@@ -1055,17 +1077,26 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
 
           {selectedAd && (
             <div className="space-y-4 pt-2 min-w-0">
-              {selectedAd.image_url && (
-                <div className="w-full aspect-[16/10] max-h-52 rounded-2xl overflow-hidden border border-border shadow-sm bg-muted">
-                  <img
-                    loading="lazy"
-                    src={selectedAd.image_url}
-                    alt={selectedAd.title}
-                    className="w-full h-full object-cover object-center block"
-                    referrerPolicy="no-referrer"
-                  />
-                </div>
-              )}
+              {(() => {
+                const presetKey = normalizeAdAnimationType(selectedAd.animation_type);
+                const presetBadge = ANIMATION_PRESET_LABELS[presetKey] || ANIMATION_PRESET_LABELS.none;
+                return (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Creative Preview
+                      </span>
+                      <Badge variant="outline" className={`text-[11px] font-bold px-2.5 py-0.5 gap-1 ${presetBadge.cls}`}>
+                        <Sparkles className="h-3 w-3" />
+                        {presetBadge.label}
+                      </Badge>
+                    </div>
+                    <div className="w-full rounded-2xl overflow-hidden border border-border shadow-sm bg-muted/30">
+                      <AnimatedBannerCreative key={selectedAd.id} ad={selectedAd} />
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Editable Banner Fields */}
               <div className="space-y-3 rounded-2xl border border-border/70 bg-muted/20 p-3">
