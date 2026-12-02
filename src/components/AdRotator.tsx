@@ -166,11 +166,74 @@ const AdRotator = () => {
   var API = ${JSON.stringify(apiEndpoint)};
   var container = document.getElementById("ggd-ad-rotator");
   if (!container) return;
-  var ads = [];
-  var idx = 0;
+  var ads = [], idx = 0, activeAd = null;
   var activeCleanup = null;
   var rotateTimer = null;
-  var pauseUntil = 0;
+  var viewableTimer = null, pauseUntil = 0, isVisible = false, interactionActive = false;
+  var fetched = false, fetching = false;
+  var trackedImpressions = {};
+
+  function getPageContext(){
+    var params = new URLSearchParams(window.location.search);
+    var search = params.get("q") || params.get("query") || params.get("search") || "";
+    var metaKeywords = document.querySelector('meta[name="keywords"]');
+    var metaDescription = document.querySelector('meta[name="description"]');
+    var category = container.getAttribute("data-category") || "";
+    var keywords = [container.getAttribute("data-keywords") || "", metaKeywords ? metaKeywords.content : ""].join(" ").slice(0, 600);
+    var pageContext = [search, document.title || "", metaDescription ? metaDescription.content : ""].join(" ").slice(0, 600);
+    var state = container.getAttribute("data-state") || "";
+    if (!state) {
+      var geo = document.querySelector('meta[name="geo.region"]');
+      if (geo) state = geo.content || "";
+    }
+    return { state: state.slice(0, 80), category: category.slice(0, 100), keywords: keywords, q: pageContext };
+  }
+
+  function buildFeedUrl(){
+    var url = new URL(API);
+    var context = getPageContext();
+    if (context.state) url.searchParams.set("state", context.state);
+    if (context.category) url.searchParams.set("category", context.category);
+    if (context.keywords) url.searchParams.set("keywords", context.keywords);
+    if (context.q) url.searchParams.set("q", context.q);
+    return url.toString();
+  }
+
+  function clearRotation(){
+    if (rotateTimer) { clearTimeout(rotateTimer); rotateTimer = null; }
+  }
+
+  function holdFor(ms){
+    pauseUntil = Math.max(pauseUntil, Date.now() + ms);
+    clearRotation();
+    scheduleRotation();
+  }
+
+  function getDwellTime(ad){
+    return ad && ad.animation_type && ad.animation_type !== "none" ? 25000 : 12000;
+  }
+
+  function scheduleRotation(){
+    clearRotation();
+    if (!isVisible || interactionActive || ads.length < 2) return;
+    var dwell = getDwellTime(activeAd);
+    var wait = Math.max(dwell, pauseUntil - Date.now());
+    rotateTimer = setTimeout(function(){
+      if (!isVisible || interactionActive || Date.now() < pauseUntil) { scheduleRotation(); return; }
+      rotate();
+    }, wait);
+  }
+
+  function noteViewable(){
+    if (!isVisible || !activeAd || !activeAd.id || activeAd.id === "fallback" || trackedImpressions[activeAd.id] || viewableTimer) return;
+    viewableTimer = setTimeout(function(){
+      viewableTimer = null;
+      if (isVisible && activeAd && !trackedImpressions[activeAd.id]) {
+        trackedImpressions[activeAd.id] = true;
+        track(activeAd.id, "impression");
+      }
+    }, 1000);
+  }
 
   var style = document.createElement("style");
   style.textContent = [
@@ -208,7 +271,7 @@ const AdRotator = () => {
   }
 
   function track(adId, evt) {
-    if (!adId) return;
+    if (!adId || adId === "fallback") return;
     var u = API + "?ad_id=" + encodeURIComponent(adId) + "&event=" + encodeURIComponent(evt);
     if (navigator.sendBeacon) {
       navigator.sendBeacon(u);
@@ -367,12 +430,13 @@ const AdRotator = () => {
       if (tot && (clr / tot) >= 0.4) {
         revealed = true;
         drawing = false;
-        pauseUntil = Date.now() + 12000;
+        interactionActive = false;
+        pauseUntil = Date.now() + 25000;
         foil.style.opacity = "0";
         foil.style.pointerEvents = "none";
         badge.style.display = "none";
-        track(ad.id, "scratch_reveal");
         runConfetti();
+        scheduleRotation();
       }
     }
 
@@ -384,7 +448,9 @@ const AdRotator = () => {
     function onStart(ev) {
       if (revealed) return;
       ev.preventDefault(); ev.stopPropagation();
-      pauseUntil = Date.now() + 10000;
+      interactionActive = true;
+      clearRotation();
+      pauseUntil = Date.now() + 30000;
       badge.style.display = "none";
       drawing = true;
       var xy = getXY(ev);
@@ -394,6 +460,7 @@ const AdRotator = () => {
     function onMove(ev) {
       if (!drawing || revealed) return;
       ev.preventDefault(); ev.stopPropagation();
+      pauseUntil = Date.now() + 30000;
       var xy = getXY(ev);
       scratch(xy[0], xy[1], false);
       if (++moves % 4 === 0) checkReveal();
@@ -403,6 +470,11 @@ const AdRotator = () => {
       ev.preventDefault(); ev.stopPropagation();
       drawing = false; lastPt = null;
       checkReveal();
+      if (!revealed) {
+        interactionActive = false;
+        pauseUntil = Date.now() + 25000;
+        scheduleRotation();
+      }
     }
 
     foil.addEventListener("pointerdown", onStart);
@@ -476,7 +548,9 @@ const AdRotator = () => {
     function pDown(e) {
       dragging = true; moved = 0; vel = 0;
       lastX = e.clientX;
-      pauseUntil = Date.now() + 8000;
+      interactionActive = true;
+      clearRotation();
+      pauseUntil = Date.now() + 30000;
     }
     function pMove(e) {
       if (!dragging) return;
@@ -485,9 +559,15 @@ const AdRotator = () => {
       moved += Math.abs(dx);
       yaw += dx * 0.5;
       vel = dx * 0.35;
+      pauseUntil = Date.now() + 30000;
       layoutFaces();
     }
-    function pUp() { dragging = false; }
+    function pUp() {
+      dragging = false;
+      interactionActive = false;
+      pauseUntil = Date.now() + 25000;
+      scheduleRotation();
+    }
 
     stage.addEventListener("pointerdown", pDown);
     window.addEventListener("pointermove", pMove);
@@ -509,6 +589,7 @@ const AdRotator = () => {
   function render(ad) {
     if (activeCleanup) { activeCleanup(); activeCleanup = null; }
     container.innerHTML = "";
+    activeAd = ad;
     var anim = ad.animation_type || "none";
     var card = el("div", "ggd-ad" + (anim === "pulse_glow" ? " ggd-ad-pulse" : ""));
 
@@ -544,25 +625,71 @@ const AdRotator = () => {
 
     card.appendChild(el("div", "ggd-foot", "Powered by GGD AD NETWORK"));
     container.appendChild(card);
-    track(ad.id, "impression");
+    noteViewable();
   }
 
-  function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
-  function rotate(force) {
-    if (!ads.length) { container.innerHTML = ""; return; }
-    if (!force && Date.now() < pauseUntil) return;
+  function rotate() {
+    if (!isVisible || !ads.length) return;
     render(ads[idx % ads.length]);
     idx = (idx + 1) % ads.length;
+    scheduleRotation();
   }
 
-  fetch(API)
-    .then(function(r){ return r.json(); })
-    .then(function(d){
-      ads = shuffle((d.ads || []).slice());
-      rotate(true);
-      if (ads.length > 1) rotateTimer = setInterval(function(){ rotate(false); }, 8000);
-    })
-    .catch(function(e){ console.error("GGD Ad Network error:", e); });
+  function fetchAds(){
+    if (fetched || fetching || !isVisible) return;
+    fetching = true;
+    fetch(buildFeedUrl())
+      .then(function(r){ if (!r.ok) throw new Error("Ad request failed"); return r.json(); })
+      .then(function(d){
+        fetched = true;
+        ads = (d.ads || []).slice();
+        if (isVisible && ads.length) rotate();
+      })
+      .catch(function(e){ console.error("GGD Ad Network error:", e); })
+      .finally(function(){ fetching = false; });
+  }
+
+  function setVisible(visible){
+    if (isVisible === visible) return;
+    isVisible = visible;
+    if (!visible) {
+      clearRotation();
+      if (viewableTimer) { clearTimeout(viewableTimer); viewableTimer = null; }
+      return;
+    }
+    if (ads.length && !activeAd) rotate();
+    else if (activeAd) { noteViewable(); scheduleRotation(); }
+    fetchAds();
+  }
+
+  container.addEventListener("pointerenter", function(){ holdFor(10000); });
+  container.addEventListener("pointerdown", function(){ interactionActive = true; clearRotation(); });
+  container.addEventListener("pointermove", function(){ if (interactionActive) holdFor(30000); });
+  container.addEventListener("pointerleave", function(){
+    interactionActive = false;
+    holdFor(10000);
+  });
+  container.addEventListener("focusin", function(){ interactionActive = true; clearRotation(); });
+  container.addEventListener("focusout", function(){ interactionActive = false; holdFor(15000); });
+  window.addEventListener("pointerup", function(){
+    if (!interactionActive) return;
+    interactionActive = false;
+    holdFor(25000);
+  });
+  window.addEventListener("pointercancel", function(){
+    if (!interactionActive) return;
+    interactionActive = false;
+    holdFor(15000);
+  });
+
+  if ("IntersectionObserver" in window) {
+    var observer = new IntersectionObserver(function(entries){
+      entries.forEach(function(entry){ setVisible(entry.isIntersecting && entry.intersectionRatio >= 0.5); });
+    }, { threshold: [0, 0.5] });
+    observer.observe(container);
+  } else {
+    setVisible(true);
+  }
 })();
 </script>`;
 
