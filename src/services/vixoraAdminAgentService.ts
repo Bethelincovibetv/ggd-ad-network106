@@ -259,7 +259,7 @@ export const ADMIN_AGENT_TOOL_DEFINITIONS = [
   {
     name: "manageUsersAndWithdrawalsAdmin",
     description:
-      "Lists/approves/rejects withdrawal requests, searches users, grants GGG credits, or activates a user account.",
+      "Lists/approves/rejects withdrawal requests, searches users, or grants GGG credits.",
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -271,7 +271,6 @@ export const ADMIN_AGENT_TOOL_DEFINITIONS = [
             "reject_withdrawal",
             "search_users",
             "grant_credits",
-            "activate_user",
           ],
         },
         targetIdOrQuery: {
@@ -303,7 +302,7 @@ async function resolveProfileMap(userIds: string[]): Promise<Record<string, any>
   if (unique.length === 0) return {};
   const { data } = await supabase
     .from("profiles")
-    .select("user_id, display_name, email, business_name, credits, is_activated")
+    .select("user_id, display_name, email, business_name, credits")
     .in("user_id", unique);
   const map: Record<string, any> = {};
   (data || []).forEach((p: any) => {
@@ -352,7 +351,7 @@ export async function executeAdminAgentTool(
         ]);
 
       const pendingVerifications = verifAll.filter(
-        (r) => r.status === "PENDING_REVIEW" || r.status === "MANUAL_REVIEW_REQUIRED"
+        (r) => r.status === "PENDING" || r.status === "FLAGGED_FOR_MANUAL_REVIEW"
       ).length;
       const pendingAds = (adsRes.data || []).filter(
         (a: any) => isBannerAdvert(a) && !a.approved && a.is_active !== false
@@ -381,7 +380,7 @@ export async function executeAdminAgentTool(
       const queryStr = String(args?.recordIdOrQuery || "").trim().toLowerCase();
       const records = await getAllVerificationRecords();
       const pendingRecords = records.filter(
-        (r) => r.status === "PENDING_REVIEW" || r.status === "MANUAL_REVIEW_REQUIRED"
+        (r) => r.status === "PENDING" || r.status === "FLAGGED_FOR_MANUAL_REVIEW"
       );
 
       if (action === "list_pending") {
@@ -390,12 +389,12 @@ export async function executeAdminAgentTool(
           user_id: r.user_id,
           user_email: r.user_email,
           submitted_name: r.submitted_name,
-          business_name: r.registered_name || r.submitted_name,
+          business_name: r.registered_profile_name || r.submitted_name,
           document_type: r.document_type,
           document_number: r.document_number,
           status: r.status,
           account_type: r.account_type,
-          created_at: r.created_at,
+          created_at: r.submitted_at,
         }));
 
         return {
@@ -418,7 +417,7 @@ export async function executeAdminAgentTool(
             (queryStr &&
               ((r.user_email || "").toLowerCase().includes(queryStr) ||
                 (r.submitted_name || "").toLowerCase().includes(queryStr) ||
-                (r.registered_name || "").toLowerCase().includes(queryStr)))
+                (r.registered_profile_name || "").toLowerCase().includes(queryStr)))
         );
 
         if (match) {
@@ -437,7 +436,7 @@ export async function executeAdminAgentTool(
             success: true,
             badge: action === "approve" ? "✅ Business Verified" : "❌ Verification Rejected",
             message: `${action === "approve" ? "Approved" : "Rejected"} verification for "${
-              match.registered_name || match.submitted_name || match.user_email
+              match.registered_profile_name || match.submitted_name || match.user_email
             }".`,
           };
         }
@@ -458,7 +457,7 @@ export async function executeAdminAgentTool(
             userId: targetUser.user_id,
             verify: true,
             adminEmail: adminCheck.email,
-            note: args?.note || "Direct business verification via Vixora Admin Copilot",
+            adminNote: args?.note || "Direct business verification via Vixora Admin Copilot",
           });
           return {
             toolName,
@@ -953,9 +952,10 @@ export async function executeAdminAgentTool(
         if (targetAd.user_id) {
           notifyAdOrBusinessStatusPush({
             userId: targetAd.user_id,
+            entityType: "ad",
             itemTitle: targetAd.title,
-            itemType: "ad",
-            approved: true,
+            statusLabel: "approved",
+            details: `Your banner advert "${targetAd.title}" was approved and is now live.`,
           }).catch(() => {});
         }
         return {
@@ -1037,7 +1037,7 @@ export async function executeAdminAgentTool(
         };
       }
 
-      if (action === "search_users" || action === "grant_credits" || action === "activate_user") {
+      if (action === "search_users" || action === "grant_credits") {
         if (!q) {
           return {
             toolName,
@@ -1050,7 +1050,7 @@ export async function executeAdminAgentTool(
         const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(q);
         const queryBuilder = supabase
           .from("profiles")
-          .select("user_id, email, display_name, business_name, credits, is_activated");
+          .select("user_id, email, display_name, business_name, credits");
         const { data: matched } = isUuid
           ? await queryBuilder.eq("user_id", q).limit(5)
           : await queryBuilder
@@ -1078,19 +1078,6 @@ export async function executeAdminAgentTool(
             success: false,
             badge: "Notice",
             message: `No user found matching "${q}".`,
-          };
-        }
-
-        if (action === "activate_user") {
-          await supabase
-            .from("profiles")
-            .update({ is_activated: true, activated_at: new Date().toISOString() } as any)
-            .eq("user_id", target.user_id);
-          return {
-            toolName,
-            success: true,
-            badge: "✅ Account Activated",
-            message: `Activated account for ${target.display_name || target.email}.`,
           };
         }
 

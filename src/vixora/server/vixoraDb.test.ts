@@ -20,7 +20,7 @@ test('vixoraDb persists and reads jobs, projects, API keys, and preferences with
 
   await persistVideoJob({
     job_id: `job_${uniqueId}`,
-    status: 'completed',
+    status: 'ready',
     progress: 100,
     current_step: 'Done',
     topic: 'GGD Promo',
@@ -36,6 +36,7 @@ test('vixoraDb persists and reads jobs, projects, API keys, and preferences with
 
   const job = await fetchVideoJob(`job_${uniqueId}`);
   assert.equal(job?.job_id, `job_${uniqueId}`);
+  assert.equal(job?.status, 'ready');
   assert.equal(job?.topic, 'GGD Promo');
   const allJobs = await fetchAllVideoJobs();
   assert.ok(allJobs.some((j) => j.job_id === `job_${uniqueId}`));
