@@ -35,6 +35,16 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, isPremium, initia
   const [taskWallet, setTaskWallet] = useState<any>(null);
   const channelRef = useRef<any>(null);
   const walletChannelRef = useRef<any>(null);
+  const onCreditsUpdateRef = useRef(onCreditsUpdate);
+  const onWalletUpdateRef = useRef(onWalletUpdate);
+
+  useEffect(() => {
+    onCreditsUpdateRef.current = onCreditsUpdate;
+  }, [onCreditsUpdate]);
+
+  useEffect(() => {
+    onWalletUpdateRef.current = onWalletUpdate;
+  }, [onWalletUpdate]);
 
   // Keep activeTab valid if toggles change dynamically
   useEffect(() => {
@@ -63,8 +73,10 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, isPremium, initia
 
   useEffect(() => {
     let isMounted = true;
+    let localWalletChannel: any = null;
+    let localBalanceChannel: any = null;
 
-    // Load exchange rate
+    // Load exchange rate & subscribe safely
     (async () => {
       const { data } = await supabase
         .from('app_settings')
@@ -77,91 +89,126 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, isPremium, initia
 
       // Load task wallet and subscribe to real-time updates
       const { data: authData } = await supabase.auth.getUser();
-      if (authData.user && isMounted) {
-        const uid = authData.user.id;
+      if (!authData.user || !isMounted) return;
 
-        // Fetch task wallet
-        let { data: wData } = await supabase
-          .from('task_wallets')
-          .select('*')
-          .eq('user_id', uid)
-          .maybeSingle();
+      const uid = authData.user.id;
 
-        // Auto-initialize wallet row if user doesn't have one yet
-        if (!wData) {
-          try {
-            await supabase.from('task_wallets').insert({ user_id: uid, balance: 0, total_funded: 0 } as any);
-            const { data: createdW } = await supabase
-              .from('task_wallets')
-              .select('*')
-              .eq('user_id', uid)
-              .maybeSingle();
-            wData = createdW;
-          } catch (e) {
-            console.warn('Wallet initialization check:', e);
-          }
+      // Fetch task wallet
+      let { data: wData } = await supabase
+        .from('task_wallets')
+        .select('*')
+        .eq('user_id', uid)
+        .maybeSingle();
+
+      if (!isMounted) return;
+
+      // Auto-initialize wallet row if user doesn't have one yet
+      if (!wData) {
+        try {
+          await supabase.from('task_wallets').insert({ user_id: uid, balance: 0, total_funded: 0 } as any);
+          const { data: createdW } = await supabase
+            .from('task_wallets')
+            .select('*')
+            .eq('user_id', uid)
+            .maybeSingle();
+          wData = createdW;
+        } catch (e) {
+          console.warn('Wallet initialization check:', e);
         }
-
-        if (isMounted && wData) {
-          setTaskWallet(wData);
-          onWalletUpdate?.(Number(wData.balance || 0));
-        }
-
-        // Real-time task wallet changes
-        const wChannel = supabase
-          .channel(`wallet-hub-naira-${uid}`)
-          .on(
-            'postgres_changes',
-            {
-              event: '*',
-              schema: 'public',
-              table: 'task_wallets',
-              filter: `user_id=eq.${uid}`,
-            },
-            (payload) => {
-              if (payload.new && isMounted) {
-                setTaskWallet(payload.new);
-                onWalletUpdate?.(Number((payload.new as any)?.balance || 0));
-              }
-            }
-          )
-          .subscribe();
-        walletChannelRef.current = wChannel;
-
-        // Subscribe to real-time profile credit updates
-        const channel = supabase
-          .channel(`wallet-hub-balance-${uid}`)
-          .on(
-            'postgres_changes',
-            {
-              event: 'UPDATE',
-              schema: 'public',
-              table: 'profiles',
-              filter: `user_id=eq.${uid}`,
-            },
-            (payload) => {
-              const updated = payload.new as any;
-              if (updated && typeof updated.credits === 'number') {
-                onCreditsUpdate(updated.credits);
-              }
-            }
-          )
-          .subscribe();
-
-        channelRef.current = channel;
       }
+
+      if (!isMounted) return;
+
+      if (wData) {
+        setTaskWallet(wData);
+        onWalletUpdateRef.current?.(Number(wData.balance || 0));
+      }
+
+      // Unique suffix per effect instance prevents reusing an already-subscribed channel
+      const instanceKey = `${uid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+      // Clean up any prior refs before creating fresh channels
+      if (walletChannelRef.current) {
+        void supabase.removeChannel(walletChannelRef.current);
+        walletChannelRef.current = null;
+      }
+      if (channelRef.current) {
+        void supabase.removeChannel(channelRef.current);
+        channelRef.current = null;
+      }
+
+      // Real-time task wallet changes
+      localWalletChannel = supabase
+        .channel(`wallet-hub-naira-${instanceKey}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'task_wallets',
+            filter: `user_id=eq.${uid}`,
+          },
+          (payload) => {
+            if (payload.new && isMounted) {
+              setTaskWallet(payload.new);
+              onWalletUpdateRef.current?.(Number((payload.new as any)?.balance || 0));
+            }
+          }
+        )
+        .subscribe();
+
+      if (!isMounted) {
+        void supabase.removeChannel(localWalletChannel);
+        localWalletChannel = null;
+        return;
+      }
+      walletChannelRef.current = localWalletChannel;
+
+      // Subscribe to real-time profile credit updates
+      localBalanceChannel = supabase
+        .channel(`wallet-hub-balance-${instanceKey}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'profiles',
+            filter: `user_id=eq.${uid}`,
+          },
+          (payload) => {
+            const updated = payload.new as any;
+            if (updated && typeof updated.credits === 'number' && isMounted) {
+              onCreditsUpdateRef.current(updated.credits);
+            }
+          }
+        )
+        .subscribe();
+
+      if (!isMounted) {
+        void supabase.removeChannel(localBalanceChannel);
+        localBalanceChannel = null;
+        return;
+      }
+      channelRef.current = localBalanceChannel;
     })();
 
     return () => {
       isMounted = false;
-      if (channelRef.current) {
-        supabase.removeChannel(channelRef.current);
+      if (localBalanceChannel) {
+        void supabase.removeChannel(localBalanceChannel);
+      } else if (channelRef.current) {
+        void supabase.removeChannel(channelRef.current);
       }
-      if (walletChannelRef.current) {
-        supabase.removeChannel(walletChannelRef.current);
+      channelRef.current = null;
+
+      if (localWalletChannel) {
+        void supabase.removeChannel(localWalletChannel);
+      } else if (walletChannelRef.current) {
+        void supabase.removeChannel(walletChannelRef.current);
       }
+      walletChannelRef.current = null;
     };
-  }, [onCreditsUpdate, onWalletUpdate]);
+  }, []);
 
   const gggReferenceNaira = credits * exchangeRate;
   const ecoEquivalent = credits / 125;

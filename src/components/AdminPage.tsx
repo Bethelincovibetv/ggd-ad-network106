@@ -6,11 +6,11 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { 
   BookOpen, TrendingUp, Users, Settings, Settings2, Briefcase, 
   Image, ClipboardList, Key, Megaphone, Video, ArrowLeft, Shield,
-  Menu, X, Bell, MessageSquare, Crown, Mail, Smartphone, Sparkles, ShieldCheck, Wallet, WalletCards
+  Menu, X, Bell, MessageSquare, Crown, Mail, Smartphone, Sparkles, ShieldCheck, WalletCards, Wallet
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import AdminAnalytics from "@/components/AdminAnalytics";
-import AdminCampaignFinancials from "@/components/admin/AdminCampaignFinancials";
+import AdminCampaignFinancials from "@/components/AdminCampaignFinancials";
 import SlideManager from "@/components/SlideManager";
 import TaskManager from "@/components/TaskManager";
 import TaskProofReviewList from "@/components/taskproof/TaskProofReviewList";
@@ -34,6 +34,7 @@ import AdminRedeemManager from "@/components/AdminRedeemManager";
 import AdminBusinessAgentManager from "@/components/AdminBusinessAgentManager";
 import AdminDigitalProductsManager from "@/components/admin/AdminDigitalProductsManager";
 import AdminActivationManager from "@/components/admin/AdminActivationManager";
+import AdminTaskWithdrawals from "@/components/admin/AdminTaskWithdrawals";
 import VixoraBusinessAiAgentModal from "@/components/business/VixoraBusinessAiAgentModal";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { AdminRealtimeSearchBar } from "@/components/admin/AdminRealtimeSearchBar";
@@ -74,14 +75,13 @@ const navGroups: NavGroup[] = [
       { id: 'admin-alerts', icon: Inbox, label: 'System Alerts & Tickets', sublabel: 'Live support tickets & updates', color: 'text-white', gradient: 'from-orange-500 to-red-600' },
       { id: 'guide', icon: BookOpen, label: 'Admin Guide', sublabel: 'System workflows and help', color: 'text-white', gradient: 'from-emerald-500 to-teal-600' },
       { id: 'analytics', icon: TrendingUp, label: 'Analytics', sublabel: 'Platform metrics & growth', color: 'text-white', gradient: 'from-blue-500 to-indigo-600' },
-      { id: 'financials', icon: WalletCards, label: 'Campaign Financials', sublabel: 'Funding, 80/20 reward pool & GGD revenue', color: 'text-white', gradient: 'from-emerald-500 to-teal-700' },
+      { id: 'campaign-financials', icon: WalletCards, label: 'Campaign Financials', sublabel: 'Funding, reward pool & GGD revenue', color: 'text-white', gradient: 'from-emerald-500 to-teal-700' },
     ]
   },
   {
     title: 'DIRECT TEAM / SYNDICATE',
     items: [
       { id: 'syndicate', icon: Briefcase, label: 'Syndicate Management', sublabel: 'Team campaigns, proofs & payouts', color: 'text-white', gradient: 'from-purple-600 to-indigo-700' },
-      { id: 'withdrawals', icon: Wallet, label: 'Withdrawals & Payouts', sublabel: 'Requests, approvals & Fri/Sat schedule', color: 'text-white', gradient: 'from-cyan-600 to-blue-700' },
     ]
   },
   {
@@ -96,6 +96,7 @@ const navGroups: NavGroup[] = [
       { id: 'videos', icon: Video, label: 'Video Manager', sublabel: 'Watch-to-earn media', color: 'text-white', gradient: 'from-red-500 to-rose-600' },
       { id: 'tasks', icon: ClipboardList, label: 'Task Manager', sublabel: 'Standard task catalogue', color: 'text-white', gradient: 'from-green-500 to-emerald-600' },
       { id: 'task-proofs', icon: ClipboardList, label: 'Task Proofs', sublabel: 'Review credit task proofs', color: 'text-white', gradient: 'from-green-500 to-emerald-600' },
+      { id: 'task-withdrawals', icon: Wallet, label: 'Task Withdrawals', sublabel: 'Daily credit cashouts · Fri/Sat payouts', color: 'text-white', gradient: 'from-[#e67e22] to-orange-600' },
       { id: 'slides', icon: Image, label: 'Slide Manager', sublabel: 'Homepage hero banners', color: 'text-white', gradient: 'from-violet-500 to-purple-600' },
     ]
   },
@@ -219,18 +220,11 @@ const AdminPage = () => {
     taskId?: string;
   }) => {
     const { section, tab, id, userId, ticketId, taskId } = dest;
-    const resolved = section === 'campaign-financials' ? 'financials' : section;
-    setActiveSection(resolved);
+    setActiveSection(section);
 
-    if (resolved === 'syndicate') {
+    if (section === 'syndicate') {
       setSyndicateProps({
         initialTab: tab || 'tasks',
-        initialCampaignId: id || undefined,
-      });
-    }
-    if (resolved === 'withdrawals') {
-      setSyndicateProps({
-        initialTab: 'withdrawals',
         initialCampaignId: id || undefined,
       });
     }
@@ -416,26 +410,14 @@ const AdminPage = () => {
         );
       case 'guide': return <AdminGuide />;
       case 'analytics': return <AdminAnalytics />;
-      case 'financials':
-      case 'campaign-financials':
-        return <AdminCampaignFinancials />;
+      case 'campaign-financials': return <AdminCampaignFinancials />;
       case 'users': return <AdminUserManager />;
       case 'activation-fee': return <AdminActivationManager />;
       case 'verification':
         return <AdminVerificationManager initialRecordId={verificationProps.initialRecordId} />;
-      case 'withdrawals':
-        return (
-          <AdminSyndicateManager
-            key="withdrawals-tab"
-            initialCampaignId={syndicateProps.initialCampaignId}
-            initialTab="withdrawals"
-            onNavigateSection={navigateToSection}
-          />
-        );
       case 'syndicate': return (
-        <AdminSyndicateManager
-          key="syndicate-tab"
-          initialCampaignId={syndicateProps.initialCampaignId}
+        <AdminSyndicateManager 
+          initialCampaignId={syndicateProps.initialCampaignId} 
           initialTab={syndicateProps.initialTab}
           onNavigateSection={navigateToSection}
         />
@@ -456,6 +438,8 @@ const AdminPage = () => {
       case 'tasks': return <TaskManager />;
       case 'task-proofs':
         return <TaskProofReviewList taskId={taskProofsProps.initialTaskId} />;
+      case 'task-withdrawals':
+        return <AdminTaskWithdrawals />;
       case 'api': return <AdminApiManager />;
       case 'apps': return <AdminMarketingApps />;
       case 'digital-products':

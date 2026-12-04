@@ -159,3 +159,133 @@ export function normalizeWithdrawalStatusMeta(status?: string | null): Withdrawa
 export function isTerminalWithdrawalStatus(status?: string | null): boolean {
   return normalizeWithdrawalStatusMeta(status).isTerminal;
 }
+
+const LAGOS_DATE_KEY_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Africa/Lagos',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const SHORT_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/**
+ * Returns the YYYY-MM-DD calendar date string in Africa/Lagos (WAT, UTC+1).
+ */
+export function getLagosDateKey(date: Date = new Date()): string {
+  try {
+    const parts = LAGOS_DATE_KEY_FORMATTER.formatToParts(date);
+    const y = parts.find(p => p.type === 'year')?.value;
+    const m = parts.find(p => p.type === 'month')?.value;
+    const d = parts.find(p => p.type === 'day')?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {
+    // Fallback to fixed WAT offset (UTC+1)
+  }
+  const wat = new Date(date.getTime() + 60 * 60 * 1000);
+  return wat.toISOString().slice(0, 10);
+}
+
+/**
+ * Returns the upcoming Friday YYYY-MM-DD in Africa/Lagos.
+ * - Mon–Thu -> upcoming Friday (+1..4 days)
+ * - Fri     -> today Friday (+0 days)
+ * - Sat     -> next Friday (+6 days)
+ * - Sun     -> upcoming Friday (+5 days)
+ */
+export function getNextLagosFridayDate(date: Date = new Date()): string {
+  const todayKey = getLagosDateKey(date);
+  const [y, m, d] = todayKey.split('-').map(Number);
+  const lagosMidnightUtc = new Date(Date.UTC(y, m - 1, d));
+  const dow = lagosMidnightUtc.getUTCDay(); // 0=Sun..5=Fri..6=Sat
+  const offsetDays = dow <= 5 ? 5 - dow : 6;
+  lagosMidnightUtc.setUTCDate(lagosMidnightUtc.getUTCDate() + offsetDays);
+  return lagosMidnightUtc.toISOString().slice(0, 10);
+}
+
+export function formatScheduledFridayLabel(dateInput?: string | Date | null): string {
+  if (!dateInput) {
+    return formatScheduledFridayLabel(getNextLagosFridayDate());
+  }
+  if (typeof dateInput === 'string') {
+    const match = dateInput.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (match) {
+      const utc = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+      return SHORT_DATE_FORMATTER.format(utc);
+    }
+    const parsed = new Date(dateInput);
+    if (!Number.isNaN(parsed.getTime())) {
+      return SHORT_DATE_FORMATTER.format(parsed);
+    }
+    return dateInput;
+  }
+  return SHORT_DATE_FORMATTER.format(dateInput);
+}
+
+export interface EligibleTaskCreditsBreakdown {
+  totalCredits: number;
+  loginBonusCredits: number;
+  eligibleCredits: number;
+}
+
+export function calculateEligibleTaskCredits(
+  totalCredits?: number | null,
+  loginBonusCredits?: number | null,
+): EligibleTaskCreditsBreakdown {
+  const total = Math.max(0, Math.floor(Number(totalCredits || 0)));
+  const bonus = Math.max(0, Math.floor(Number(loginBonusCredits || 0)));
+  const eligible = Math.max(0, total - bonus);
+  return {
+    totalCredits: total,
+    loginBonusCredits: bonus,
+    eligibleCredits: eligible,
+  };
+}
+
+export interface TaskWithdrawalActionState {
+  isPayoutDay: boolean;
+  canMarkPaid: boolean;
+  canReject: true;
+  lagosWeekday: string;
+  nextFridayIso: string;
+  nextFridayLabel: string;
+  buttonLabel: string;
+  disabledLabel: string;
+}
+
+/**
+ * Evaluates Admin action availability for Daily Task Credit Withdrawals:
+ * - Review & Reject: enabled 24/7 (Sun-Sat)
+ * - Mark Paid Manually: enabled strictly Friday & Saturday (Africa/Lagos);
+ *   on Sun-Thu disabled with label "Scheduled for Friday [Date]".
+ */
+export function getTaskWithdrawalActionState(
+  scheduledPayoutDate?: string | null,
+  now: Date = new Date(),
+): TaskWithdrawalActionState {
+  const lagosWeekday = getLagosWeekday(now);
+  const isPayoutDay = lagosWeekday === 'Fri' || lagosWeekday === 'Sat';
+  const nextFridayIso = getNextLagosFridayDate(now);
+  const targetIso = scheduledPayoutDate && /^\d{4}-\d{2}-\d{2}/.test(scheduledPayoutDate)
+    ? scheduledPayoutDate.slice(0, 10)
+    : nextFridayIso;
+  const nextFridayLabel = formatScheduledFridayLabel(targetIso);
+  const disabledLabel = `Scheduled for Friday ${nextFridayLabel}`;
+
+  return {
+    isPayoutDay,
+    canMarkPaid: isPayoutDay,
+    canReject: true,
+    lagosWeekday,
+    nextFridayIso: targetIso,
+    nextFridayLabel,
+    buttonLabel: isPayoutDay ? 'Mark Paid Manually' : disabledLabel,
+    disabledLabel,
+  };
+}
+

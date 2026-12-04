@@ -23,7 +23,6 @@ import { reviewSyndicateAssignment } from "@/services/syndicateTaskService";
 import { registerPaystackSubaccount, resetAllSyndicateBankAccounts, resetSingleSyndicateBankAccount } from "@/utils/paystackBank";
 import { NIGERIAN_STATES } from '@/utils/nigerianStates';
 import {
-  getWithdrawalScheduleSummary,
   normalizeWithdrawalStatusMeta,
   isTerminalWithdrawalStatus,
 } from '@/lib/withdrawalSchedule';
@@ -187,7 +186,11 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
 
       setApplications((appsRes.data || []).map((a: any) => ({ ...a, _profile: profileMap[a.user_id] })));
       setSyndicates((syndicatesRes.data || []).map((s: any) => ({ ...s, _profile: profileMap[s.user_id] })));
-      setWithdrawals((withdrawalsRes.data || []).map((w: any) => ({ ...w, _profile: profileMap[w.user_id] })));
+      setWithdrawals(
+        (withdrawalsRes.data || [])
+          .filter((w: any) => w.withdrawal_source !== 'task_credits')
+          .map((w: any) => ({ ...w, _profile: profileMap[w.user_id] }))
+      );
       setAllTasks((tasksRes.data || []).map((t: any) => ({
         ...t,
         _businessProfile: profileMap[t.business_user_id],
@@ -1667,7 +1670,6 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
         {/* PAYOUTS / WITHDRAWALS TAB */}
         <TabsContent value="withdrawals" className="space-y-4">
           {(() => {
-            const schedule = getWithdrawalScheduleSummary();
             const pendingRows = withdrawals.filter(w => ['pending', 'pending_admin', 'pending_automatic'].includes((w.status || 'pending').toLowerCase()));
             const processingRows = withdrawals.filter(w => (w.status || '').toLowerCase() === 'processing');
             const completedRows = withdrawals.filter(w => ['completed', 'paid', 'success'].includes((w.status || '').toLowerCase()));
@@ -1688,24 +1690,6 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
 
             return (
               <>
-                {/* Friday & Saturday Payout Schedule Banner */}
-                <Card className={`rounded-2xl border ${schedule.isPayoutWindowOpen ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-blue-500/30 bg-blue-500/10'}`}>
-                  <CardContent className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                    <div className="flex items-start gap-2.5">
-                      <Calendar className={`h-5 w-5 shrink-0 mt-0.5 ${schedule.isPayoutWindowOpen ? 'text-emerald-600' : 'text-blue-600'}`} />
-                      <div>
-                        <p className="text-xs font-black text-foreground flex flex-wrap items-center gap-2">
-                          <span>Payout Processing Days: Fridays &amp; Saturdays</span>
-                          <Badge className={`text-[10px] border-0 ${schedule.isPayoutWindowOpen ? 'bg-emerald-600 text-white' : 'bg-blue-600 text-white'}`}>
-                            {schedule.isPayoutWindowOpen ? `Today (${schedule.lagosWeekday}) • Payout Day Open` : `Today: ${schedule.lagosWeekday} • Requests Open Daily`}
-                          </Badge>
-                        </p>
-                        <p className="text-[11px] text-muted-foreground mt-0.5">{schedule.adminNotice}</p>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-
                 {/* Withdrawal KPI Totals */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   <Card className="border border-amber-500/30 bg-amber-500/5 rounded-2xl">
@@ -1809,9 +1793,9 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
                               <div className="bg-secondary/40 rounded-xl p-3 space-y-1.5 text-xs">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <p className="font-bold text-sm text-foreground">{w.bank_name} — {w.account_number}</p>
-                                  {w.credits_deducted ? (
+                                  {(w.credits_held ?? w.credits_deducted) ? (
                                     <span className="text-[11px] font-semibold text-muted-foreground">
-                                      {Number(w.credits_deducted).toLocaleString()} GGG credits
+                                      {Number(w.credits_held ?? w.credits_deducted).toLocaleString()} GGG credits
                                     </span>
                                   ) : null}
                                 </div>

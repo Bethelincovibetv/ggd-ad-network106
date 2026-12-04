@@ -40,7 +40,7 @@ import {
 } from "@/utils/paystackBank";
 import { notifyAdminsOfApprovalRequired, notifyAdminsSystemUpdate } from "@/services/adminNotificationHelper";
 import { useActivationStatus } from "@/hooks/useActivationStatus";
-import { getWithdrawalScheduleSummary, normalizeWithdrawalStatusMeta } from "@/lib/withdrawalSchedule";
+import { normalizeWithdrawalStatusMeta } from "@/lib/withdrawalSchedule";
 
 const maskAccountNumber = (acc?: string | null) => {
   if (!acc) return '—';
@@ -142,7 +142,7 @@ const SyndicateWallet = () => {
     setCooldownHours(cd);
     setAutoPayoutEnabled((autoRes.data?.value || 'false').toLowerCase() === 'true');
     setMaxAutoPayout(parseInt(maxAutoRes.data?.value || '50000') || 50000);
-    setWithdrawals(withdrawalsRes.data || []);
+    setWithdrawals((withdrawalsRes.data || []).filter((w: any) => w.withdrawal_source !== 'task_credits'));
     setProfile(profileRes.data || null);
     setPendingChangeRequest(changeReqRes.data || null);
     setLoading(false);
@@ -1139,22 +1139,17 @@ const SyndicateWallet = () => {
           )}
         </CardHeader>
         <CardContent className="p-4 pt-1 space-y-3">
-          {(() => {
-            const schedule = getWithdrawalScheduleSummary();
-            return (
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs flex items-start gap-2.5">
-                <Calendar className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                <div className="space-y-0.5">
-                  <p className="font-bold text-foreground">
-                    Requests Open 7 Days a Week · Payout Days: Fridays &amp; Saturdays
-                  </p>
-                  <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    {schedule.userNotice}
-                  </p>
-                </div>
-              </div>
-            );
-          })()}
+          <div className="rounded-xl border border-purple-500/25 bg-purple-500/10 p-3 text-xs flex items-start gap-2.5">
+            <Zap className="h-4 w-4 text-purple-600 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <p className="font-bold text-foreground">
+                Direct Team &amp; Equity Bank Payouts
+              </p>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                Withdrawals below ₦{maxAutoPayout.toLocaleString()} settle via {autoPayoutEnabled ? 'Paystack auto-payout or admin review' : 'verified admin payout review'} directly to your locked NUBAN bank account.
+              </p>
+            </div>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -1197,7 +1192,7 @@ const SyndicateWallet = () => {
             Request Naira Withdrawal
           </Button>
           <p className="text-[11px] text-muted-foreground text-center">
-            Cooldown: 1 request per {cooldownHours}h · Auto-payout threshold: ₦{maxAutoPayout.toLocaleString()} · Processed Fri &amp; Sat
+            Cooldown: 1 request per {cooldownHours}h · Auto-payout threshold: ₦{maxAutoPayout.toLocaleString()}
           </p>
         </CardContent>
       </Card>

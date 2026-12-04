@@ -8,11 +8,13 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Loader2, Camera, User, Mail, Lock, Shield, Crown, Briefcase, Users, Bot, Share2, Sparkles, Check, Bell } from 'lucide-react';
+import { Loader2, Camera, User, Mail, Lock, Shield, Crown, Briefcase, Users, Bot, Share2, Sparkles, Check, Bell, Building2, CheckCircle, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useFeatureToggles } from '@/hooks/useFeatureToggles';
 import { uploadImageFile } from '@/services/imageUploadService';
+import { POPULAR_NIGERIAN_BANKS, fetchNigerianBanks, findBankCode, NigerianBank } from '@/utils/nigerianBanks';
+import { resolveBankAccountPaystack } from '@/utils/paystackBank';
 import {
   getPushPermission,
   isPushEnabled,
@@ -65,6 +67,16 @@ const UserProfilePage = () => {
   const [pushPermission, setPushPermission] = useState<NotificationPermission>(() => getPushPermission());
   const [togglingPush, setTogglingPush] = useState(false);
 
+  // Verified Bank Account (for Daily Task Credit Withdrawals)
+  const [bankList, setBankList] = useState<NigerianBank[]>(POPULAR_NIGERIAN_BANKS);
+  const [bankCode, setBankCode] = useState('');
+  const [bankName, setBankName] = useState('');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [accountName, setAccountName] = useState('');
+  const [bankVerifiedAt, setBankVerifiedAt] = useState<string | null>(null);
+  const [resolvingBank, setResolvingBank] = useState(false);
+  const [savingBank, setSavingBank] = useState(false);
+
   useEffect(() => {
     const syncPush = () => {
       setPushEnabled(isPushEnabled());
@@ -95,7 +107,12 @@ const UserProfilePage = () => {
     }, 90);
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    fetchNigerianBanks().then((banks) => {
+      if (banks && banks.length > 0) setBankList(banks);
+    });
+  }, []);
 
   const load = async () => {
     setLoading(true);
@@ -123,6 +140,33 @@ const UserProfilePage = () => {
     setBusinessPhone(p?.business_phone || '');
     setBusinessWebsite(p?.business_website || '');
     setNewEmail(user.email || '');
+
+    // Populate verified bank details from profiles, or hydrate once from existing syndicate/promoter records
+    const profAny: any = p || {};
+    if (profAny.account_number && profAny.bank_name) {
+      setBankName(profAny.bank_name);
+      setBankCode(profAny.bank_code || findBankCode(profAny.bank_name) || '');
+      setAccountNumber(profAny.account_number);
+      setAccountName(profAny.account_name || '');
+      setBankVerifiedAt(profAny.bank_verified_at || null);
+    } else {
+      try {
+        const [{ data: synBank }, { data: promBank }] = await Promise.all([
+          supabase.from('syndicate_profiles').select('bank_name, bank_code, account_number, account_name, bank_verified_at').eq('user_id', user.id).maybeSingle(),
+          supabase.from('promoter_profiles').select('bank_name, account_number, account_name').eq('user_id', user.id).maybeSingle(),
+        ]);
+        const fallback = synBank?.account_number ? synBank : (promBank?.account_number ? promBank : null);
+        if (fallback?.account_number && fallback?.bank_name) {
+          setBankName(fallback.bank_name);
+          setBankCode((fallback as any).bank_code || findBankCode(fallback.bank_name) || '');
+          setAccountNumber(fallback.account_number);
+          setAccountName(fallback.account_name || '');
+          setBankVerifiedAt((fallback as any).bank_verified_at || null);
+        }
+      } catch {
+        // Non-blocking fallback lookup
+      }
+    }
 
     // Load creator channel preferences from localStorage & profile metadata
     try {
@@ -246,6 +290,82 @@ const UserProfilePage = () => {
   };
 
   const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '').slice(0, 60);
+
+  const handleResolveBank = async (codeOverride?: string, nameOverride?: string, accOverride?: string) => {
+    const code = codeOverride ?? bankCode;
+    const bName = nameOverride ?? bankName;
+    const acc = (accOverride ?? accountNumber).replace(/\D/g, '');
+    if (!code || !bName) {
+      toast.error('Please select your bank first');
+      return;
+    }
+    if (acc.length !== 10) {
+      toast.error('Enter a valid 10-digit NUBAN account number');
+      return;
+    }
+    setResolvingBank(true);
+    try {
+      const res = await resolveBankAccountPaystack(acc, code, bName, accountName);
+      if (res.success && res.account_name) {
+        setAccountName(res.account_name);
+        if (res.bank_code) setBankCode(res.bank_code);
+        toast.success(`Verified bank account: ${res.account_name}`);
+      } else {
+        toast.error(res.error || 'Could not resolve account name. Confirm your bank & account number.');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Bank verification failed');
+    } finally {
+      setResolvingBank(false);
+    }
+  };
+
+  const handleSaveBankDetails = async () => {
+    if (!authUser) return;
+    const cleanAcc = accountNumber.replace(/\D/g, '');
+    if (!bankName.trim()) {
+      toast.error('Please select your bank');
+      return;
+    }
+    if (cleanAcc.length !== 10) {
+      toast.error('Account number must be exactly 10 digits');
+      return;
+    }
+    if (!accountName.trim()) {
+      toast.error('Please verify your account name before saving');
+      return;
+    }
+    setSavingBank(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          bank_name: bankName.trim(),
+          bank_code: bankCode || findBankCode(bankName) || null,
+          account_number: cleanAcc,
+          account_name: accountName.trim(),
+          bank_verified_at: nowIso,
+        })
+        .eq('user_id', authUser.id);
+
+      if (error) throw error;
+      setBankVerifiedAt(nowIso);
+      setProfile((prev: any) => ({
+        ...prev,
+        bank_name: bankName.trim(),
+        bank_code: bankCode || findBankCode(bankName) || null,
+        account_number: cleanAcc,
+        account_name: accountName.trim(),
+        bank_verified_at: nowIso,
+      }));
+      toast.success('Bank details saved and ready for Daily Task Credit Withdrawals!');
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not save bank details');
+    } finally {
+      setSavingBank(false);
+    }
+  };
 
   const saveProfile = async () => {
     if (!authUser) return;
@@ -470,6 +590,122 @@ const UserProfilePage = () => {
               </div>
               <Button onClick={saveProfile} disabled={saving} className="w-full bg-gradient-to-r from-orange-500 to-red-600 text-white">
                 {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}Save changes
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* Verified Bank Details Card (Daily Task Credit Withdrawals) */}
+          <Card id="profile-bank" className="border border-orange-500/25 shadow-sm rounded-2xl overflow-hidden">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm flex items-center justify-between gap-2 flex-wrap">
+                <span className="flex items-center gap-1.5">
+                  <Building2 className="h-4 w-4 text-orange-500" />
+                  Verified Payout Bank Account
+                </span>
+                {accountNumber && accountName && bankName ? (
+                  <Badge className="bg-emerald-500/15 text-emerald-600 border-0 text-[10px] font-bold">
+                    <CheckCircle className="h-3 w-3 mr-1" />
+                    {bankVerifiedAt ? 'Verified' : 'Configured'}
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="text-[10px] font-bold text-amber-600 border-amber-500/30">
+                    Required for Task Cashouts
+                  </Badge>
+                )}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                Used to receive manual bank transfers every Friday &amp; Saturday when withdrawing Daily Task GGG Credits.
+              </p>
+
+              <div>
+                <Label className="text-xs">Select Nigerian Bank</Label>
+                <select
+                  aria-label="Select Payout Bank"
+                  value={bankCode}
+                  onChange={(e) => {
+                    const nextCode = e.target.value;
+                    const found = bankList.find((b) => b.code === nextCode);
+                    const nextName = found?.name || '';
+                    setBankCode(nextCode);
+                    setBankName(nextName);
+                    if (nextCode && accountNumber.replace(/\D/g, '').length === 10) {
+                      void handleResolveBank(nextCode, nextName, accountNumber);
+                    }
+                  }}
+                  className="mt-1 w-full h-10 text-xs rounded-md border border-input bg-background px-3 font-medium"
+                >
+                  <option value="">-- Choose Nigerian Bank --</option>
+                  {bankList.map((b) => (
+                    <option key={`${b.code}-${b.name}`} value={b.code}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <Label className="text-xs">10-Digit NUBAN Account Number</Label>
+                <div className="flex gap-2 mt-1">
+                  <Input
+                    value={accountNumber}
+                    onChange={(e) => {
+                      const clean = e.target.value.replace(/\D/g, '').slice(0, 10);
+                      setAccountNumber(clean);
+                      if (clean.length === 10 && bankCode && bankName) {
+                        void handleResolveBank(bankCode, bankName, clean);
+                      }
+                    }}
+                    placeholder="0123456789"
+                    maxLength={10}
+                    inputMode="numeric"
+                    className="font-mono tracking-wider text-xs"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={resolvingBank || !bankCode || accountNumber.length !== 10}
+                    onClick={() => void handleResolveBank()}
+                    className="shrink-0 text-xs font-semibold"
+                  >
+                    {resolvingBank ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : <ShieldCheck className="h-3.5 w-3.5 mr-1 text-orange-500" />}
+                    Verify
+                  </Button>
+                </div>
+              </div>
+
+              <div>
+                <Label className="text-xs">Account Holder Name</Label>
+                <Input
+                  value={accountName}
+                  onChange={(e) => setAccountName(e.target.value)}
+                  placeholder="Verified account holder name"
+                  className="mt-1 text-xs font-semibold"
+                />
+              </div>
+
+              {accountName && accountNumber.length === 10 && bankName && (
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-xs flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase text-emerald-600">Ready for Payouts</p>
+                    <p className="font-bold text-foreground truncate">{accountName}</p>
+                    <p className="text-[11px] text-muted-foreground truncate">
+                      {bankName} · {accountNumber}
+                    </p>
+                  </div>
+                  <CheckCircle className="h-4 w-4 text-emerald-500 shrink-0" />
+                </div>
+              )}
+
+              <Button
+                type="button"
+                onClick={handleSaveBankDetails}
+                disabled={savingBank || resolvingBank || !bankName || accountNumber.length !== 10 || !accountName.trim()}
+                className="w-full bg-gradient-to-r from-[#e67e22] to-orange-600 hover:from-orange-500 hover:to-amber-600 text-white font-bold text-xs rounded-xl"
+              >
+                {savingBank ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Building2 className="h-4 w-4 mr-2" />}
+                Save Verified Bank Details
               </Button>
             </CardContent>
           </Card>

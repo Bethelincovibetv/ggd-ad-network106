@@ -48,9 +48,22 @@ const AdminCoOwnerManager = () => {
   const approve = async (app: CoOwnerApp) => {
     setProcessing(app.id);
     try {
-      await (supabase.from('co_owner_applications' as any) as any).update({ status: 'approved', admin_notes: notes[app.id] || null, reviewed_at: new Date().toISOString() }).eq('id', app.id);
-      await supabase.from('user_roles').insert({ user_id: app.user_id, role: 'co_owner' as any });
-      await supabase.from('notifications').insert({ user_id: app.user_id, title: '🎉 Co-Owner Approved!', message: `You now earn ${app.earning_percentage}% of all platform revenue.`, type: 'co_owner' });
+      const { error: appErr } = await (supabase.from('co_owner_applications' as any) as any)
+        .update({ status: 'approved', admin_notes: notes[app.id] || null, reviewed_at: new Date().toISOString() })
+        .eq('id', app.id);
+      if (appErr) throw appErr;
+
+      const { error: roleErr } = await supabase
+        .from('user_roles')
+        .upsert({ user_id: app.user_id, role: 'co_owner' as any }, { onConflict: 'user_id,role' });
+      if (roleErr) throw roleErr;
+
+      await supabase.from('notifications').insert({
+        user_id: app.user_id,
+        title: '🎉 Co-Owner Approved!',
+        message: `You now earn ${app.earning_percentage}% of all platform revenue.`,
+        type: 'co_owner',
+      });
       toast.success('Co-owner approved!');
       fetchApps();
     } catch (err: any) { toast.error(err.message); } finally { setProcessing(''); }

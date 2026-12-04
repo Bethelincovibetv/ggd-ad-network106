@@ -39,6 +39,7 @@ export type AdminNotificationCategory =
   | "syndicate_approval"
   | "syndicate_payout"
   | "syndicate_update"
+  | "task_withdrawal"
   | "ad_approval"
   | "verification_review"
   | "task_proof"
@@ -111,6 +112,7 @@ const DEFAULT_ACTION_LABELS: Record<AdminNotificationCategory, string> = {
   syndicate_approval: "Review Application",
   syndicate_payout: "Process Payout",
   syndicate_update: "View Syndicate",
+  task_withdrawal: "Review Task Payout",
   ad_approval: "Review Ad",
   verification_review: "Review Verification",
   task_proof: "Review Proof",
@@ -202,6 +204,7 @@ function inferCategoryFromNotification(raw: any): AdminNotificationCategory {
     cat === "syndicate_approval" ||
     cat === "syndicate_payout" ||
     cat === "syndicate_update" ||
+    cat === "task_withdrawal" ||
     cat === "ad_approval" ||
     cat === "verification_review" ||
     cat === "task_proof" ||
@@ -220,6 +223,9 @@ function inferCategoryFromNotification(raw: any): AdminNotificationCategory {
   }
   if (blob.includes("section=chat") || blob.includes("tab=chat") || blob.includes("support message") || blob.includes("voice support")) {
     return "support_chat";
+  }
+  if (blob.includes("section=task-withdrawals") || blob.includes("task credit cashout") || blob.includes("task withdrawal")) {
+    return "task_withdrawal";
   }
   if (blob.includes("payout") || blob.includes("withdrawal") || blob.includes("tab=withdrawals")) {
     return "syndicate_payout";

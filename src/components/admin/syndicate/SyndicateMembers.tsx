@@ -79,7 +79,7 @@ export const SyndicateMembers: React.FC<SyndicateMembersProps> = ({
       ]);
 
       setMemberProofs(proofsRes.data || []);
-      setMemberPayouts(payoutsRes.data || []);
+      setMemberPayouts((payoutsRes.data || []).filter((p: any) => p.withdrawal_source !== 'task_credits'));
     } catch (err: any) {
       toast.error("Failed to load member profile details: " + err.message);
     } finally {

@@ -36,7 +36,7 @@ export const SyndicateSettings: React.FC<SyndicateSettingsProps> = ({
   onRefresh,
 }) => {
   const [payoutPct, setPayoutPct] = useState<number>(currentPayoutPct || 70);
-  const [exchangeRate, setExchangeRate] = useState<number>(currentExchangeRate || 50);
+  const [exchangeRate, setExchangeRate] = useState<number>(currentExchangeRate || 0.48);
   const [stateTargetingEnabled, setStateTargetingEnabled] = useState<boolean>(true);
   const [customCountEnabled, setCustomCountEnabled] = useState<boolean>(true);
   const [fixedCampaignPrice, setFixedCampaignPrice] = useState<number>(5000);
@@ -288,8 +288,10 @@ export const SyndicateSettings: React.FC<SyndicateSettingsProps> = ({
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold text-muted-foreground text-xs">₦</span>
                 <Input
                   type="number"
+                  step="0.01"
+                  min="0.01"
                   value={exchangeRate}
-                  onChange={(e) => setExchangeRate(parseInt(e.target.value) || 0)}
+                  onChange={(e) => setExchangeRate(parseFloat(e.target.value) || 0)}
                   className="pl-8 h-11 text-sm font-bold rounded-xl"
                 />
               </div>

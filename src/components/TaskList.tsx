@@ -22,6 +22,7 @@ import TaskProofReviewList from "@/components/taskproof/TaskProofReviewList";
 import TaskWorkstationModal, { AcceptedTaskRecord } from "@/components/TaskWorkstationModal";
 import TaskPerformancePanel, { TaskFilterSection, TaskPerformanceStats } from "@/components/TaskPerformancePanel";
 import TaskCreatorManager from "@/components/TaskCreatorManager";
+import TaskCreditWithdrawal from "@/components/TaskCreditWithdrawal";
 import { PENDING_MANAGE_TASK_STORAGE_KEY } from "@/lib/taskNotificationLink";
 import { useActivationStatus } from "@/hooks/useActivationStatus";
 import flyerYtBoost from '@/assets/images/flyer_yt_boost_1789298427901.jpg';
@@ -74,6 +75,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
   const [activeSection, setActiveSection] = useState<TaskFilterSection>('all');
   const [selectedManageTaskId, setSelectedManageTaskId] = useState<string | null>(null);
   const [creatorPendingCount, setCreatorPendingCount] = useState<number>(0);
+  const [showTaskWithdrawal, setShowTaskWithdrawal] = useState<boolean>(false);
 
   // YouTube Dedicated Engagement State
   const [ytActiveTask, setYtActiveTask] = useState<any | null>(null);
@@ -931,7 +933,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       {isEnabled('slides') && <SlideCarousel />}
 
       {/* Earn summary header */}
-      <div className="rounded-2xl bg-gradient-to-r from-orange-500 to-red-600 text-white p-3.5 flex items-center justify-between shadow-lg shadow-orange-500/20">
+      <div className="rounded-2xl bg-gradient-to-r from-orange-500 to-red-600 text-white p-3.5 flex flex-wrap items-center justify-between gap-2.5 shadow-lg shadow-orange-500/20">
         <div className="flex items-center gap-2.5">
           <div className="h-9 w-9 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center">
             <Wallet className="h-4 w-4" />
@@ -941,10 +943,30 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
             <p className="text-lg font-black leading-tight tabular-nums">{credits.toLocaleString()}</p>
           </div>
         </div>
-        <Button size="sm" onClick={() => { setShowCreate(!showCreate); setSelectedTaskType(null); }} className="bg-white text-orange-600 hover:bg-white/90 text-xs rounded-full px-4 font-bold shadow-md">
-          <Plus className="h-3 w-3 mr-1" />New Task
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setShowTaskWithdrawal((prev) => !prev)}
+            className="bg-black/25 hover:bg-black/40 text-white border border-white/25 text-xs rounded-full px-3.5 font-bold"
+          >
+            <Wallet className="h-3 w-3 mr-1.5" />
+            {showTaskWithdrawal ? 'Hide Cashout' : 'Withdraw Credits'}
+          </Button>
+          <Button size="sm" onClick={() => { setShowCreate(!showCreate); setSelectedTaskType(null); }} className="bg-white text-orange-600 hover:bg-white/90 text-xs rounded-full px-4 font-bold shadow-md">
+            <Plus className="h-3 w-3 mr-1" />New Task
+          </Button>
+        </div>
       </div>
+
+      {/* Daily Task Credit Withdrawal Drawer/Card */}
+      {showTaskWithdrawal && (
+        <TaskCreditWithdrawal
+          credits={credits}
+          onCreditsUpdate={onCreditsUpdate}
+          onNavigate={onNavigate}
+        />
+      )}
 
       <div className="flex items-center justify-between">
         <h2 className="text-base font-bold text-foreground flex items-center gap-2">

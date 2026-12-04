@@ -6,6 +6,11 @@ import {
   getWithdrawalScheduleSummary,
   normalizeWithdrawalStatusMeta,
   isTerminalWithdrawalStatus,
+  getLagosDateKey,
+  getNextLagosFridayDate,
+  formatScheduledFridayLabel,
+  calculateEligibleTaskCredits,
+  getTaskWithdrawalActionState,
 } from './withdrawalSchedule';
 
 // Noon UTC corresponds to 13:00 WAT (Africa/Lagos, UTC+1), cleanly same calendar weekday
@@ -116,5 +121,57 @@ describe('withdrawalSchedule', () => {
     expect(isTerminalWithdrawalStatus('pending_automatic')).toBe(false);
     expect(isTerminalWithdrawalStatus('processing')).toBe(false);
     expect(isTerminalWithdrawalStatus(null)).toBe(false);
+  });
+
+  it('computes Lagos date key and upcoming Friday across all weekdays and UTC rollover', () => {
+    expect(getLagosDateKey(new Date('2026-12-03T23:30:00Z'))).toBe('2026-12-04'); // Fri WAT
+    expect(getLagosDateKey(new Date('2026-12-05T23:30:00Z'))).toBe('2026-12-06'); // Sun WAT
+
+    expect(getNextLagosFridayDate(WEEK_DATES_2026.Sun)).toBe('2026-12-04'); // +5d
+    expect(getNextLagosFridayDate(WEEK_DATES_2026.Mon)).toBe('2026-12-04'); // +4d
+    expect(getNextLagosFridayDate(WEEK_DATES_2026.Tue)).toBe('2026-12-04'); // +3d
+    expect(getNextLagosFridayDate(WEEK_DATES_2026.Wed)).toBe('2026-12-04'); // +2d
+    expect(getNextLagosFridayDate(WEEK_DATES_2026.Thu)).toBe('2026-12-04'); // +1d
+    expect(getNextLagosFridayDate(WEEK_DATES_2026.Fri)).toBe('2026-12-04'); // +0d
+    expect(getNextLagosFridayDate(WEEK_DATES_2026.Sat)).toBe('2026-12-11'); // +6d
+
+    expect(formatScheduledFridayLabel('2026-12-04')).toBe('Dec 4, 2026');
+  });
+
+  it('excludes login_bonus_credits from eligible task credits and clamps to zero', () => {
+    expect(calculateEligibleTaskCredits(1500, 300)).toEqual({
+      totalCredits: 1500,
+      loginBonusCredits: 300,
+      eligibleCredits: 1200,
+    });
+    expect(calculateEligibleTaskCredits(250, 400)).toEqual({
+      totalCredits: 250,
+      loginBonusCredits: 400,
+      eligibleCredits: 0,
+    });
+    expect(calculateEligibleTaskCredits(null, undefined)).toEqual({
+      totalCredits: 0,
+      loginBonusCredits: 0,
+      eligibleCredits: 0,
+    });
+  });
+
+  it('enables manual task payout only on Fridays and Saturdays (WAT) while keeping reject open 24/7', () => {
+    for (const day of ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'] as const) {
+      const state = getTaskWithdrawalActionState('2026-12-04', WEEK_DATES_2026[day]);
+      expect(state.isPayoutDay).toBe(false);
+      expect(state.canMarkPaid).toBe(false);
+      expect(state.canReject).toBe(true);
+      expect(state.buttonLabel).toBe('Scheduled for Friday Dec 4, 2026');
+      expect(state.disabledLabel).toBe('Scheduled for Friday Dec 4, 2026');
+    }
+
+    for (const day of ['Fri', 'Sat'] as const) {
+      const state = getTaskWithdrawalActionState('2026-12-04', WEEK_DATES_2026[day]);
+      expect(state.isPayoutDay).toBe(true);
+      expect(state.canMarkPaid).toBe(true);
+      expect(state.canReject).toBe(true);
+      expect(state.buttonLabel).toBe('Mark Paid Manually');
+    }
   });
 });

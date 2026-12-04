@@ -23,7 +23,7 @@ import {
 import { toast } from "sonner";
 import { callRpc } from "@/lib/supabaseRpc";
 import { notifyWalletCreditPush } from "@/services/pushNotificationService";
-import { getWithdrawalScheduleSummary, normalizeWithdrawalStatusMeta, isTerminalWithdrawalStatus } from "@/lib/withdrawalSchedule";
+import { normalizeWithdrawalStatusMeta, isTerminalWithdrawalStatus } from "@/lib/withdrawalSchedule";
 
 interface SyndicatePayoutsProps {
   payouts: any[];
@@ -51,13 +51,14 @@ export const SyndicatePayouts: React.FC<SyndicatePayoutsProps> = ({
   const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'pending' | 'failed'>('all');
   const [executingBatch, setExecutingBatch] = useState(false);
 
-  const schedule = getWithdrawalScheduleSummary();
   const [processingId, setProcessingId] = useState<string | null>(null);
 
+  const syndicatePayouts = payouts.filter(p => p.withdrawal_source !== 'task_credits');
+
   // Metrics
-  const completedPayouts = payouts.filter(p => normalizeWithdrawalStatusMeta(p.status).normalized === 'completed');
-  const pendingPayouts = payouts.filter(p => ['pending', 'processing'].includes(normalizeWithdrawalStatusMeta(p.status).normalized));
-  const failedPayouts = payouts.filter(p => ['failed', 'rejected', 'cancelled'].includes(normalizeWithdrawalStatusMeta(p.status).normalized));
+  const completedPayouts = syndicatePayouts.filter(p => normalizeWithdrawalStatusMeta(p.status).normalized === 'completed');
+  const pendingPayouts = syndicatePayouts.filter(p => ['pending', 'processing'].includes(normalizeWithdrawalStatusMeta(p.status).normalized));
+  const failedPayouts = syndicatePayouts.filter(p => ['failed', 'rejected', 'cancelled'].includes(normalizeWithdrawalStatusMeta(p.status).normalized));
 
   const totalCompletedAmount = completedPayouts.reduce((acc, p) => acc + Number((p as any).amount_naira || p.amount || 0), 0);
   const totalPendingAmount = pendingPayouts.reduce((acc, p) => acc + Number((p as any).amount_naira || p.amount || 0), 0);
@@ -123,7 +124,7 @@ export const SyndicatePayouts: React.FC<SyndicatePayoutsProps> = ({
     toast.success("Exported payouts ledger to CSV!");
   };
 
-  const filteredPayouts = payouts.filter(p => {
+  const filteredPayouts = syndicatePayouts.filter(p => {
     const norm = normalizeWithdrawalStatusMeta(p.status).normalized;
     if (statusFilter === 'completed' && norm !== 'completed') return false;
     if (statusFilter === 'pending' && norm !== 'pending' && norm !== 'processing') return false;
@@ -141,10 +142,6 @@ export const SyndicatePayouts: React.FC<SyndicatePayoutsProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className={`rounded-2xl border p-3.5 flex items-center gap-2.5 text-xs ${schedule.isPayoutWindowOpen ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-200' : 'bg-blue-500/10 border-blue-500/30 text-blue-900 dark:text-blue-200'}`}>
-        <Calendar className="h-4 w-4 shrink-0" />
-        <span className="font-semibold">{schedule.adminNotice}</span>
-      </div>
       {/* Top Financial Stats Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5 sm:gap-4">
         <Card className="border border-border/80 rounded-2xl bg-card">

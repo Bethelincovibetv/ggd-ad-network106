@@ -101,11 +101,11 @@ const STATIC_ADMIN_ENTRIES: SearchEntry[] = [
   },
   {
     id: 'syndicate-payouts',
-    sectionId: 'withdrawals',
-    title: 'Withdrawals & Payouts Queue (Fri/Sat Schedule)',
+    sectionId: 'syndicate',
+    title: 'Syndicate: Withdrawals & Payouts Queue',
     category: 'DIRECT TEAM / SYNDICATE',
-    description: 'Process manual or Paystack promoter bank withdrawals, rejections & refunds',
-    keywords: ['payouts', 'withdrawals', 'wallet', 'bank transfers', 'paystack payouts', 'friday', 'saturday'],
+    description: 'Process manual or Paystack Syndicate promoter bank withdrawals & refunds',
+    keywords: ['syndicate payouts', 'syndicate withdrawals', 'paystack payouts', 'direct team wallet'],
     icon: Wallet,
     color: 'from-cyan-600 to-blue-700',
     extraProps: { initialTab: 'withdrawals' }
@@ -181,6 +181,16 @@ const STATIC_ADMIN_ENTRIES: SearchEntry[] = [
     keywords: ['tasks', 'credit tasks', 'task manager', 'completions'],
     icon: ClipboardList,
     color: 'from-green-500 to-emerald-600'
+  },
+  {
+    id: 'task-withdrawals',
+    sectionId: 'task-withdrawals',
+    title: 'Task Withdrawals (Daily Credit Cashouts)',
+    category: 'ADVERTISING & CAMPAIGNS',
+    description: 'Review Daily Task Credit withdrawals 24/7 & process manual payouts Fridays/Saturdays',
+    keywords: ['task withdrawals', 'task cashouts', 'ggg credits', 'friday', 'saturday', 'manual payout'],
+    icon: Wallet,
+    color: 'from-[#e67e22] to-orange-600'
   },
   {
     id: 'slide-manager',

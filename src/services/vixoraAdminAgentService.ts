@@ -1014,11 +1014,31 @@ export async function executeAdminAgentTool(
 
       if (action === "approve_withdrawal" || action === "reject_withdrawal") {
         const approve = action === "approve_withdrawal";
-        const { data, error } = await callRpc<any>("admin_process_withdrawal", {
-          p_request_id: q,
-          p_approve: approve,
-          p_rejection_reason: approve ? null : args?.reason || "Details require verification",
-        });
+        const { data: wdRow } = await supabase
+          .from("withdrawal_requests")
+          .select("id, withdrawal_source")
+          .eq("id", q)
+          .maybeSingle();
+
+        const rpcName =
+          (wdRow as any)?.withdrawal_source === "task_credits"
+            ? "admin_process_task_credit_withdrawal"
+            : "admin_process_withdrawal";
+
+        const rpcArgs =
+          rpcName === "admin_process_task_credit_withdrawal"
+            ? {
+                p_request_id: q,
+                p_approve: approve,
+                p_reject_reason: approve ? null : args?.reason || "Details require verification",
+              }
+            : {
+                p_request_id: q,
+                p_approve: approve,
+                p_rejection_reason: approve ? null : args?.reason || "Details require verification",
+              };
+
+        const { data, error } = await callRpc<any>(rpcName, rpcArgs);
         if (error || (data && !data.success)) {
           return {
             toolName,

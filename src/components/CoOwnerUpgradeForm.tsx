@@ -24,7 +24,7 @@ const CoOwnerUpgradeForm = ({ onUpgraded, credits }: CoOwnerUpgradeFormProps) =>
   const [loading, setLoading] = useState(true);
   const [cost, setCost] = useState(100);
   const [percentage, setPercentage] = useState(5);
-  const [exchangeRate, setExchangeRate] = useState(100);
+  const [exchangeRate, setExchangeRate] = useState(0.48);
 
   const triggerResolve = async (code: string, bName: string, acc: string, preferredName?: string) => {
     if (!code || acc.length !== 10) {
@@ -53,12 +53,22 @@ const CoOwnerUpgradeForm = ({ onUpgraded, credits }: CoOwnerUpgradeFormProps) =>
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) { setLoading(false); return; }
 
-      const [{ data: app }, { data: settings }] = await Promise.all([
+      const [{ data: app }, { data: settings }, { data: prof }] = await Promise.all([
         (supabase.from('co_owner_applications' as any) as any).select('*').eq('user_id', user.id).maybeSingle(),
         supabase.from('app_settings').select('*'),
+        supabase.from('profiles').select('*').eq('user_id', user.id).maybeSingle(),
       ]);
 
       if (app) setExisting(app);
+      if (prof && (prof as any).account_number && (prof as any).bank_name) {
+        const p: any = prof;
+        setForm(prev => ({
+          bank_name: prev.bank_name || p.bank_name || '',
+          bank_code: prev.bank_code || p.bank_code || findBankCode(p.bank_name || '') || '',
+          account_number: prev.account_number || p.account_number || '',
+          account_name: prev.account_name || p.account_name || '',
+        }));
+      }
       settings?.forEach((s: any) => {
         if (s.key === 'vendor_upgrade_credits') setCost(parseInt(s.value));
         if (s.key === 'co_owner_percentage') setPercentage(parseFloat(s.value));
