@@ -40,7 +40,7 @@ import {
 } from "@/utils/paystackBank";
 import { notifyAdminsOfApprovalRequired, notifyAdminsSystemUpdate } from "@/services/adminNotificationHelper";
 import { useActivationStatus } from "@/hooks/useActivationStatus";
-import { normalizeWithdrawalStatusMeta } from "@/lib/withdrawalSchedule";
+import { isTaskCreditWithdrawalRow, normalizeWithdrawalStatusMeta } from "@/lib/withdrawalSchedule";
 
 const maskAccountNumber = (acc?: string | null) => {
   if (!acc) return '—';
@@ -142,7 +142,7 @@ const SyndicateWallet = () => {
     setCooldownHours(cd);
     setAutoPayoutEnabled((autoRes.data?.value || 'false').toLowerCase() === 'true');
     setMaxAutoPayout(parseInt(maxAutoRes.data?.value || '50000') || 50000);
-    setWithdrawals((withdrawalsRes.data || []).filter((w: any) => w.withdrawal_source !== 'task_credits'));
+    setWithdrawals((withdrawalsRes.data || []).filter((w: any) => !isTaskCreditWithdrawalRow(w)));
     setProfile(profileRes.data || null);
     setPendingChangeRequest(changeReqRes.data || null);
     setLoading(false);

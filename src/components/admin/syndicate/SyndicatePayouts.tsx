@@ -23,7 +23,7 @@ import {
 import { toast } from "sonner";
 import { callRpc } from "@/lib/supabaseRpc";
 import { notifyWalletCreditPush } from "@/services/pushNotificationService";
-import { normalizeWithdrawalStatusMeta, isTerminalWithdrawalStatus } from "@/lib/withdrawalSchedule";
+import { isTaskCreditWithdrawalRow, normalizeWithdrawalStatusMeta, isTerminalWithdrawalStatus } from "@/lib/withdrawalSchedule";
 
 interface SyndicatePayoutsProps {
   payouts: any[];
@@ -53,7 +53,7 @@ export const SyndicatePayouts: React.FC<SyndicatePayoutsProps> = ({
 
   const [processingId, setProcessingId] = useState<string | null>(null);
 
-  const syndicatePayouts = payouts.filter(p => p.withdrawal_source !== 'task_credits');
+  const syndicatePayouts = payouts.filter(p => !isTaskCreditWithdrawalRow(p));
 
   // Metrics
   const completedPayouts = syndicatePayouts.filter(p => normalizeWithdrawalStatusMeta(p.status).normalized === 'completed');

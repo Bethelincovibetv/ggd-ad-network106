@@ -289,3 +289,56 @@ export function getTaskWithdrawalActionState(
   };
 }
 
+/**
+ * Identifies Daily Task Credit withdrawal rows across both migrated DB schemas
+ * (`withdrawal_source = 'task_credits'`) and legacy pre-migration fallback rows
+ * (`payout_mode = 'manual_task_credit'` or `paystack_reference` starting with `TASKCR-`).
+ */
+export function isTaskCreditWithdrawalRow(row: any): boolean {
+  if (!row || typeof row !== 'object') return false;
+  if (row.withdrawal_source === 'task_credits') return true;
+  if (row.payout_mode === 'manual_task_credit') return true;
+  if (typeof row.paystack_reference === 'string' && row.paystack_reference.startsWith('TASKCR-')) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Extracts scheduled payout Friday YYYY-MM-DD from `scheduled_payout_date`,
+ * fallback `TASKCR-YYYY-MM-DD-...` reference, or creation timestamp.
+ */
+export function extractScheduledFridayFromWithdrawal(row: any): string {
+  const direct = row?.scheduled_payout_date;
+  if (typeof direct === 'string' && /^\d{4}-\d{2}-\d{2}/.test(direct)) {
+    return direct.slice(0, 10);
+  }
+  const ref = row?.paystack_reference;
+  if (typeof ref === 'string') {
+    const match = ref.match(/^TASKCR-(\d{4}-\d{2}-\d{2})-/);
+    if (match) return match[1];
+  }
+  const created = row?.created_at ? new Date(row.created_at) : new Date();
+  return getNextLagosFridayDate(Number.isNaN(created.getTime()) ? new Date() : created);
+}
+
+/**
+ * Detects PostgREST / PostgreSQL missing column or RPC errors when a migration
+ * has not yet been applied to the connected Supabase schema cache.
+ */
+export function isSupabaseMissingSchemaError(err: any): boolean {
+  if (!err) return false;
+  const code = String(err.code || '').toUpperCase();
+  const msg = String(err.message || err.details || err.error || '').toLowerCase();
+  return (
+    code === 'PGRST204' ||
+    code === 'PGRST202' ||
+    code === '42703' ||
+    code === '42883' ||
+    msg.includes('schema cache') ||
+    msg.includes('could not find the') ||
+    msg.includes('does not exist')
+  );
+}
+
+

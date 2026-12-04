@@ -30,6 +30,7 @@ import {
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { NIGERIAN_STATES } from "@/utils/nigerianStates";
+import { isTaskCreditWithdrawalRow } from "@/lib/withdrawalSchedule";
 
 const maskAccountNumber = (acc?: string | null) => {
   if (!acc) return '—';
@@ -79,7 +80,7 @@ export const SyndicateMembers: React.FC<SyndicateMembersProps> = ({
       ]);
 
       setMemberProofs(proofsRes.data || []);
-      setMemberPayouts((payoutsRes.data || []).filter((p: any) => p.withdrawal_source !== 'task_credits'));
+      setMemberPayouts((payoutsRes.data || []).filter((p: any) => !isTaskCreditWithdrawalRow(p)));
     } catch (err: any) {
       toast.error("Failed to load member profile details: " + err.message);
     } finally {

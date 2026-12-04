@@ -15,6 +15,8 @@ import { useFeatureToggles } from '@/hooks/useFeatureToggles';
 import { uploadImageFile } from '@/services/imageUploadService';
 import { POPULAR_NIGERIAN_BANKS, fetchNigerianBanks, findBankCode, NigerianBank } from '@/utils/nigerianBanks';
 import { resolveBankAccountPaystack } from '@/utils/paystackBank';
+import { getSupabaseAuthHeaders } from '@/lib/supabaseAuthHeaders';
+import { isSupabaseMissingSchemaError } from '@/lib/withdrawalSchedule';
 import {
   getPushPermission,
   isPushEnabled,
@@ -144,11 +146,37 @@ const UserProfilePage = () => {
     // Daily Task payout bank details are owned by the member's Profile only.
     // Never hydrate ordinary member bank details from Syndicate or promoter accounts.
     const profAny: any = p || {};
-    setBankName(profAny.bank_name || '');
-    setBankCode(profAny.bank_code || (profAny.bank_name ? findBankCode(profAny.bank_name) : '') || '');
-    setAccountNumber(profAny.account_number || '');
-    setAccountName(profAny.account_name || '');
-    setBankVerifiedAt(profAny.bank_verified_at || null);
+    let loadedBankName = profAny.bank_name || '';
+    let loadedBankCode = profAny.bank_code || (profAny.bank_name ? findBankCode(profAny.bank_name) : '') || '';
+    let loadedAccountNumber = profAny.account_number || '';
+    let loadedAccountName = profAny.account_name || '';
+    let loadedVerifiedAt = profAny.bank_verified_at || null;
+
+    if (!loadedBankName || !loadedAccountNumber || !loadedAccountName) {
+      try {
+        const authHeaders = await getSupabaseAuthHeaders();
+        const bankRes = await fetch('/api/profile/bank-details', { headers: authHeaders });
+        if (bankRes.ok) {
+          const bankJson = await bankRes.json();
+          const fallbackBank = bankJson?.bank;
+          if (fallbackBank?.bank_name && fallbackBank?.account_number && fallbackBank?.account_name) {
+            loadedBankName = fallbackBank.bank_name;
+            loadedBankCode = fallbackBank.bank_code || findBankCode(fallbackBank.bank_name) || '';
+            loadedAccountNumber = fallbackBank.account_number;
+            loadedAccountName = fallbackBank.account_name;
+            loadedVerifiedAt = fallbackBank.bank_verified_at || null;
+          }
+        }
+      } catch {
+        // Non-blocking fallback check
+      }
+    }
+
+    setBankName(loadedBankName);
+    setBankCode(loadedBankCode);
+    setAccountNumber(loadedAccountNumber);
+    setAccountName(loadedAccountName);
+    setBankVerifiedAt(loadedVerifiedAt);
 
     // Load creator channel preferences from localStorage & profile metadata
     try {
@@ -341,15 +369,48 @@ const UserProfilePage = () => {
         bank_verified_at: savedAt,
       };
 
-      // Upsert handles profiles that were not created by the auth trigger yet.
-      // Only the member's Profile row is written; Syndicate tables are never touched.
-      const { data: savedProfile, error } = await supabase
+      const authHeaders = await getSupabaseAuthHeaders();
+
+      // Primary: write to Supabase profiles table when bank columns are migrated.
+      // Fallback: if Supabase schema cache returns PGRST204/42703 (unmigrated columns),
+      // persist via authenticated server route /api/profile/bank-details.
+      let savedProfile: any = null;
+      const { data: sbProfile, error } = await supabase
         .from('profiles')
         .upsert(bankPayload, { onConflict: 'user_id' })
         .select('bank_name, bank_code, account_number, account_name, bank_verified_at')
         .single();
 
-      if (error) throw error;
+      if (error) {
+        if (!isSupabaseMissingSchemaError(error)) {
+          throw error;
+        }
+        const srvRes = await fetch('/api/profile/bank-details', {
+          method: 'POST',
+          headers: {
+            ...authHeaders,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(bankPayload),
+        });
+        const srvJson = await srvRes.json().catch(() => ({}));
+        if (!srvRes.ok || !srvJson?.success || !srvJson?.bank) {
+          throw new Error(srvJson?.error || error.message || 'Could not save verified bank details.');
+        }
+        savedProfile = srvJson.bank;
+      } else {
+        savedProfile = sbProfile;
+        // Mirror quietly to server store so Profile and Task Withdrawal stay in sync
+        void fetch('/api/profile/bank-details', {
+          method: 'POST',
+          headers: {
+            ...authHeaders,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(bankPayload),
+        }).catch(() => {});
+      }
+
       if (!savedProfile?.account_number || !savedProfile?.bank_verified_at) {
         throw new Error('Bank details were not confirmed as saved. Please try again.');
       }

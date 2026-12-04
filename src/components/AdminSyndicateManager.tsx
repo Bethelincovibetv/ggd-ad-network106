@@ -25,6 +25,7 @@ import { NIGERIAN_STATES } from '@/utils/nigerianStates';
 import {
   normalizeWithdrawalStatusMeta,
   isTerminalWithdrawalStatus,
+  isTaskCreditWithdrawalRow,
 } from '@/lib/withdrawalSchedule';
 
 const PLATFORMS = ['WhatsApp Status', 'WhatsApp Group', 'WhatsApp Channel', 'Facebook', 'Telegram', 'TikTok', 'Instagram', 'Twitter/X'];
@@ -188,7 +189,7 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
       setSyndicates((syndicatesRes.data || []).map((s: any) => ({ ...s, _profile: profileMap[s.user_id] })));
       setWithdrawals(
         (withdrawalsRes.data || [])
-          .filter((w: any) => w.withdrawal_source !== 'task_credits')
+          .filter((w: any) => !isTaskCreditWithdrawalRow(w))
           .map((w: any) => ({ ...w, _profile: profileMap[w.user_id] }))
       );
       setAllTasks((tasksRes.data || []).map((t: any) => ({

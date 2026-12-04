@@ -11,6 +11,9 @@ import {
   formatScheduledFridayLabel,
   calculateEligibleTaskCredits,
   getTaskWithdrawalActionState,
+  isTaskCreditWithdrawalRow,
+  extractScheduledFridayFromWithdrawal,
+  isSupabaseMissingSchemaError,
 } from './withdrawalSchedule';
 
 // Noon UTC corresponds to 13:00 WAT (Africa/Lagos, UTC+1), cleanly same calendar weekday
@@ -173,5 +176,32 @@ describe('withdrawalSchedule', () => {
       expect(state.canReject).toBe(true);
       expect(state.buttonLabel).toBe('Mark Paid Manually');
     }
+  });
+
+  it('distinguishes task credit withdrawals from Syndicate rows across migrated and fallback schemas', () => {
+    expect(isTaskCreditWithdrawalRow({ withdrawal_source: 'task_credits' })).toBe(true);
+    expect(isTaskCreditWithdrawalRow({ payout_mode: 'manual_task_credit' })).toBe(true);
+    expect(isTaskCreditWithdrawalRow({ paystack_reference: 'TASKCR-2026-12-04-abc123' })).toBe(true);
+    expect(isTaskCreditWithdrawalRow({ withdrawal_source: 'syndicate', payout_mode: 'manual' })).toBe(false);
+    expect(isTaskCreditWithdrawalRow({ payout_mode: 'automatic', paystack_reference: 'SYN-123' })).toBe(false);
+
+    expect(extractScheduledFridayFromWithdrawal({ scheduled_payout_date: '2026-12-11' })).toBe('2026-12-11');
+    expect(extractScheduledFridayFromWithdrawal({ paystack_reference: 'TASKCR-2026-12-18-abcd1234' })).toBe('2026-12-18');
+  });
+
+  it('detects PostgREST PGRST204 / PGRST202 missing schema cache errors cleanly', () => {
+    expect(
+      isSupabaseMissingSchemaError({
+        code: 'PGRST204',
+        message: "Could not find the 'account_name' column of 'profiles' in the schema cache",
+      }),
+    ).toBe(true);
+    expect(
+      isSupabaseMissingSchemaError({
+        code: 'PGRST202',
+        message: 'Could not find the function public.request_task_credit_withdrawal in the schema cache',
+      }),
+    ).toBe(true);
+    expect(isSupabaseMissingSchemaError({ code: '23505', message: 'duplicate key value' })).toBe(false);
   });
 });

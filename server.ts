@@ -24,6 +24,7 @@ import nodemailer from 'nodemailer';
 import { registerVixoraRoutes } from './src/vixora/server/vixoraRoutes';
 import { registerAirtimeRoutes } from './src/server/airtimeRoutes';
 import { registerWebPushRoutes, sendWebPushNotification } from './src/server/webPushRoutes';
+import { registerTaskBankRoutes } from './src/server/taskBankRoutes';
 import { handleVixoraApiRequest } from './src/lib/vixoraServerHandler';
 import { normalizeAdAnimationType, normalizeAdCreativeMeta } from './src/lib/adAnimation';
 
@@ -4493,6 +4494,14 @@ async function startServer() {
     console.log('[WebPush Engine] VAPID Web Push routes registered successfully');
   } catch (pushErr) {
     console.warn('[WebPush Engine] Route registration notice:', pushErr);
+  }
+
+  // Register Profile Verified Bank Account & Daily Task Withdrawal Routes
+  try {
+    registerTaskBankRoutes(app, { verifyServerUserToken, getServerSupabaseConfig });
+    console.log('[TaskBank Engine] Profile bank & Daily Task withdrawal routes registered successfully');
+  } catch (taskBankErr) {
+    console.warn('[TaskBank Engine] Route registration notice:', taskBankErr);
   }
 
   const { distPath, indexHtmlPath, exists } = getDistPaths();

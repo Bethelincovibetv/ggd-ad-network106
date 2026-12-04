@@ -918,7 +918,11 @@ Deno.serve(async (req) => {
     }
 
     // Strict decoupling: Daily Task Credit Withdrawals are manual-payout only (never Paystack transfer)
-    if (withdrawal.withdrawal_source === 'task_credits') {
+    if (
+      withdrawal.withdrawal_source === 'task_credits' ||
+      withdrawal.payout_mode === 'manual_task_credit' ||
+      String(withdrawal.paystack_reference || '').startsWith('TASKCR-')
+    ) {
       return new Response(JSON.stringify({
         success: false,
         error: 'Daily task credit withdrawals are paid manually by an admin on Fridays and Saturdays. Paystack transfers are disabled for task credit cashouts.',

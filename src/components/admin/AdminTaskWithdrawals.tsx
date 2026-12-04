@@ -30,10 +30,14 @@ import {
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { callRpc } from '@/lib/supabaseRpc';
+import { getSupabaseAuthHeaders } from '@/lib/supabaseAuthHeaders';
 import {
+  extractScheduledFridayFromWithdrawal,
   formatScheduledFridayLabel,
   getTaskWithdrawalActionState,
   getWithdrawalScheduleSummary,
+  isSupabaseMissingSchemaError,
+  isTaskCreditWithdrawalRow,
   isTerminalWithdrawalStatus,
   normalizeWithdrawalStatusMeta,
 } from '@/lib/withdrawalSchedule';
@@ -80,13 +84,40 @@ const AdminTaskWithdrawals: React.FC = () => {
         profileMap[p.user_id] = p;
       });
 
-      const taskOnly = (wdRes.data || [])
-        .filter((w: any) => w.withdrawal_source === 'task_credits')
-        .map((w: any) => ({
-          ...w,
-          _profile: profileMap[w.user_id] || null,
-        }));
+      const mergedById = new Map<string, any>();
+      (wdRes.data || [])
+        .filter((w: any) => isTaskCreditWithdrawalRow(w))
+        .forEach((w: any) => {
+          mergedById.set(w.id, {
+            ...w,
+            scheduled_payout_date: extractScheduledFridayFromWithdrawal(w),
+            _profile: profileMap[w.user_id] || null,
+          });
+        });
 
+      try {
+        const authHeaders = await getSupabaseAuthHeaders();
+        const srvRes = await fetch('/api/admin/task-withdrawals', { headers: authHeaders });
+        if (srvRes.ok) {
+          const srvJson = await srvRes.json();
+          for (const row of srvJson?.withdrawals || []) {
+            const existing = mergedById.get(row.id);
+            const uid = row.user_id || existing?.user_id;
+            mergedById.set(row.id, {
+              ...(existing || {}),
+              ...row,
+              scheduled_payout_date: extractScheduledFridayFromWithdrawal(row),
+              _profile: profileMap[uid] || existing?._profile || null,
+            });
+          }
+        }
+      } catch {
+        // Non-blocking fallback merge
+      }
+
+      const taskOnly = Array.from(mergedById.values()).sort((a, b) =>
+        String(b.created_at || '').localeCompare(String(a.created_at || '')),
+      );
       setWithdrawals(taskOnly);
     } catch (err: any) {
       toast.error(err?.message || 'Failed to load Daily Task Credit withdrawals');
@@ -171,7 +202,7 @@ const AdminTaskWithdrawals: React.FC = () => {
 
     setProcessingId(approveTarget.id);
     try {
-      const { data, error } = await callRpc<any>(
+      const { data: rpcData, error: rpcError } = await callRpc<any>(
         'admin_process_task_credit_withdrawal',
         {
           p_request_id: approveTarget.id,
@@ -180,8 +211,26 @@ const AdminTaskWithdrawals: React.FC = () => {
         },
       );
 
-      if (error || !data?.success) {
-        throw new Error(data?.error || error?.message || 'Failed to mark withdrawal paid');
+      if (rpcError && isSupabaseMissingSchemaError(rpcError)) {
+        const authHeaders = await getSupabaseAuthHeaders();
+        const srvRes = await fetch('/api/admin/task-withdrawals/process', {
+          method: 'POST',
+          headers: {
+            ...authHeaders,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            request_id: approveTarget.id,
+            approve: true,
+            reject_reason: null,
+          }),
+        });
+        const srvJson = await srvRes.json().catch(() => ({}));
+        if (!srvRes.ok || !srvJson?.success) {
+          throw new Error(srvJson?.error || 'Failed to mark withdrawal paid');
+        }
+      } else if (rpcError || !rpcData?.success) {
+        throw new Error(rpcData?.error || rpcError?.message || 'Failed to mark withdrawal paid');
       }
 
       if (approveTarget.user_id) {
@@ -221,7 +270,8 @@ const AdminTaskWithdrawals: React.FC = () => {
 
     setProcessingId(rejectTarget.id);
     try {
-      const { data, error } = await callRpc<any>(
+      let data: any = null;
+      const { data: rpcData, error: rpcError } = await callRpc<any>(
         'admin_process_task_credit_withdrawal',
         {
           p_request_id: rejectTarget.id,
@@ -230,8 +280,29 @@ const AdminTaskWithdrawals: React.FC = () => {
         },
       );
 
-      if (error || !data?.success) {
-        throw new Error(data?.error || error?.message || 'Failed to reject withdrawal');
+      if (rpcError && isSupabaseMissingSchemaError(rpcError)) {
+        const authHeaders = await getSupabaseAuthHeaders();
+        const srvRes = await fetch('/api/admin/task-withdrawals/process', {
+          method: 'POST',
+          headers: {
+            ...authHeaders,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            request_id: rejectTarget.id,
+            approve: false,
+            reject_reason: cleanReason,
+          }),
+        });
+        const srvJson = await srvRes.json().catch(() => ({}));
+        if (!srvRes.ok || !srvJson?.success) {
+          throw new Error(srvJson?.error || 'Failed to reject withdrawal');
+        }
+        data = srvJson;
+      } else if (rpcError || !rpcData?.success) {
+        throw new Error(rpcData?.error || rpcError?.message || 'Failed to reject withdrawal');
+      } else {
+        data = rpcData;
       }
 
       toast.success(

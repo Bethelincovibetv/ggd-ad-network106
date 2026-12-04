@@ -23,6 +23,7 @@ import {
   generateProductPromoCanvas,
   uploadAgentDataUrl,
 } from "@/services/vixoraBusinessAgentService";
+import { isTaskCreditWithdrawalRow } from "@/lib/withdrawalSchedule";
 
 const SUPER_ADMIN_EMAILS = new Set([
   "goodgiftdigital@gmail.com",
@@ -1016,12 +1017,12 @@ export async function executeAdminAgentTool(
         const approve = action === "approve_withdrawal";
         const { data: wdRow } = await supabase
           .from("withdrawal_requests")
-          .select("id, withdrawal_source")
+          .select("*")
           .eq("id", q)
           .maybeSingle();
 
         const rpcName =
-          (wdRow as any)?.withdrawal_source === "task_credits"
+          isTaskCreditWithdrawalRow(wdRow)
             ? "admin_process_task_credit_withdrawal"
             : "admin_process_withdrawal";
 

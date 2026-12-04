@@ -23,11 +23,15 @@ import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { callRpc } from '@/lib/supabaseRpc';
 import { getConversionRates } from '@/utils/conversionRates';
+import { getSupabaseAuthHeaders } from '@/lib/supabaseAuthHeaders';
 import {
   calculateEligibleTaskCredits,
+  extractScheduledFridayFromWithdrawal,
   formatScheduledFridayLabel,
   getNextLagosFridayDate,
   getWithdrawalScheduleSummary,
+  isSupabaseMissingSchemaError,
+  isTaskCreditWithdrawalRow,
   normalizeWithdrawalStatusMeta,
 } from '@/lib/withdrawalSchedule';
 import { notifyAdminsSystemUpdate } from '@/services/adminNotificationHelper';
@@ -126,11 +130,58 @@ const TaskCreditWithdrawal: React.FC<TaskCreditWithdrawalProps> = ({
           source: 'profile',
         });
       } else {
-        setBankInfo(null);
+        try {
+          const authHeaders = await getSupabaseAuthHeaders();
+          const bankRes = await fetch('/api/profile/bank-details', { headers: authHeaders });
+          const bankJson = bankRes.ok ? await bankRes.json() : null;
+          const b = bankJson?.bank;
+          if (b?.bank_name && b?.account_number && b?.account_name && b?.bank_verified_at) {
+            setBankInfo({
+              bankName: b.bank_name,
+              bankCode: b.bank_code || '',
+              accountNumber: b.account_number,
+              accountName: b.account_name,
+              verifiedAt: b.bank_verified_at,
+              source: 'profile',
+            });
+          } else {
+            setBankInfo(null);
+          }
+        } catch {
+          setBankInfo(null);
+        }
       }
 
-      const taskRequests = (reqRes.data || []).filter(
-        (w: any) => w.withdrawal_source === 'task_credits',
+      const mergedById = new Map<string, any>();
+      (reqRes.data || [])
+        .filter((w: any) => isTaskCreditWithdrawalRow(w))
+        .forEach((w: any) => {
+          mergedById.set(w.id, {
+            ...w,
+            scheduled_payout_date: extractScheduledFridayFromWithdrawal(w),
+          });
+        });
+
+      try {
+        const authHeaders = await getSupabaseAuthHeaders();
+        const srvHistRes = await fetch('/api/task-withdrawals/my', { headers: authHeaders });
+        if (srvHistRes.ok) {
+          const srvHistJson = await srvHistRes.json();
+          for (const row of srvHistJson?.withdrawals || []) {
+            const existing = mergedById.get(row.id);
+            mergedById.set(row.id, {
+              ...(existing || {}),
+              ...row,
+              scheduled_payout_date: extractScheduledFridayFromWithdrawal(row),
+            });
+          }
+        }
+      } catch {
+        // Non-blocking
+      }
+
+      const taskRequests = Array.from(mergedById.values()).sort((a, b) =>
+        String(b.created_at || '').localeCompare(String(a.created_at || '')),
       );
       setRequests(taskRequests);
     } catch (err: any) {
@@ -195,20 +246,46 @@ const TaskCreditWithdrawal: React.FC<TaskCreditWithdrawalProps> = ({
 
     setSubmitting(true);
     try {
-      const { data, error } = await callRpc<any>('request_task_credit_withdrawal', {
+      let data: any = null;
+      const { data: rpcData, error: rpcError } = await callRpc<any>('request_task_credit_withdrawal', {
         p_amount_credits: parsedCredits,
         p_bank_name: bankInfo.bankName,
         p_account_number: bankInfo.accountNumber,
         p_account_name: bankInfo.accountName,
       });
 
-      if (error || !data?.success) {
+      if (rpcError && isSupabaseMissingSchemaError(rpcError)) {
+        const authHeaders = await getSupabaseAuthHeaders();
+        const srvRes = await fetch('/api/task-withdrawals/request', {
+          method: 'POST',
+          headers: {
+            ...authHeaders,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            amount_credits: parsedCredits,
+            bank_name: bankInfo.bankName,
+            account_number: bankInfo.accountNumber,
+            account_name: bankInfo.accountName,
+          }),
+        });
+        const srvJson = await srvRes.json().catch(() => ({}));
+        if (!srvRes.ok || !srvJson?.success) {
+          toast.error(
+            srvJson?.error || 'Could not submit withdrawal request. Please try again.',
+          );
+          return;
+        }
+        data = srvJson;
+      } else if (rpcError || !rpcData?.success) {
         toast.error(
-          data?.error ||
-            error?.message ||
+          rpcData?.error ||
+            rpcError?.message ||
             'Could not submit withdrawal request. Please try again.',
         );
         return;
+      } else {
+        data = rpcData;
       }
 
       const nextBalance = Number(data.new_credits ?? totalCredits - parsedCredits);
