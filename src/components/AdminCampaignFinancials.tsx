@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CalendarDays, Check, ChevronDown, CircleDollarSign, Filter, Loader2, Plus, RefreshCw, RotateCcw, Save, Search, ShieldCheck, WalletCards } from "lucide-react";
+import { CalendarDays, Check, CircleDollarSign, Filter, Loader2, Plus, RefreshCw, RotateCcw, Save, ShieldCheck, WalletCards } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -16,11 +16,12 @@ type Allocation = {
   funded_by: string; gross_amount_naira: number; user_pool_amount_naira: number;
   admin_revenue_amount_naira: number; user_pool_percentage: number; admin_revenue_percentage: number; created_at: string;
 };
+type TaskRow = { id: string; title: string; financial_allocation_id: string | null };
 type Reward = {
   id: string; allocation_id: string; task_id: string; proof_submission_id: string | null;
   user_id: string; credits: number; naira_per_credit: number; naira_value: number;
   status: string; created_at: string; approved_at: string | null; reversed_at: string | null;
-  reversal_reason: string | null; tasks?: { title?: string } | null;
+  reversal_reason: string | null;
 };
 const money = (value: number) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 2 }).format(Number(value || 0));
 const shortId = (value: string) => value ? `${value.slice(0, 8)}…${value.slice(-4)}` : "—";
@@ -33,6 +34,7 @@ const AdminCampaignFinancials: React.FC = () => {
   const [reversing, setReversing] = useState(false);
   const [allocations, setAllocations] = useState<Allocation[]>([]);
   const [rewards, setRewards] = useState<Reward[]>([]);
+  const [taskNames, setTaskNames] = useState<Record<string, string>>({});
   const [userNames, setUserNames] = useState<Record<string, string>>({});
   const [userPoolPct, setUserPoolPct] = useState("80");
   const [adminRevenuePct, setAdminRevenuePct] = useState("20");
@@ -54,14 +56,16 @@ const AdminCampaignFinancials: React.FC = () => {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [settingsRes, allocationsRes, rewardsRes] = await Promise.all([
+      const [settingsRes, allocationsRes, rewardsRes, tasksRes] = await Promise.all([
         supabase.from("app_settings").select("key,value").in("key", ["revenue_share_user_pool_pct", "revenue_share_admin_pct", "credit_exchange_rate"]),
         (supabase.from as any)("campaign_financial_allocations").select("id,funding_source,campaign_reference,external_reference,funded_by,gross_amount_naira,user_pool_amount_naira,admin_revenue_amount_naira,user_pool_percentage,admin_revenue_percentage,created_at").order("created_at", { ascending: false }).limit(500),
-        (supabase.from as any)("campaign_reward_ledger").select("id,allocation_id,task_id,proof_submission_id,user_id,credits,naira_per_credit,naira_value,status,created_at,approved_at,reversed_at,reversal_reason,tasks(title)").order("created_at", { ascending: false }).limit(1000),
+        (supabase.from as any)("campaign_reward_ledger").select("id,allocation_id,task_id,proof_submission_id,user_id,credits,naira_per_credit,naira_value,status,created_at,approved_at,reversed_at,reversal_reason").order("created_at", { ascending: false }).limit(1000),
+        (supabase.from as any)("tasks").select("id,title,financial_allocation_id").not("financial_allocation_id", "is", null).limit(2000),
       ]);
       if (settingsRes.error) throw settingsRes.error;
       if (allocationsRes.error) throw allocationsRes.error;
       if (rewardsRes.error) throw rewardsRes.error;
+      if (tasksRes.error) throw tasksRes.error;
       const settings = Object.fromEntries((settingsRes.data || []).map((row: any) => [row.key, row.value]));
       setUserPoolPct(String(settings.revenue_share_user_pool_pct ?? "80"));
       setAdminRevenuePct(String(settings.revenue_share_admin_pct ?? "20"));
@@ -69,8 +73,12 @@ const AdminCampaignFinancials: React.FC = () => {
       setCreditRate(Number.isFinite(rate) && rate > 0 ? rate : 0.48);
       const allocationRows = (allocationsRes.data || []) as Allocation[];
       const rewardRows = (rewardsRes.data || []) as Reward[];
+      const taskRows = (tasksRes.data || []) as TaskRow[];
+      const taskMap = Object.fromEntries(taskRows.map((task) => [task.id, task]));
+      setTaskNames(Object.fromEntries(taskRows.map((task) => [task.id, task.title || shortId(task.id)])));
+      // Keep only ledger entries whose task is explicitly linked to the same funding allocation.
       setAllocations(allocationRows);
-      setRewards(rewardRows);
+      setRewards(rewardRows.filter((reward) => taskMap[reward.task_id]?.financial_allocation_id === reward.allocation_id));
       const userIds = [...new Set(rewardRows.map((row) => row.user_id).filter(Boolean))];
       if (userIds.length) {
         const { data: profiles } = await (supabase.from as any)("profiles").select("user_id,business_name").in("user_id", userIds);
@@ -116,8 +124,9 @@ const AdminCampaignFinancials: React.FC = () => {
     }
     setSavingShare(true);
     try {
-      const { error } = await (supabase.rpc as any)("admin_set_revenue_share", { p_user_pool_pct: userPct, p_admin_revenue_pct: adminPct });
+      const { data, error } = await (supabase.rpc as any)("admin_set_revenue_share", { p_user_pool_pct: userPct, p_admin_revenue_pct: adminPct });
       if (error) throw error;
+      if (data?.success === false) throw new Error(data.error || "The backend rejected the revenue split.");
       toast.success("Revenue-sharing settings saved.");
       await loadData();
     } catch (error: any) {
@@ -135,7 +144,7 @@ const AdminCampaignFinancials: React.FC = () => {
     }
     setRecordingFunding(true);
     try {
-      const { error } = await (supabase.rpc as any)("admin_record_confirmed_campaign_funding", {
+      const { data, error } = await (supabase.rpc as any)("admin_record_confirmed_campaign_funding", {
         p_funding_source: fundingSource.trim(),
         p_campaign_reference: campaignReference.trim(),
         p_external_reference: externalReference.trim(),
@@ -143,6 +152,7 @@ const AdminCampaignFinancials: React.FC = () => {
         p_gross_amount_naira: amount,
       });
       if (error) throw error;
+      if (data?.success === false) throw new Error(data.error || "The backend rejected the funding record.");
       toast.success("Verified campaign funding recorded and allocated.");
       setShowFundingForm(false);
       setFundingSource("advertiser_campaign"); setCampaignReference(""); setExternalReference(""); setAdvertiserUserId(""); setGrossAmount(""); setPaymentVerified(false);
@@ -156,8 +166,9 @@ const AdminCampaignFinancials: React.FC = () => {
     if (!reverseTarget || !reverseReason.trim()) { toast.error("A reversal reason is required."); return; }
     setReversing(true);
     try {
-      const { error } = await (supabase.rpc as any)("admin_reverse_campaign_reward", { p_reward_id: reverseTarget.id, p_reason: reverseReason.trim() });
+      const { data, error } = await (supabase.rpc as any)("admin_reverse_campaign_reward", { p_reward_id: reverseTarget.id, p_reason: reverseReason.trim() });
       if (error) throw error;
+      if (data?.success === false) throw new Error(data.error || "The backend rejected the reward reversal.");
       toast.success("Approved reward reversed.");
       setReverseTarget(null); setReverseReason("");
       await loadData();
@@ -169,8 +180,8 @@ const AdminCampaignFinancials: React.FC = () => {
   const sources = [...new Set(allocations.map((row) => row.funding_source).filter(Boolean))];
   const cards = [
     { label: "Gross funding", value: money(totals.gross), detail: `${filteredAllocations.length} funding records`, icon: CircleDollarSign },
-    { label: "User reward allocations", value: money(totals.pool), detail: "80% default share", icon: WalletCards },
-    { label: "Goodgift Digital revenue", value: money(totals.admin), detail: "20% default share", icon: ShieldCheck },
+    { label: "User reward allocations", value: money(totals.pool), detail: `${userPoolPct}% of confirmed gross funding`, icon: WalletCards },
+    { label: "Goodgift Digital revenue", value: money(totals.admin), detail: `${adminRevenuePct}% of confirmed gross funding`, icon: ShieldCheck },
     { label: "Approved rewards", value: money(totals.approved), detail: "Approved ledger value", icon: Check },
     { label: "Pending rewards", value: money(totals.pending), detail: "Awaiting proof review", icon: CalendarDays },
     { label: "Remaining user reward pool", value: money(totals.remaining), detail: "After approved and pending rewards", icon: CircleDollarSign },
@@ -227,7 +238,7 @@ const AdminCampaignFinancials: React.FC = () => {
         <CardContent className="space-y-2">
           <div className="text-xs text-muted-foreground">{filteredRewards.length} reward ledger entries linked to the filtered funding records.</div>
           {filteredRewards.length === 0 ? <p className="text-center text-sm text-muted-foreground py-8">No funded-task rewards found for these filters.</p> : filteredRewards.map((row) => <div key={row.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-border p-3">
-            <div className="min-w-0"><p className="font-semibold text-sm">{row.tasks?.title || `Task ${shortId(row.task_id)}`}</p><p className="text-[11px] text-muted-foreground mt-1">User: {userNames[row.user_id] || shortId(row.user_id)} · {new Date(row.created_at).toLocaleString("en-NG")}</p><p className="text-[11px] text-muted-foreground">{row.credits.toLocaleString()} GGG · {money(row.naira_value)} reference value</p>{row.reversal_reason && <p className="text-[11px] text-destructive mt-1">Reversal: {row.reversal_reason}</p>}</div>
+            <div className="min-w-0"><p className="font-semibold text-sm">{taskNames[row.task_id] || `Task ${shortId(row.task_id)}`}</p><p className="text-[11px] text-muted-foreground mt-1">User: {userNames[row.user_id] || shortId(row.user_id)} · {new Date(row.created_at).toLocaleString("en-NG")}</p><p className="text-[11px] text-muted-foreground">{row.credits.toLocaleString()} GGG · {money(row.naira_value)} reference value</p>{row.reversal_reason && <p className="text-[11px] text-destructive mt-1">Reversal: {row.reversal_reason}</p>}</div>
             <div className="flex items-center gap-2 shrink-0"><Badge variant={statusTone(row.status) as any}>{row.status}</Badge>{row.status === "approved" && <Button size="sm" variant="outline" className="text-destructive border-destructive/30" onClick={() => { setReverseTarget(row); setReverseReason(""); }}><RotateCcw className="h-3.5 w-3.5 mr-1" />Reverse</Button>}</div>
           </div>)}
         </CardContent>
