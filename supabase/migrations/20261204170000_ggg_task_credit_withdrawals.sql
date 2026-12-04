@@ -95,7 +95,7 @@ CREATE OR REPLACE FUNCTION public.enforce_task_credit_payout_days()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = public
-AS $
+AS $$
 DECLARE
   v_dow integer := extract(dow FROM (now() AT TIME ZONE 'Africa/Lagos'))::integer;
 BEGIN
@@ -108,7 +108,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS enforce_task_credit_payout_days_trigger ON public.withdrawal_requests;
 CREATE TRIGGER enforce_task_credit_payout_days_trigger
