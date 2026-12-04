@@ -44,7 +44,7 @@ interface VerifiedBankInfo {
   accountNumber: string;
   accountName: string;
   verifiedAt?: string | null;
-  source: 'profile' | 'fallback';
+  source: 'profile';
 }
 
 const ACTIVE_REQUEST_STATUSES = new Set([
@@ -114,50 +114,19 @@ const TaskCreditWithdrawal: React.FC<TaskCreditWithdrawalProps> = ({
         email: prof.email || user.email || null,
       });
 
-      if (prof.bank_name && prof.account_number && prof.account_name) {
+      // Task withdrawals read only the member's Profile bank details.
+      // Syndicate and promoter bank records are deliberately not used here.
+      if (prof.bank_name && prof.account_number && prof.account_name && prof.bank_verified_at) {
         setBankInfo({
           bankName: prof.bank_name,
           bankCode: prof.bank_code || '',
           accountNumber: prof.account_number,
           accountName: prof.account_name,
-          verifiedAt: prof.bank_verified_at || null,
+          verifiedAt: prof.bank_verified_at,
           source: 'profile',
         });
       } else {
-        // Optional read-only hydration if user previously verified a bank elsewhere
-        try {
-          const [{ data: syn }, { data: prom }] = await Promise.all([
-            supabase
-              .from('syndicate_profiles')
-              .select('bank_name, bank_code, account_number, account_name, bank_verified_at')
-              .eq('user_id', user.id)
-              .maybeSingle(),
-            supabase
-              .from('promoter_profiles')
-              .select('bank_name, account_number, account_name')
-              .eq('user_id', user.id)
-              .maybeSingle(),
-          ]);
-          const fallback = syn?.account_number
-            ? syn
-            : prom?.account_number
-              ? prom
-              : null;
-          if (fallback?.bank_name && fallback?.account_number && fallback?.account_name) {
-            setBankInfo({
-              bankName: fallback.bank_name,
-              bankCode: (fallback as any).bank_code || '',
-              accountNumber: fallback.account_number,
-              accountName: fallback.account_name,
-              verifiedAt: (fallback as any).bank_verified_at || null,
-              source: 'fallback',
-            });
-          } else {
-            setBankInfo(null);
-          }
-        } catch {
-          setBankInfo(null);
-        }
+        setBankInfo(null);
       }
 
       const taskRequests = (reqRes.data || []).filter(
