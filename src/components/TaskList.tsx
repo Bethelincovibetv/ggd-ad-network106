@@ -21,6 +21,7 @@ import TaskProofSubmitDialog from "@/components/taskproof/TaskProofSubmitDialog"
 import TaskProofReviewList from "@/components/taskproof/TaskProofReviewList";
 import TaskWorkstationModal, { AcceptedTaskRecord } from "@/components/TaskWorkstationModal";
 import TaskPerformancePanel, { TaskFilterSection, TaskPerformanceStats } from "@/components/TaskPerformancePanel";
+import TaskCreditWithdrawal from "@/components/TaskCreditWithdrawal";
 import TaskCreatorManager from "@/components/TaskCreatorManager";
 import { PENDING_MANAGE_TASK_STORAGE_KEY } from "@/lib/taskNotificationLink";
 import { useActivationStatus } from "@/hooks/useActivationStatus";
@@ -958,6 +959,12 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
         exchangeRate={exchangeRate}
         activeSection={activeSection}
         onSelectSection={setActiveSection}
+      />
+
+      <TaskCreditWithdrawal
+        credits={credits}
+        exchangeRate={exchangeRate}
+        onCreditsUpdate={onCreditsUpdate}
       />
 
       {/* Task Type Selector / Creator Options */}
