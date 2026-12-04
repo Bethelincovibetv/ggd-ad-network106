@@ -86,3 +86,49 @@ $$;
 
 REVOKE ALL ON FUNCTION public.request_task_credit_withdrawal() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.request_task_credit_withdrawal() TO authenticated;
+
+-- Admin settlement wrapper: task-credit payouts may only be marked paid on Friday/Saturday
+-- in Nigeria time. Rejections/refunds remain available on any day.
+CREATE OR REPLACE FUNCTION public.admin_process_task_credit_withdrawal(
+  p_request_id uuid,
+  p_approve boolean,
+  p_rejection_reason text DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_req record;
+  v_dow integer := extract(dow FROM (now() AT TIME ZONE 'Africa/Lagos'))::integer;
+BEGIN
+  IF v_uid IS NULL OR NOT public.has_role(v_uid, 'admin'::app_role) THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Admin role required.');
+  END IF;
+
+  SELECT * INTO v_req
+  FROM public.withdrawal_requests
+  WHERE id = p_request_id
+    AND withdrawal_source = 'task_credits'
+  FOR UPDATE;
+
+  IF v_req.id IS NULL THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Task-credit withdrawal request not found.');
+  END IF;
+
+  IF p_approve AND v_dow NOT IN (5, 6) THEN
+    RETURN jsonb_build_object('success', false, 'error', 'GGG task-credit payouts can only be marked paid on Fridays and Saturdays (Nigeria time).');
+  END IF;
+
+  RETURN public.admin_process_withdrawal(
+    p_request_id,
+    p_approve,
+    COALESCE(p_rejection_reason, 'Rejected by Administrator')
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_process_task_credit_withdrawal(uuid,boolean,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.admin_process_task_credit_withdrawal(uuid,boolean,text) TO authenticated;
