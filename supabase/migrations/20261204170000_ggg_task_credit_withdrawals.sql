@@ -87,6 +87,35 @@ $$;
 REVOKE ALL ON FUNCTION public.request_task_credit_withdrawal() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.request_task_credit_withdrawal() TO authenticated;
 
+
+-- Enforce the Friday/Saturday payout rule for task-credit withdrawals at the table level.
+-- This also protects against direct calls to the legacy admin_process_withdrawal RPC
+-- and any future payout path that attempts to mark a task-credit request as paid.
+CREATE OR REPLACE FUNCTION public.enforce_task_credit_payout_days()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $
+DECLARE
+  v_dow integer := extract(dow FROM (now() AT TIME ZONE 'Africa/Lagos'))::integer;
+BEGIN
+  IF NEW.withdrawal_source = 'task_credits'
+     AND NEW.status IN ('completed', 'paid', 'success')
+     AND OLD.status NOT IN ('completed', 'paid', 'success')
+     AND v_dow NOT IN (5, 6) THEN
+    RAISE EXCEPTION 'GGG task-credit payouts can only be marked paid on Fridays and Saturdays (Nigeria time).';
+  END IF;
+
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS enforce_task_credit_payout_days_trigger ON public.withdrawal_requests;
+CREATE TRIGGER enforce_task_credit_payout_days_trigger
+BEFORE UPDATE OF status ON public.withdrawal_requests
+FOR EACH ROW
+EXECUTE FUNCTION public.enforce_task_credit_payout_days();
+
 -- Admin settlement wrapper: task-credit payouts may only be marked paid on Friday/Saturday
 -- in Nigeria time. Rejections/refunds remain available on any day.
 CREATE OR REPLACE FUNCTION public.admin_process_task_credit_withdrawal(
