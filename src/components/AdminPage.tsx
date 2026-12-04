@@ -6,10 +6,11 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { 
   BookOpen, TrendingUp, Users, Settings, Settings2, Briefcase, 
   Image, ClipboardList, Key, Megaphone, Video, ArrowLeft, Shield,
-  Menu, X, Bell, MessageSquare, Crown, Mail, Smartphone, Sparkles, ShieldCheck
+  Menu, X, Bell, MessageSquare, Crown, Mail, Smartphone, Sparkles, ShieldCheck, WalletCards
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import AdminAnalytics from "@/components/AdminAnalytics";
+import AdminCampaignFinancials from "@/components/AdminCampaignFinancials";
 import SlideManager from "@/components/SlideManager";
 import TaskManager from "@/components/TaskManager";
 import TaskProofReviewList from "@/components/taskproof/TaskProofReviewList";
@@ -73,6 +74,7 @@ const navGroups: NavGroup[] = [
       { id: 'admin-alerts', icon: Inbox, label: 'System Alerts & Tickets', sublabel: 'Live support tickets & updates', color: 'text-white', gradient: 'from-orange-500 to-red-600' },
       { id: 'guide', icon: BookOpen, label: 'Admin Guide', sublabel: 'System workflows and help', color: 'text-white', gradient: 'from-emerald-500 to-teal-600' },
       { id: 'analytics', icon: TrendingUp, label: 'Analytics', sublabel: 'Platform metrics & growth', color: 'text-white', gradient: 'from-blue-500 to-indigo-600' },
+      { id: 'campaign-financials', icon: WalletCards, label: 'Campaign Financials', sublabel: 'Funding, reward pool & GGD revenue', color: 'text-white', gradient: 'from-emerald-500 to-teal-700' },
     ]
   },
   {
@@ -406,6 +408,7 @@ const AdminPage = () => {
         );
       case 'guide': return <AdminGuide />;
       case 'analytics': return <AdminAnalytics />;
+      case 'campaign-financials': return <AdminCampaignFinancials />;
       case 'users': return <AdminUserManager />;
       case 'activation-fee': return <AdminActivationManager />;
       case 'verification':
