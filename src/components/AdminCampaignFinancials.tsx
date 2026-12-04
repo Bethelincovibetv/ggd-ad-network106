@@ -81,8 +81,8 @@ const AdminCampaignFinancials: React.FC = () => {
       setRewards(rewardRows.filter((reward) => taskMap[reward.task_id]?.financial_allocation_id === reward.allocation_id));
       const userIds = [...new Set(rewardRows.map((row) => row.user_id).filter(Boolean))];
       if (userIds.length) {
-        const { data: profiles } = await (supabase.from as any)("profiles").select("user_id,business_name").in("user_id", userIds);
-        setUserNames(Object.fromEntries((profiles || []).map((profile: any) => [profile.user_id, profile.business_name || shortId(profile.user_id)])));
+        const { data: profiles } = await (supabase.from as any)("profiles").select("user_id,display_name,business_name").in("user_id", userIds);
+        setUserNames(Object.fromEntries((profiles || []).map((profile: any) => [profile.user_id, profile.display_name || profile.business_name || shortId(profile.user_id)])));
       } else setUserNames({});
     } catch (error: any) {
       toast.error(error?.message || "Could not load campaign financial records.");
