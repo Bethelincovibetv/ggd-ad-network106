@@ -1742,9 +1742,8 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
                           )}
                           <Button
                             size="sm"
-                            disabled={isProcessingThis}
-                            className="flex-1 bg-gradient-to-r from-emerald-600 to-green-700 text-white text-xs rounded-xl h-10 font-bold"
                             disabled={isProcessingThis || (w.withdrawal_source === 'task_credits' && !isLagosPayoutDay())}
+                            className="flex-1 bg-gradient-to-r from-emerald-600 to-green-700 text-white text-xs rounded-xl h-10 font-bold"
                             onClick={() => processWithdrawal(w.id, true, undefined, w.withdrawal_source === 'task_credits')}
                           >
                             <CheckCircle className="h-3.5 w-3.5 mr-1" /> Mark Paid Manually
