@@ -107,7 +107,7 @@ const AdDisplayPreview: React.FC = () => {
             {/* Header Sponsored Badge */}
             <div className="px-3.5 py-2.5 flex items-center justify-between bg-gradient-to-r from-orange-500/10 via-amber-500/5 to-transparent border-b border-border/60">
               <div className="flex items-center gap-1.5">
-                <span className="bg-gradient-to-r from-orange-500 to-red-500 text-white text-[9px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 shadow-xs">
+                <span className="bg-gradient-to-r from-orange-500 to-red-500 text-white text-[9px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 shadow-sm">
                   <Sparkles className="h-2.5 w-2.5" /> SPONSORED BANNER ADVERT
                 </span>
                 <span className="text-[10px] text-muted-foreground hidden sm:inline">· Verified Network Sponsor</span>

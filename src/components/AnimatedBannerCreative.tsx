@@ -531,7 +531,7 @@ const ScratchCardCreative: React.FC<{
       {/* Floating bouncing prompt badge prior to scratching */}
       {!hasStarted && !revealed && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4">
-          <div className="animate-bounce rounded-full border border-amber-300/80 bg-slate-950/85 px-4 py-2 text-xs font-extrabold text-amber-200 shadow-xl backdrop-blur-xs sm:text-sm">
+          <div className="animate-bounce rounded-full border border-amber-300/80 bg-slate-950/85 px-4 py-2 text-xs font-extrabold text-amber-200 shadow-xl backdrop-blur-sm sm:text-sm">
             👉 Swipe/Scratch here to reveal!
           </div>
         </div>
@@ -539,7 +539,7 @@ const ScratchCardCreative: React.FC<{
 
       {/* Progress indicator while scratching */}
       {hasStarted && !revealed && (
-        <div className="pointer-events-none absolute right-2.5 top-2.5 z-10 rounded-full bg-slate-950/80 px-2.5 py-1 text-[10px] font-bold text-amber-200 shadow-sm backdrop-blur-xs">
+        <div className="pointer-events-none absolute right-2.5 top-2.5 z-10 rounded-full bg-slate-950/80 px-2.5 py-1 text-[10px] font-bold text-amber-200 shadow-sm backdrop-blur-sm">
           {scratchPercent}% scratched · 40% unlocks
         </div>
       )}
@@ -742,7 +742,7 @@ const InteractiveCubeCreative: React.FC<{
           </div>
         ))}
       </div>
-      <span className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-950/75 px-3 py-1 text-[10px] font-semibold text-white shadow-sm backdrop-blur-xs">
+      <span className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-950/75 px-3 py-1 text-[10px] font-semibold text-white shadow-sm backdrop-blur-sm">
         🕹️ Swipe to rotate 3D box
       </span>
     </div>

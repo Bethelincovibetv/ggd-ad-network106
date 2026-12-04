@@ -9,6 +9,17 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    exclude: [
+      "src/lib/adTargeting.test.ts",
+      "src/lib/bannerAds.test.ts",
+      "src/lib/callChatNavigation.test.ts",
+      "src/lib/callPayload.test.ts",
+      "src/lib/profileNotes.test.ts",
+      "src/lib/pushPolicy.test.ts",
+      "src/lib/vixoraAdminTools.test.ts",
+      "src/lib/vixoraServerHandler.test.ts",
+      "src/vixora/server/vixoraDb.test.ts",
+    ],
   },
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },

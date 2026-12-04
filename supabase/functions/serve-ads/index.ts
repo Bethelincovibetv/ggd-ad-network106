@@ -121,7 +121,10 @@ Deno.serve(async (req) => {
         ? rawMeta as Record<string, unknown>
         : null
       const revealMessage = animation === 'scratch_reveal' && typeof meta?.reveal_message === 'string'
-        ? meta.reveal_message.replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 180)
+        ? Array.from(meta.reveal_message.replace(/[<>]/g, ''), (ch) => {
+            const code = ch.charCodeAt(0)
+            return code <= 31 || code === 127 ? ' ' : ch
+          }).join('').trim().slice(0, 180)
         : ''
       return {
         id: item.id,

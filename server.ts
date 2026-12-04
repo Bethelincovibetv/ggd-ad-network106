@@ -25,6 +25,7 @@ import { registerVixoraRoutes } from './src/vixora/server/vixoraRoutes';
 import { registerAirtimeRoutes } from './src/server/airtimeRoutes';
 import { registerWebPushRoutes, sendWebPushNotification } from './src/server/webPushRoutes';
 import { handleVixoraApiRequest } from './src/lib/vixoraServerHandler';
+import { normalizeAdAnimationType, normalizeAdCreativeMeta } from './src/lib/adAnimation';
 
 const resolvedDirname =
   typeof __dirname !== 'undefined'
@@ -2430,7 +2431,18 @@ async function handleIdempotentBannerAdCreate(req: express.Request, res: express
       baseAdPayload.budget_credits = Number(body.budget_credits) || 500;
     }
 
+    const animationType = isWatchAd ? 'none' : normalizeAdAnimationType(body.animation_type);
+    const creativeMeta = isWatchAd ? {} : normalizeAdCreativeMeta(body.creative_meta, animationType);
+    const animatedFields = {
+      animation_type: animationType,
+      creative_meta: creativeMeta,
+    };
+
     const candidatePayloads: Record<string, any>[] = [
+      { ...baseAdPayload, ...animatedFields, idempotency_key: idempotencyKey, duration_days: durationDays },
+      { ...baseAdPayload, ...animatedFields, idempotency_key: idempotencyKey },
+      { ...baseAdPayload, ...animatedFields, external_reference: idempotencyKey },
+      { ...baseAdPayload, ...animatedFields },
       { ...baseAdPayload, idempotency_key: idempotencyKey, duration_days: durationDays },
       { ...baseAdPayload, idempotency_key: idempotencyKey },
       { ...baseAdPayload, external_reference: idempotencyKey },
