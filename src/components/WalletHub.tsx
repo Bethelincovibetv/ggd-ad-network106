@@ -163,7 +163,8 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, isPremium, initia
     };
   }, [onCreditsUpdate, onWalletUpdate]);
 
-  const nairaEquivalent = credits * exchangeRate;
+  const gggReferenceNaira = credits * 0.48;
+  const ecoEquivalent = credits / 125;
 
   return (
     <div className="space-y-4">
@@ -234,13 +235,18 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, isPremium, initia
                     <Coins className="h-4 w-4" />
                     <span className="text-[11px] font-bold uppercase tracking-wider">Credit Wallet (GGG)</span>
                   </div>
-                  <span className="text-[10px] bg-amber-400/40 text-amber-100 px-2 py-0.5 rounded-full font-bold">IN-APP CREDITS</span>
+                  <span className="text-[10px] bg-amber-400/40 text-amber-100 px-2 py-0.5 rounded-full font-bold">PLATFORM REWARD CREDITS</span>
                 </div>
                 <p className="text-3xl font-black mt-2 tracking-tight">{credits.toLocaleString()} <span className="text-sm font-normal opacity-80">cr</span></p>
                 <div className="flex items-center justify-between mt-2 pt-2 border-t border-white/15 text-[11px] opacity-90">
-                  <span>Est. Value</span>
-                  <span className="font-semibold">≈ ₦{nairaEquivalent.toLocaleString()} NGN</span>
+                  <span>Reference value (not cash)</span>
+                  <span className="font-semibold">₦{gggReferenceNaira.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 </div>
+                <div className="flex items-center justify-between mt-1 text-[11px] opacity-90">
+                  <span>ECO redemption equivalent</span>
+                  <span className="font-semibold">{ecoEquivalent.toLocaleString("en-NG", { maximumFractionDigits: 2 })} ECO</span>
+                </div>
+                <p className="mt-2 text-[10px] leading-relaxed text-white/75">GGG is a platform reward credit, not cash and not directly withdrawable. Reference rate: ₦0.48 per GGG · 125 GGG = 1 ECO.</p>
                 <div className="flex items-center justify-between mt-1 text-[11px] opacity-90">
                   <span>Account Status</span>
                   <span className="font-semibold text-amber-200 flex items-center gap-1">
