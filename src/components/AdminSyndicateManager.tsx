@@ -296,9 +296,9 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
     setWithdrawalRejectReason("Bank details invalid or account name mismatch");
   };
 
-  const processWithdrawal = async (id: string, approve: boolean, reason?: string) => {
+  const processWithdrawal = async (id: string, approve: boolean, reason?: string, isTaskCredit = false) => {
     try {
-      const { data, error } = await callRpc('admin_process_withdrawal', {
+      const { data, error } = await callRpc(isTaskCredit ? 'admin_process_task_credit_withdrawal' : 'admin_process_withdrawal', {
         p_request_id: id,
         p_approve: approve,
         p_rejection_reason: reason || null,
@@ -1697,7 +1697,7 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
                     }`}>
                       <div className="flex justify-between items-start">
                         <div>
-                          <p className="text-[10px] uppercase font-bold tracking-wider opacity-85">Withdrawal Payout</p>
+                          <p className="text-[10px] uppercase font-bold tracking-wider opacity-85">{w.withdrawal_source === 'task_credits' ? 'GGG Task Credits Payout' : 'Syndicate Withdrawal Payout'}</p>
                           <p className="text-2xl font-black mt-0.5">₦{Number(w.amount)?.toLocaleString()}</p>
                           <p className="text-xs opacity-90">{w._profile?.display_name || w._profile?.email}</p>
                         </div>
@@ -1711,6 +1711,11 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
                       <div className="bg-secondary/40 rounded-xl p-3 space-y-1 text-xs">
                         <p className="font-bold text-sm text-foreground">{w.bank_name} — {w.account_number}</p>
                         <p className="text-muted-foreground">{w.account_name}</p>
+                        {w.withdrawal_source === 'task_credits' && (
+                          <p className="text-[11px] font-semibold text-orange-600 dark:text-orange-400">
+                            Scheduled payout: {w.scheduled_payout_date ? new Intl.DateTimeFormat('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium' }).format(new Date(w.scheduled_payout_date + 'T12:00:00+01:00')) : 'Friday / Saturday'}
+                          </p>
+                        )}
                         {w.failure_reason && (
                           <p className="text-xs text-red-600 dark:text-red-400 font-semibold pt-1">
                             Error: {w.failure_reason}
@@ -1720,20 +1725,23 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
 
                       {isPendingOrProcessing && (
                         <div className="flex flex-wrap gap-2">
-                          <Button
-                            size="sm"
-                            disabled={isProcessingThis}
-                            className="flex-1 bg-gradient-to-r from-cyan-600 to-blue-600 text-white text-xs rounded-xl h-10 font-bold"
-                            onClick={() => triggerPaystackPayout(w.id)}
-                          >
-                            {isProcessingThis ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : <Zap className="h-3.5 w-3.5 mr-1" />}
-                            Pay via Paystack
-                          </Button>
+                          {w.withdrawal_source !== 'task_credits' && (
+                            <Button
+                              size="sm"
+                              disabled={isProcessingThis}
+                              className="flex-1 bg-gradient-to-r from-cyan-600 to-blue-600 text-white text-xs rounded-xl h-10 font-bold"
+                              onClick={() => triggerPaystackPayout(w.id)}
+                            >
+                              {isProcessingThis ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : <Zap className="h-3.5 w-3.5 mr-1" />}
+                              Pay via Paystack
+                            </Button>
+                          )}
                           <Button
                             size="sm"
                             disabled={isProcessingThis}
                             className="flex-1 bg-gradient-to-r from-emerald-600 to-green-700 text-white text-xs rounded-xl h-10 font-bold"
-                            onClick={() => processWithdrawal(w.id, true)}
+                            disabled={isProcessingThis || (w.withdrawal_source === 'task_credits' && ![5, 6].includes(new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date()) + 'T12:00:00+01:00').getDay()))}
+                            onClick={() => processWithdrawal(w.id, true, undefined, w.withdrawal_source === 'task_credits')}
                           >
                             <CheckCircle className="h-3.5 w-3.5 mr-1" /> Mark Paid Manually
                           </Button>
