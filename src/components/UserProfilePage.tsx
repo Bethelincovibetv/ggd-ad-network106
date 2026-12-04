@@ -141,32 +141,14 @@ const UserProfilePage = () => {
     setBusinessWebsite(p?.business_website || '');
     setNewEmail(user.email || '');
 
-    // Populate verified bank details from profiles, or hydrate once from existing syndicate/promoter records
+    // Daily Task payout bank details are owned by the member's Profile only.
+    // Never hydrate ordinary member bank details from Syndicate or promoter accounts.
     const profAny: any = p || {};
-    if (profAny.account_number && profAny.bank_name) {
-      setBankName(profAny.bank_name);
-      setBankCode(profAny.bank_code || findBankCode(profAny.bank_name) || '');
-      setAccountNumber(profAny.account_number);
-      setAccountName(profAny.account_name || '');
-      setBankVerifiedAt(profAny.bank_verified_at || null);
-    } else {
-      try {
-        const [{ data: synBank }, { data: promBank }] = await Promise.all([
-          supabase.from('syndicate_profiles').select('bank_name, bank_code, account_number, account_name, bank_verified_at').eq('user_id', user.id).maybeSingle(),
-          supabase.from('promoter_profiles').select('bank_name, account_number, account_name').eq('user_id', user.id).maybeSingle(),
-        ]);
-        const fallback = synBank?.account_number ? synBank : (promBank?.account_number ? promBank : null);
-        if (fallback?.account_number && fallback?.bank_name) {
-          setBankName(fallback.bank_name);
-          setBankCode((fallback as any).bank_code || findBankCode(fallback.bank_name) || '');
-          setAccountNumber(fallback.account_number);
-          setAccountName(fallback.account_name || '');
-          setBankVerifiedAt((fallback as any).bank_verified_at || null);
-        }
-      } catch {
-        // Non-blocking fallback lookup
-      }
-    }
+    setBankName(profAny.bank_name || '');
+    setBankCode(profAny.bank_code || (profAny.bank_name ? findBankCode(profAny.bank_name) : '') || '');
+    setAccountNumber(profAny.account_number || '');
+    setAccountName(profAny.account_name || '');
+    setBankVerifiedAt(profAny.bank_verified_at || null);
 
     // Load creator channel preferences from localStorage & profile metadata
     try {
@@ -303,17 +285,28 @@ const UserProfilePage = () => {
       toast.error('Enter a valid 10-digit NUBAN account number');
       return;
     }
+
+    // Any new verification attempt invalidates the previous verified state.
+    setBankVerifiedAt(null);
+    setAccountName('');
     setResolvingBank(true);
     try {
-      const res = await resolveBankAccountPaystack(acc, code, bName, accountName);
-      if (res.success && res.account_name) {
-        setAccountName(res.account_name);
+      // Do not pass a manually entered/pre-existing name: Paystack must resolve it.
+      const res = await resolveBankAccountPaystack(acc, code, bName);
+      if (res.success && res.verified === true && res.account_name) {
+        const verifiedAt = new Date().toISOString();
+        setAccountName(res.account_name.trim());
         if (res.bank_code) setBankCode(res.bank_code);
+        setBankVerifiedAt(verifiedAt);
         toast.success(`Verified bank account: ${res.account_name}`);
       } else {
-        toast.error(res.error || 'Could not resolve account name. Confirm your bank & account number.');
+        setAccountName('');
+        setBankVerifiedAt(null);
+        toast.error(res.error || res.warning || 'Paystack could not verify this account. Check the bank and NUBAN, then try again.');
       }
     } catch (err: any) {
+      setAccountName('');
+      setBankVerifiedAt(null);
       toast.error(err?.message || 'Bank verification failed');
     } finally {
       setResolvingBank(false);
@@ -331,37 +324,45 @@ const UserProfilePage = () => {
       toast.error('Account number must be exactly 10 digits');
       return;
     }
-    if (!accountName.trim()) {
-      toast.error('Please verify your account name before saving');
+    if (!bankVerifiedAt || !accountName.trim()) {
+      toast.error('Verify this bank account with Paystack before saving');
       return;
     }
     setSavingBank(true);
     try {
-      const nowIso = new Date().toISOString();
-      const { error } = await supabase
-        .from('profiles')
-        .update({
-          bank_name: bankName.trim(),
-          bank_code: bankCode || findBankCode(bankName) || null,
-          account_number: cleanAcc,
-          account_name: accountName.trim(),
-          bank_verified_at: nowIso,
-        })
-        .eq('user_id', authUser.id);
-
-      if (error) throw error;
-      setBankVerifiedAt(nowIso);
-      setProfile((prev: any) => ({
-        ...prev,
+      const savedAt = bankVerifiedAt;
+      const bankPayload = {
+        user_id: authUser.id,
+        email: authUser.email || null,
         bank_name: bankName.trim(),
         bank_code: bankCode || findBankCode(bankName) || null,
         account_number: cleanAcc,
         account_name: accountName.trim(),
-        bank_verified_at: nowIso,
+        bank_verified_at: savedAt,
+      };
+
+      // Upsert handles profiles that were not created by the auth trigger yet.
+      // Only the member's Profile row is written; Syndicate tables are never touched.
+      const { data: savedProfile, error } = await supabase
+        .from('profiles')
+        .upsert(bankPayload, { onConflict: 'user_id' })
+        .select('bank_name, bank_code, account_number, account_name, bank_verified_at')
+        .single();
+
+      if (error) throw error;
+      if (!savedProfile?.account_number || !savedProfile?.bank_verified_at) {
+        throw new Error('Bank details were not confirmed as saved. Please try again.');
+      }
+
+      setBankVerifiedAt(savedProfile.bank_verified_at);
+      setProfile((prev: any) => ({
+        ...(prev || {}),
+        ...savedProfile,
       }));
-      toast.success('Bank details saved and ready for Daily Task Credit Withdrawals!');
+      toast.success('Verified bank details saved to your Profile!');
     } catch (err: any) {
-      toast.error(err?.message || 'Could not save bank details');
+      console.error('Profile bank save failed:', err);
+      toast.error(err?.message || 'Could not save bank details. Please try again.');
     } finally {
       setSavingBank(false);
     }
@@ -630,6 +631,8 @@ const UserProfilePage = () => {
                     const nextName = found?.name || '';
                     setBankCode(nextCode);
                     setBankName(nextName);
+                    setAccountName('');
+                    setBankVerifiedAt(null);
                     if (nextCode && accountNumber.replace(/\D/g, '').length === 10) {
                       void handleResolveBank(nextCode, nextName, accountNumber);
                     }
@@ -653,6 +656,8 @@ const UserProfilePage = () => {
                     onChange={(e) => {
                       const clean = e.target.value.replace(/\D/g, '').slice(0, 10);
                       setAccountNumber(clean);
+                      setAccountName('');
+                      setBankVerifiedAt(null);
                       if (clean.length === 10 && bankCode && bankName) {
                         void handleResolveBank(bankCode, bankName, clean);
                       }
@@ -679,8 +684,8 @@ const UserProfilePage = () => {
                 <Label className="text-xs">Account Holder Name</Label>
                 <Input
                   value={accountName}
-                  onChange={(e) => setAccountName(e.target.value)}
-                  placeholder="Verified account holder name"
+                  readOnly
+                  placeholder="Verify your account to retrieve the account holder name"
                   className="mt-1 text-xs font-semibold"
                 />
               </div>
@@ -701,7 +706,7 @@ const UserProfilePage = () => {
               <Button
                 type="button"
                 onClick={handleSaveBankDetails}
-                disabled={savingBank || resolvingBank || !bankName || accountNumber.length !== 10 || !accountName.trim()}
+                disabled={savingBank || resolvingBank || !bankName || accountNumber.length !== 10 || !bankVerifiedAt || !accountName.trim()}
                 className="w-full bg-gradient-to-r from-[#e67e22] to-orange-600 hover:from-orange-500 hover:to-amber-600 text-white font-bold text-xs rounded-xl"
               >
                 {savingBank ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Building2 className="h-4 w-4 mr-2" />}
