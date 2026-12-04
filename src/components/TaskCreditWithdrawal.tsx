@@ -68,6 +68,12 @@ const TaskCreditWithdrawal: React.FC<Props> = ({ credits, exchangeRate, onCredit
   const eligibleCredits = Math.max(0, Number(credits || 0) - loginBonus);
   const estimatedNaira = eligibleCredits * (Number(exchangeRate) || 100);
   const payoutDate = useMemo(() => nextPayoutDate(), []);
+  const daysUntilPayout = useMemo(() => {
+    const today = lagosDate(new Date());
+    const start = new Date(today + "T00:00:00Z").getTime();
+    const target = new Date(payoutDate + "T00:00:00Z").getTime();
+    return Math.max(0, Math.round((target - start) / 86400000));
+  }, [payoutDate]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -163,6 +169,10 @@ const TaskCreditWithdrawal: React.FC<Props> = ({ credits, exchangeRate, onCredit
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="flex items-center gap-1.5 text-muted-foreground"><Clock3 className="h-3.5 w-3.5" />Next scheduled payout date</span>
             <strong>{formatDate(payoutDate)}</strong>
+          </div>
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="text-muted-foreground">Payout date countdown</span>
+            <strong>{daysUntilPayout === 0 ? "Scheduled for today" : `In ${daysUntilPayout} day${daysUntilPayout === 1 ? "" : "s"}`}</strong>
           </div>
           <p className="text-[10px] text-muted-foreground">All dates and payout days follow Nigeria time (Africa/Lagos). Your request can be submitted on any day.</p>
         </div>
