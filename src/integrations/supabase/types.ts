@@ -610,6 +610,129 @@ export type Database = {
           },
         ]
       }
+      campaign_financial_allocations: {
+        Row: {
+          admin_revenue_amount_naira: number
+          admin_revenue_percentage: number
+          campaign_reference: string
+          created_at: string
+          created_by: string | null
+          external_reference: string
+          funded_by: string
+          funding_source: string
+          gross_amount_naira: number
+          id: string
+          user_pool_amount_naira: number
+          user_pool_percentage: number
+        }
+        ComputedFields: never
+        Insert: {
+          admin_revenue_amount_naira: number
+          admin_revenue_percentage: number
+          campaign_reference: string
+          created_at?: string
+          created_by?: string | null
+          external_reference: string
+          funded_by: string
+          funding_source: string
+          gross_amount_naira: number
+          id?: string
+          user_pool_amount_naira: number
+          user_pool_percentage: number
+        }
+        Update: {
+          admin_revenue_amount_naira?: number
+          admin_revenue_percentage?: number
+          campaign_reference?: string
+          created_at?: string
+          created_by?: string | null
+          external_reference?: string
+          funded_by?: string
+          funding_source?: string
+          gross_amount_naira?: number
+          id?: string
+          user_pool_amount_naira?: number
+          user_pool_percentage?: number
+        }
+        Relationships: []
+      }
+      campaign_reward_ledger: {
+        Row: {
+          allocation_id: string
+          approved_at: string | null
+          created_at: string
+          credits: number
+          id: string
+          idempotency_key: string
+          naira_per_credit: number
+          naira_value: number
+          proof_submission_id: string | null
+          reversal_reason: string | null
+          reversed_at: string | null
+          reversed_by: string | null
+          status: string
+          task_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          allocation_id: string
+          approved_at?: string | null
+          created_at?: string
+          credits: number
+          id?: string
+          idempotency_key: string
+          naira_per_credit: number
+          naira_value?: number
+          proof_submission_id?: string | null
+          reversal_reason?: string | null
+          reversed_at?: string | null
+          reversed_by?: string | null
+          status: string
+          task_id: string
+          user_id: string
+        }
+        Update: {
+          allocation_id?: string
+          approved_at?: string | null
+          created_at?: string
+          credits?: number
+          id?: string
+          idempotency_key?: string
+          naira_per_credit?: number
+          naira_value?: number
+          proof_submission_id?: string | null
+          reversal_reason?: string | null
+          reversed_at?: string | null
+          reversed_by?: string | null
+          status?: string
+          task_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_reward_ledger_allocation_id_fkey"
+            columns: ["allocation_id"]
+            isOneToOne: false
+            referencedRelation: "campaign_financial_allocations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_reward_ledger_proof_submission_id_fkey"
+            columns: ["proof_submission_id"]
+            isOneToOne: false
+            referencedRelation: "task_proof_submissions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_reward_ledger_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       co_owner_applications: {
         Row: {
           account_name: string
@@ -2080,6 +2203,7 @@ export type Database = {
           created_at: string
           creator_id: string | null
           description: string | null
+          financial_allocation_id: string | null
           flyer_url: string | null
           funded: boolean
           id: string
@@ -2096,6 +2220,7 @@ export type Database = {
           created_at?: string
           creator_id?: string | null
           description?: string | null
+          financial_allocation_id?: string | null
           flyer_url?: string | null
           funded?: boolean
           id?: string
@@ -2111,6 +2236,7 @@ export type Database = {
           created_at?: string
           creator_id?: string | null
           description?: string | null
+          financial_allocation_id?: string | null
           flyer_url?: string | null
           funded?: boolean
           id?: string
@@ -2121,7 +2247,15 @@ export type Database = {
           task_type?: string | null
           title?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "tasks_financial_allocation_id_fkey"
+            columns: ["financial_allocation_id"]
+            isOneToOne: false
+            referencedRelation: "campaign_financial_allocations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_addon_purchases: {
         Row: {
@@ -2575,6 +2709,24 @@ export type Database = {
         Args: { p_amount: number; p_reason?: string; p_target_id: string }
         Returns: Json
       }
+      admin_record_confirmed_campaign_funding: {
+        Args: {
+          p_campaign_reference: string
+          p_external_reference: string
+          p_funded_by: string
+          p_funding_source: string
+          p_gross_amount_naira: number
+        }
+        Returns: Json
+      }
+      admin_reverse_campaign_reward: {
+        Args: { p_reason: string; p_reward_id: string }
+        Returns: Json
+      }
+      admin_set_revenue_share: {
+        Args: { p_admin_revenue_pct: number; p_user_pool_pct: number }
+        Returns: Json
+      }
       admin_subscribe_user: {
         Args: { _tier: number; _user_id: string }
         Returns: undefined
@@ -2586,6 +2738,10 @@ export type Database = {
       auto_approve_expired_task_proofs: {
         Args: Record<PropertyKey, never>
         Returns: number
+      }
+      award_campaign_task_reward: {
+        Args: { p_task_id: string; p_user_id: string }
+        Returns: Json
       }
       complete_credit_task: { Args: { p_task_id: string }; Returns: Json }
       create_whatsapp_campaign: {

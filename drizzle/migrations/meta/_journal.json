@@ -50,6 +50,13 @@
       "when": 1796132814241,
       "tag": "0006_add_banner_animation_presets",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796405025326,
+      "tag": "0007_campaign_revenue_and_reward_pool_backend",
+      "breakpoints": true
     }
   ]
 }
