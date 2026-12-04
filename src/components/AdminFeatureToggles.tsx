@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { getSupabaseAuthHeaders } from "@/lib/supabaseAuthHeaders";
 import { getCurrentUser, getLocalSession } from "@/services/authService";
 import {
   setFeatureToggleLocally,
@@ -426,7 +427,9 @@ const AdminFeatureToggles: React.FC<AdminFeatureTogglesProps> = ({
 
       setBatchFeatureTogglesLocally(localBatch);
       await logToggleChange(feature.feature_key, nextState);
-      fetch('/api/admin/invalidate-feature-cache', { method: 'POST' }).catch(() => {});
+      void getSupabaseAuthHeaders().then(headers =>
+        fetch('/api/admin/invalidate-feature-cache', { method: 'POST', headers })
+      ).catch(() => {});
       toast.success(`${feature.feature_name}: ${nextState ? 'Enabled' : 'Disabled'}`);
     } catch (err: any) {
       setFeatures(previousFeatures);
@@ -485,7 +488,9 @@ const AdminFeatureToggles: React.FC<AdminFeatureTogglesProps> = ({
       setBatchFeatureTogglesLocally(batchUpdates);
 
       await logToggleChange('RESTORE_COMMUNITY_TASKS_AIRTIME', true);
-      fetch('/api/admin/invalidate-feature-cache', { method: 'POST' }).catch(() => {});
+      void getSupabaseAuthHeaders().then(headers =>
+        fetch('/api/admin/invalidate-feature-cache', { method: 'POST', headers })
+      ).catch(() => {});
       toast.success("Community Page, Task Page & Redeem Hub restored and enabled!");
     } catch (err: any) {
       setFeatures(previousFeatures);
@@ -537,7 +542,9 @@ const AdminFeatureToggles: React.FC<AdminFeatureTogglesProps> = ({
       setBatchFeatureTogglesLocally(updates);
 
       await logToggleChange(`PRESET_SET_ALL_MENUS_${enableAll ? 'ON' : 'OFF'}`, enableAll);
-      fetch('/api/admin/invalidate-feature-cache', { method: 'POST' }).catch(() => {});
+      void getSupabaseAuthHeaders().then(headers =>
+        fetch('/api/admin/invalidate-feature-cache', { method: 'POST', headers })
+      ).catch(() => {});
       toast.success(enableAll ? "All menu navigation items shown." : "All menu navigation items hidden.");
     } catch (err: any) {
       setFeatures(previousFeatures);
@@ -591,7 +598,9 @@ const AdminFeatureToggles: React.FC<AdminFeatureTogglesProps> = ({
 
       // Audit log the preset activation
       await logToggleChange('PRESET_WHATSAPP_SYNDICATE_FOCUS', true);
-      fetch('/api/admin/invalidate-feature-cache', { method: 'POST' }).catch(() => {});
+      void getSupabaseAuthHeaders().then(headers =>
+        fetch('/api/admin/invalidate-feature-cache', { method: 'POST', headers })
+      ).catch(() => {});
 
       toast.success("WhatsApp Syndicate Focus preset applied successfully! All secondary features hidden.");
     } catch (err: any) {
@@ -669,7 +678,9 @@ const AdminFeatureToggles: React.FC<AdminFeatureTogglesProps> = ({
       setBatchFeatureTogglesLocally(allOnMap);
 
       await logToggleChange('PRESET_RESET_ALL_ON', true);
-      fetch('/api/admin/invalidate-feature-cache', { method: 'POST' }).catch(() => {});
+      void getSupabaseAuthHeaders().then(headers =>
+        fetch('/api/admin/invalidate-feature-cache', { method: 'POST', headers })
+      ).catch(() => {});
       toast.success("All features and menu items have been enabled across the platform.");
     } catch (err: any) {
       setFeatures(previousFeatures);

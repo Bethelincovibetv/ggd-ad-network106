@@ -52,14 +52,19 @@ Deno.serve(async (req) => {
     const rawBody = await req.text()
     const signature = req.headers.get('x-paystack-signature')
 
-    if (paystackSecret) {
-      const isValid = await verifyPaystackSignature(rawBody, signature, paystackSecret)
-      if (!isValid) {
-        console.warn('Invalid Paystack webhook signature rejected')
-        return new Response(JSON.stringify({ error: 'Invalid signature' }), {
-          status: 401, headers: { 'Content-Type': 'application/json' },
-        })
-      }
+    if (!paystackSecret) {
+      console.error('Paystack webhook secret is not configured; refusing unverified webhook')
+      return new Response(JSON.stringify({ error: 'Webhook secret not configured' }), {
+        status: 500, headers: { 'Content-Type': 'application/json' },
+      })
+    }
+
+    const isValid = await verifyPaystackSignature(rawBody, signature, paystackSecret)
+    if (!isValid) {
+      console.warn('Invalid Paystack webhook signature rejected')
+      return new Response(JSON.stringify({ error: 'Invalid signature' }), {
+        status: 401, headers: { 'Content-Type': 'application/json' },
+      })
     }
 
     const payload = JSON.parse(rawBody)
@@ -114,7 +119,7 @@ Deno.serve(async (req) => {
         .eq('reference', reference)
         .maybeSingle()
 
-      if (!existing) {
+      if (!existing && reference) {
         const metadataUserId = data.metadata?.user_id
         let profile: { user_id: string; credits: number; is_activated?: boolean } | null = null
 
@@ -186,8 +191,8 @@ Deno.serve(async (req) => {
                 .eq('key', 'credit_exchange_rate')
                 .maybeSingle()
 
-              const rate = parseInt(rateSetting?.value || '100') || 100
-              const creditsToAdd = Math.floor(amountNaira / rate)
+              const rate = parseFloat(rateSetting?.value || '0.48') || 0.48
+              const creditsToAdd = Math.max(0, Math.floor(amountNaira / rate))
 
               await supabase.from('profiles')
                 .update({ credits: (profile.credits || 0) + creditsToAdd })
@@ -198,6 +203,45 @@ Deno.serve(async (req) => {
                 title: '💰 Credits Added!',
                 message: `${creditsToAdd} GGG credits added from ₦${amountNaira.toLocaleString()} payment.`,
                 type: 'payment',
+              })
+            } else if (type === 'task_wallet_funding') {
+              const { data: wallet } = await supabase
+                .from('task_wallets')
+                .select('balance, total_funded')
+                .eq('user_id', profile.user_id)
+                .maybeSingle()
+
+              if (wallet) {
+                await supabase.from('task_wallets')
+                  .update({
+                    balance: Number(wallet.balance || 0) + amountNaira,
+                    total_funded: Number(wallet.total_funded || 0) + amountNaira,
+                  })
+                  .eq('user_id', profile.user_id)
+              } else {
+                await supabase.from('task_wallets')
+                  .insert({
+                    user_id: profile.user_id,
+                    balance: amountNaira,
+                    total_funded: amountNaira,
+                  })
+              }
+
+              await supabase.from('notifications').insert({
+                user_id: profile.user_id,
+                title: '💼 Task Wallet Funded!',
+                message: `₦${amountNaira.toLocaleString()} added to your task wallet.`,
+                type: 'payment',
+              })
+            } else if (type === 'premium_upgrade' || type === 'vendor_upgrade') {
+              await supabase.from('user_roles')
+                .upsert({ user_id: profile.user_id, role: 'premium' }, { onConflict: 'user_id,role', ignoreDuplicates: true })
+
+              await supabase.from('notifications').insert({
+                user_id: profile.user_id,
+                title: '👑 Premium Activated!',
+                message: 'You now have access to all premium features!',
+                type: 'upgrade',
               })
             }
           }

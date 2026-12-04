@@ -482,7 +482,9 @@ const GGDInbox: React.FC = () => {
 
     // Also fetch Cloud SQL messages to guarantee all shared images are present
     try {
-      const sqlRes = await fetch(`/api/chat/messages?user1=${encodeURIComponent(currentUid)}&user2=${encodeURIComponent(otherId)}${taskId ? `&taskId=${encodeURIComponent(taskId)}` : ''}`);
+      const { getSupabaseAuthHeaders } = await import('@/lib/supabaseAuthHeaders');
+      const headers = await getSupabaseAuthHeaders();
+      const sqlRes = await fetch(`/api/chat/messages?user1=${encodeURIComponent(currentUid)}&user2=${encodeURIComponent(otherId)}${taskId ? `&taskId=${encodeURIComponent(taskId)}` : ''}`, { headers });
       if (sqlRes.ok) {
         const sqlData = await sqlRes.json();
         if (sqlData.success && Array.isArray(sqlData.messages)) {

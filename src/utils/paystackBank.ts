@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
-import { findBankCode, POPULAR_NIGERIAN_BANKS } from "./nigerianBanks";
+import { findBankCode } from "./nigerianBanks";
+import { getSupabaseAuthHeaders } from "@/lib/supabaseAuthHeaders";
 
 export interface BankResolveResult {
   success: boolean;
@@ -33,24 +34,13 @@ export async function resolveBankAccountPaystack(
     return { success: false, verified: false, error: 'Please select a valid Nigerian bank' };
   }
 
-  // Get keys from app_settings if available
-  let secretKey: string | undefined;
-  try {
-    const { data: settings } = await supabase
-      .from('app_settings')
-      .select('key, value')
-      .in('key', ['paystack_secret_key', 'paystack_public_key']);
-    secretKey = settings?.find(s => s.key === 'paystack_secret_key')?.value;
-  } catch (err) {
-    console.warn('Could not read app_settings:', err);
-  }
-
   let lastError: string | null = null;
+  const authHeaders = await getSupabaseAuthHeaders();
 
   // 1. Try server proxy endpoint first (avoids browser CORS & uses live Paystack backend connection)
   try {
-    const sUrl = `/api/paystack/resolve-account?account_number=${encodeURIComponent(cleanAcc)}&bank_code=${encodeURIComponent(resolvedBankCode)}&bank_name=${encodeURIComponent(bankName)}${preferredName ? `&account_name=${encodeURIComponent(preferredName)}` : ''}${secretKey ? `&secret_key=${encodeURIComponent(secretKey)}` : ''}`;
-    const sResp = await fetch(sUrl);
+    const sUrl = `/api/paystack/resolve-account?account_number=${encodeURIComponent(cleanAcc)}&bank_code=${encodeURIComponent(resolvedBankCode)}&bank_name=${encodeURIComponent(bankName)}${preferredName ? `&account_name=${encodeURIComponent(preferredName)}` : ''}`;
+    const sResp = await fetch(sUrl, { headers: authHeaders });
     if (sResp.ok) {
       const sData = await sResp.json();
       if (sData.success && sData.account_name) {
@@ -99,37 +89,6 @@ export async function resolveBankAccountPaystack(
     }
   } catch (edgeErr) {
     console.warn('Edge function resolve notice:', edgeErr);
-  }
-
-  // 3. If secretKey is available, try direct Paystack client call as fallback
-  if (secretKey) {
-    try {
-      const pRes = await fetch(
-        `https://api.paystack.co/bank/resolve?account_number=${encodeURIComponent(cleanAcc)}&bank_code=${encodeURIComponent(resolvedBankCode)}`,
-        {
-          headers: {
-            Authorization: `Bearer ${secretKey.trim()}`,
-            'Content-Type': 'application/json',
-          },
-        }
-      );
-      const pData = await pRes.json();
-      if (pData?.status && pData?.data?.account_name) {
-        return {
-          success: true,
-          verified: true,
-          account_name: pData.data.account_name,
-          account_number: cleanAcc,
-          bank_code: resolvedBankCode,
-          bank_name: bankName,
-        };
-      }
-      if (pData?.message) {
-        lastError = pData.message;
-      }
-    } catch (directErr) {
-      console.warn('Direct Paystack resolve notice:', directErr);
-    }
   }
 
   // 4. If user provided a manual preferred name and live verification was unavailable
@@ -184,31 +143,30 @@ export async function registerPaystackSubaccount(
   }
 
   try {
-    // 1. Get admin payout percentage and Paystack keys
+    // 1. Get admin payout percentage setting
     const { data: settings } = await supabase
       .from('app_settings')
       .select('key, value')
-      .in('key', ['paystack_secret_key', 'paystack_public_key', 'syndicate_payout_percentage']);
+      .eq('key', 'syndicate_payout_percentage');
 
-    const secretKey = settings?.find(s => s.key === 'paystack_secret_key')?.value;
     const adminPct = parseInt(settings?.find(s => s.key === 'syndicate_payout_percentage')?.value || '70', 10) || 70;
     const effectivePct = typeof customPercentage === 'number' ? customPercentage : adminPct;
 
     let subaccountCode: string | null = null;
     let subaccountId: number | string | null = null;
 
-    // 2. Try Node.js server endpoint
+    // 2. Try Node.js server endpoint (uses server-side Paystack credentials)
     try {
+      const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
       const resp = await fetch('/api/paystack/create-subaccount', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           account_number: cleanAcc,
           bank_code: resolvedBankCode,
           business_name: accountName,
           percentage_charge: effectivePct,
           description: `GGD Syndicate Promoter - ${accountName}`,
-          paystack_secret_key: secretKey,
         }),
       });
       if (resp.ok) {
@@ -220,33 +178,6 @@ export async function registerPaystackSubaccount(
       }
     } catch (nodeErr) {
       console.warn('Node server subaccount endpoint notice:', nodeErr);
-    }
-
-    // 3. Fallback: Edge Function or Direct API
-    if (!subaccountCode && secretKey) {
-      try {
-        const pRes = await fetch('https://api.paystack.co/subaccount', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${secretKey.trim()}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            business_name: accountName,
-            settlement_bank: resolvedBankCode,
-            account_number: cleanAcc,
-            percentage_charge: effectivePct,
-            description: `GGD Syndicate Member - ${accountName}`,
-          }),
-        });
-        const pJson = await pRes.json();
-        if (pJson?.status && pJson?.data?.subaccount_code) {
-          subaccountCode = pJson.data.subaccount_code;
-          subaccountId = pJson.data.id;
-        }
-      } catch (directErr) {
-        console.warn('Direct Paystack subaccount notice:', directErr);
-      }
     }
 
     // Fallback generated code for development if offline/unconfigured
@@ -313,9 +244,10 @@ export async function resetAllSyndicateBankAccounts(): Promise<{ success: boolea
   try {
     // 1. Clear via Server API Endpoint if available
     try {
+      const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
       const resp = await fetch('/api/admin/reset-syndicate-banks', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ reset_all: true }),
       });
       if (resp.ok) {
@@ -517,13 +449,12 @@ export async function directUpdateSyndicateSubaccountWithPin(
       }
     }
 
-    // 2. Fetch payout percentage & Paystack secret key
+    // 2. Fetch payout percentage setting
     const { data: settings } = await supabase
       .from('app_settings')
       .select('key, value')
-      .in('key', ['paystack_secret_key', 'syndicate_payout_percentage']);
+      .eq('key', 'syndicate_payout_percentage');
 
-    const secretKey = settings?.find(s => s.key === 'paystack_secret_key')?.value;
     const effectivePct = parseInt(settings?.find(s => s.key === 'syndicate_payout_percentage')?.value || '70', 10) || 70;
 
     let updatedSubaccountCode = subaccountCode || (currentProfile as any)?.paystack_subaccount_code || null;
@@ -531,9 +462,10 @@ export async function directUpdateSyndicateSubaccountWithPin(
 
     // 3. Call server update-subaccount API route using the existing subaccount code/id
     try {
+      const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
       const resp = await fetch('/api/paystack/update-subaccount', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           subaccount_code: updatedSubaccountCode,
           subaccount_id: updatedSubaccountId,
@@ -542,7 +474,6 @@ export async function directUpdateSyndicateSubaccountWithPin(
           business_name: accountName,
           percentage_charge: effectivePct,
           description: `GGD Syndicate Promoter - ${accountName}`,
-          paystack_secret_key: secretKey,
         }),
       });
 

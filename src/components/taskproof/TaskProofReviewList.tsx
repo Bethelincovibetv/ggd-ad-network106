@@ -2,6 +2,8 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { CheckCircle, XCircle, Loader2, Clock, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -21,6 +23,8 @@ const TaskProofReviewList: React.FC<Props> = ({ taskId }) => {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'pending' | 'approved' | 'rejected'>('pending');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -47,10 +51,15 @@ const TaskProofReviewList: React.FC<Props> = ({ taskId }) => {
 
   useEffect(() => { load(); }, [load]);
 
-  const review = async (id: string, approve: boolean) => {
+  const review = async (id: string, approve: boolean, customReason?: string) => {
     let reason: string | null = null;
     if (!approve) {
-      reason = window.prompt("Reason for rejecting this proof?") || '';
+      if (customReason === undefined) {
+        setRejectTargetId(id);
+        setRejectReason('');
+        return;
+      }
+      reason = customReason;
       if (!reason.trim()) { toast.error("Please give a reason"); return; }
     }
     const targetRow = rows.find(r => r.id === id);
@@ -58,6 +67,8 @@ const TaskProofReviewList: React.FC<Props> = ({ taskId }) => {
     const { data, error } = await callRpc<any>('review_task_proof', { p_submission_id: id, p_approve: approve, p_reason: reason });
     setBusyId(null);
     if (error || !data?.success) { toast.error(data?.error || error?.message || "Review failed"); return; }
+    setRejectTargetId(null);
+    setRejectReason('');
     if (targetRow?.user_id) {
       notifyTaskStatusPush({
         userId: targetRow.user_id,
@@ -122,6 +133,38 @@ const TaskProofReviewList: React.FC<Props> = ({ taskId }) => {
           </CardContent>
         </Card>
       ))}
+
+      <Dialog open={!!rejectTargetId} onOpenChange={(open) => { if (!open) setRejectTargetId(null); }}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-destructive">Reject Task Proof</DialogTitle>
+            <DialogDescription className="text-xs">
+              Enter the reason for rejecting this proof so the earner can see it.
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            rows={3}
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            placeholder="Reason for rejection..."
+            className="text-xs rounded-xl resize-none"
+          />
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" size="sm" onClick={() => setRejectTargetId(null)} className="rounded-xl text-xs">
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={!rejectReason.trim() || busyId === rejectTargetId}
+              onClick={() => rejectTargetId && review(rejectTargetId, false, rejectReason)}
+              className="rounded-xl text-xs font-bold"
+            >
+              Confirm Reject
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

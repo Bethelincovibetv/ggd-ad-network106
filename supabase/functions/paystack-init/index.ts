@@ -12,15 +12,34 @@ Deno.serve(async (req) => {
   }
 
   try {
+    const authHeader = req.headers.get('Authorization') || ''
+    if (!authHeader.startsWith('Bearer ')) {
+      return new Response(JSON.stringify({ error: 'Unauthorized: Missing session token' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')!
+    const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!
+    const userClient = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: authHeader } } })
+    const { data: userRes, error: userErr } = await userClient.auth.getUser()
+    if (userErr || !userRes.user) {
+      return new Response(JSON.stringify({ error: 'Unauthorized: Invalid session' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
     const supabase = createClient(
-      Deno.env.get('SUPABASE_URL')!,
+      supabaseUrl,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     )
 
     const { amount, email, type, metadata } = await req.json()
+    const numericAmount = Number(amount)
+    const targetEmail = (userRes.user.email || email || '').trim()
 
-    if (!amount || !email) {
-      return new Response(JSON.stringify({ error: 'Amount and email required' }), {
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0 || !targetEmail) {
+      return new Response(JSON.stringify({ error: 'Positive amount and valid email required' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
     }
@@ -32,7 +51,7 @@ Deno.serve(async (req) => {
       .eq('key', 'paystack_secret_key')
       .maybeSingle()
 
-    const paystackKey = setting?.value || Deno.env.get('PAYSTACK_LIVE_SECRET_KEY')
+    const paystackKey = setting?.value || Deno.env.get('PAYSTACK_LIVE_SECRET_KEY') || Deno.env.get('PAYSTACK_SECRET_KEY')
 
     if (!paystackKey) {
       return new Response(JSON.stringify({ error: 'Paystack not configured' }), {
@@ -40,7 +59,8 @@ Deno.serve(async (req) => {
       })
     }
 
-    const reference = `ggd_${type}_${Date.now()}_${Math.random().toString(36).substring(7)}`
+    const safeType = String(type || 'credit_purchase').trim()
+    const reference = `ggd_${safeType}_${Date.now()}_${Math.random().toString(36).substring(7)}`
     const callbackUrl = metadata?.callback_url || 'https://ggd-ad-network.lovable.app'
 
     const paystackRes = await fetch('https://api.paystack.co/transaction/initialize', {
@@ -50,15 +70,16 @@ Deno.serve(async (req) => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        amount: amount * 100, // Paystack uses kobo
-        email,
+        amount: Math.round(numericAmount * 100), // Paystack uses kobo
+        email: targetEmail,
         reference,
         callback_url: callbackUrl,
         metadata: {
-          type,
           ...metadata,
+          type: safeType,
+          user_id: userRes.user.id,
           custom_fields: [
-            { display_name: 'Payment Type', variable_name: 'type', value: type },
+            { display_name: 'Payment Type', variable_name: 'type', value: safeType },
           ],
         },
       }),

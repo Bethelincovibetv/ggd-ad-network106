@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { getSupabaseAuthHeaders } from "@/lib/supabaseAuthHeaders";
 import { VIXORA_CHAT_MODELS, DEFAULT_VIXORA_MODEL } from "@/lib/vixoraModels";
 
 interface VixoraApiKey {
@@ -194,9 +195,10 @@ const AdminVixoraManager: React.FC = () => {
 
       // Sync directly to server runtime in memory
       try {
+        const authHeaders = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
         await fetch('/api/admin/config', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: authHeaders,
           body: JSON.stringify({
             geminiApiKey: geminiKey.trim(),
             pexelsApiKey: pexelsKey.trim(),

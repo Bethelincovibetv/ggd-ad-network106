@@ -13,7 +13,7 @@ import {
   TrendingUp, Briefcase, Star, ArrowRight, Loader2, Ban, Snowflake, Sun,
   PauseCircle, PlayCircle, RotateCw, Zap, AlertTriangle, RefreshCw, CreditCard,
   ExternalLink, Copy, Check, Image as ImageIcon, ChevronLeft, ShieldCheck,
-  Megaphone, AlertCircle
+  Megaphone, AlertCircle, Calendar
 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
@@ -22,6 +22,11 @@ import { callRpc } from "@/lib/supabaseRpc";
 import { reviewSyndicateAssignment } from "@/services/syndicateTaskService";
 import { registerPaystackSubaccount, resetAllSyndicateBankAccounts, resetSingleSyndicateBankAccount } from "@/utils/paystackBank";
 import { NIGERIAN_STATES } from '@/utils/nigerianStates';
+import {
+  getWithdrawalScheduleSummary,
+  normalizeWithdrawalStatusMeta,
+  isTerminalWithdrawalStatus,
+} from '@/lib/withdrawalSchedule';
 
 const PLATFORMS = ['WhatsApp Status', 'WhatsApp Group', 'WhatsApp Channel', 'Facebook', 'Telegram', 'TikTok', 'Instagram', 'Twitter/X'];
 
@@ -78,7 +83,7 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
   const [viewingTaskId, setViewingTaskId] = useState<string | null>(props.initialCampaignId || null);
   const [paused, setPaused] = useState(false);
   const [processingPayoutId, setProcessingPayoutId] = useState<string | null>(null);
-  const [withdrawalFilter, setWithdrawalFilter] = useState<'pending' | 'completed' | 'failed' | 'all'>('pending');
+  const [withdrawalFilter, setWithdrawalFilter] = useState<'pending' | 'processing' | 'completed' | 'rejected' | 'failed' | 'all'>('pending');
   const [campaignSearch, setCampaignSearch] = useState('');
   const [campaignStatusFilter, setCampaignStatusFilter] = useState<'all' | 'active' | 'paused' | 'completed'>('all');
   const [platformCategoryFilter, setPlatformCategoryFilter] = useState<string>('all');
@@ -115,6 +120,10 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
   const [showResetBanksModal, setShowResetBanksModal] = useState(false);
   const [resettingBanks, setResettingBanks] = useState(false);
   const [resettingMemberId, setResettingMemberId] = useState<string | null>(null);
+  const [memberBankToReset, setMemberBankToReset] = useState<any | null>(null);
+  // Manual Payout Confirmation Modal State
+  const [manualPayoutTarget, setManualPayoutTarget] = useState<any | null>(null);
+  const [manualPaymentRef, setManualPaymentRef] = useState('');
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
   const markImageBroken = (url?: string | null) => {
@@ -296,12 +305,19 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
     setWithdrawalRejectReason("Bank details invalid or account name mismatch");
   };
 
-  const processWithdrawal = async (id: string, approve: boolean, reason?: string) => {
+  const processWithdrawal = async (id: string, approve: boolean, reason?: string, paymentReference?: string) => {
+    const existing = withdrawals.find(w => w.id === id);
+    if (existing && isTerminalWithdrawalStatus(existing.status)) {
+      toast.error(`This withdrawal is already ${normalizeWithdrawalStatusMeta(existing.status).label.toLowerCase()} and cannot be processed twice.`);
+      return;
+    }
+    setProcessingPayoutId(id);
     try {
       const { data, error } = await callRpc('admin_process_withdrawal', {
         p_request_id: id,
         p_approve: approve,
         p_rejection_reason: reason || null,
+        p_payment_reference: paymentReference?.trim() || null,
       });
 
       if (error) throw error;
@@ -312,13 +328,22 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
 
       toast.success(approve ? "Withdrawal marked as paid manually" : "Withdrawal rejected & refunded");
       setRejectingWithdrawal(null);
+      setManualPayoutTarget(null);
+      setManualPaymentRef('');
       fetchData();
     } catch (err: any) {
       toast.error(err.message || "Failed to process withdrawal");
+    } finally {
+      setProcessingPayoutId(null);
     }
   };
 
   const triggerPaystackPayout = async (withdrawalId: string) => {
+    const existing = withdrawals.find(w => w.id === withdrawalId);
+    if (existing && isTerminalWithdrawalStatus(existing.status)) {
+      toast.error(`This withdrawal is already ${normalizeWithdrawalStatusMeta(existing.status).label.toLowerCase()}.`);
+      return;
+    }
     setProcessingPayoutId(withdrawalId);
     try {
       const { data, error } = await supabase.functions.invoke('process-syndicate-payout', {
@@ -458,16 +483,20 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
     }
   };
 
-  const handleResetSingleMemberBank = async (s: any) => {
+  const handleResetSingleMemberBank = (s: any) => {
+    setMemberBankToReset(s);
+  };
+
+  const confirmResetSingleMemberBank = async () => {
+    if (!memberBankToReset) return;
+    const s = memberBankToReset;
     const memberName = s._profile?.display_name || s._profile?.email || 'this promoter';
-    if (!window.confirm(`Reset registered bank details for ${memberName}? They will be prompted to re-verify their bank account and create a fresh Paystack subaccount.`)) {
-      return;
-    }
     setResettingMemberId(s.user_id);
     try {
       const res = await resetSingleSyndicateBankAccount(s.user_id);
       if (res.success) {
         toast.success(`Bank details reset for ${memberName}`);
+        setMemberBankToReset(null);
         fetchData();
       } else {
         toast.error(res.error || 'Failed to reset bank details');
@@ -1637,122 +1666,210 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
 
         {/* PAYOUTS / WITHDRAWALS TAB */}
         <TabsContent value="withdrawals" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1 bg-secondary/40 p-1 rounded-xl">
-              {[
-                { key: 'pending', label: '⏳ Pending' },
-                { key: 'completed', label: '✅ Completed' },
-                { key: 'failed', label: '⚠️ Failed' },
-                { key: 'all', label: '📋 All' },
-              ].map(f => (
-                <button
-                  key={f.key}
-                  onClick={() => setWithdrawalFilter(f.key as any)}
-                  className={`text-xs px-3 py-1.5 rounded-lg font-bold transition ${
-                    withdrawalFilter === f.key ? 'bg-background shadow-xs text-foreground' : 'text-muted-foreground'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-
-            <Button size="sm" variant="outline" onClick={fetchData} className="rounded-xl h-8 text-xs font-semibold">
-              <RefreshCw className="h-3.5 w-3.5 mr-1" /> Refresh
-            </Button>
-          </div>
-
           {(() => {
+            const schedule = getWithdrawalScheduleSummary();
+            const pendingRows = withdrawals.filter(w => ['pending', 'pending_admin', 'pending_automatic'].includes((w.status || 'pending').toLowerCase()));
+            const processingRows = withdrawals.filter(w => (w.status || '').toLowerCase() === 'processing');
+            const completedRows = withdrawals.filter(w => ['completed', 'paid', 'success'].includes((w.status || '').toLowerCase()));
+            const rejectedRows = withdrawals.filter(w => (w.status || '').toLowerCase() === 'rejected');
+            const failedRows = withdrawals.filter(w => ['failed', 'cancelled'].includes((w.status || '').toLowerCase()));
+
+            const sumAmount = (rows: any[]) => rows.reduce((acc, r) => acc + Number(r.amount_naira ?? r.amount ?? 0), 0);
+
             const filtered = withdrawals.filter(w => {
-              const s = w.status || 'pending';
-              if (withdrawalFilter === 'pending') return ['pending', 'pending_admin', 'pending_automatic', 'processing'].includes(s);
-              if (withdrawalFilter === 'completed') return s === 'completed';
-              if (withdrawalFilter === 'failed') return ['failed', 'rejected', 'cancelled'].includes(s);
+              const s = (w.status || 'pending').toLowerCase();
+              if (withdrawalFilter === 'pending') return ['pending', 'pending_admin', 'pending_automatic'].includes(s);
+              if (withdrawalFilter === 'processing') return s === 'processing';
+              if (withdrawalFilter === 'completed') return ['completed', 'paid', 'success'].includes(s);
+              if (withdrawalFilter === 'rejected') return s === 'rejected';
+              if (withdrawalFilter === 'failed') return ['failed', 'cancelled'].includes(s);
               return true;
             });
 
-            if (filtered.length === 0) {
-              return (
-                <div className="text-center py-12 bg-secondary/10 rounded-2xl border border-dashed border-border/60">
-                  <Wallet className="h-10 w-10 text-muted-foreground mx-auto mb-2 opacity-50" />
-                  <p className="text-xs font-bold text-foreground">No withdrawals in this filter</p>
-                </div>
-              );
-            }
-
-            return filtered.map(w => {
-              const isProcessingThis = processingPayoutId === w.id;
-              const isPendingOrProcessing = ['pending', 'pending_admin', 'pending_automatic', 'processing'].includes(w.status || 'pending');
-              const isCompleted = w.status === 'completed';
-              const isFailed = ['failed', 'rejected', 'cancelled'].includes(w.status);
-
-              return (
-                <Card key={w.id} className="border border-border/60 shadow-xs rounded-2xl overflow-hidden bg-card">
-                  <CardContent className="p-0">
-                    <div className={`p-4 text-white ${
-                      isCompleted ? 'bg-gradient-to-r from-emerald-600 to-teal-600' :
-                      isFailed ? 'bg-gradient-to-r from-red-600 to-rose-600' :
-                      w.status === 'processing' ? 'bg-gradient-to-r from-cyan-600 to-blue-600' :
-                      'bg-gradient-to-r from-amber-500 to-orange-500'
-                    }`}>
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <p className="text-[10px] uppercase font-bold tracking-wider opacity-85">Withdrawal Payout</p>
-                          <p className="text-2xl font-black mt-0.5">₦{Number(w.amount)?.toLocaleString()}</p>
-                          <p className="text-xs opacity-90">{w._profile?.display_name || w._profile?.email}</p>
-                        </div>
-                        <Badge className="bg-white/25 text-white border-0 text-[10px] font-bold">
-                          {w.status}
-                        </Badge>
+            return (
+              <>
+                {/* Friday & Saturday Payout Schedule Banner */}
+                <Card className={`rounded-2xl border ${schedule.isPayoutWindowOpen ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-blue-500/30 bg-blue-500/10'}`}>
+                  <CardContent className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-start gap-2.5">
+                      <Calendar className={`h-5 w-5 shrink-0 mt-0.5 ${schedule.isPayoutWindowOpen ? 'text-emerald-600' : 'text-blue-600'}`} />
+                      <div>
+                        <p className="text-xs font-black text-foreground flex flex-wrap items-center gap-2">
+                          <span>Payout Processing Days: Fridays &amp; Saturdays</span>
+                          <Badge className={`text-[10px] border-0 ${schedule.isPayoutWindowOpen ? 'bg-emerald-600 text-white' : 'bg-blue-600 text-white'}`}>
+                            {schedule.isPayoutWindowOpen ? `Today (${schedule.lagosWeekday}) • Payout Day Open` : `Today: ${schedule.lagosWeekday} • Requests Open Daily`}
+                          </Badge>
+                        </p>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">{schedule.adminNotice}</p>
                       </div>
-                    </div>
-
-                    <div className="p-4 space-y-3">
-                      <div className="bg-secondary/40 rounded-xl p-3 space-y-1 text-xs">
-                        <p className="font-bold text-sm text-foreground">{w.bank_name} — {w.account_number}</p>
-                        <p className="text-muted-foreground">{w.account_name}</p>
-                        {w.failure_reason && (
-                          <p className="text-xs text-red-600 dark:text-red-400 font-semibold pt-1">
-                            Error: {w.failure_reason}
-                          </p>
-                        )}
-                      </div>
-
-                      {isPendingOrProcessing && (
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            size="sm"
-                            disabled={isProcessingThis}
-                            className="flex-1 bg-gradient-to-r from-cyan-600 to-blue-600 text-white text-xs rounded-xl h-10 font-bold"
-                            onClick={() => triggerPaystackPayout(w.id)}
-                          >
-                            {isProcessingThis ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : <Zap className="h-3.5 w-3.5 mr-1" />}
-                            Pay via Paystack
-                          </Button>
-                          <Button
-                            size="sm"
-                            disabled={isProcessingThis}
-                            className="flex-1 bg-gradient-to-r from-emerald-600 to-green-700 text-white text-xs rounded-xl h-10 font-bold"
-                            onClick={() => processWithdrawal(w.id, true)}
-                          >
-                            <CheckCircle className="h-3.5 w-3.5 mr-1" /> Mark Paid Manually
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            disabled={isProcessingThis}
-                            className="text-xs rounded-xl h-10 px-3.5 font-bold"
-                            onClick={() => openWithdrawalRejectModal(w)}
-                          >
-                            <XCircle className="h-3.5 w-3.5 mr-1" /> Reject
-                          </Button>
-                        </div>
-                      )}
                     </div>
                   </CardContent>
                 </Card>
-              );
-            });
+
+                {/* Withdrawal KPI Totals */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <Card className="border border-amber-500/30 bg-amber-500/5 rounded-2xl">
+                    <CardContent className="p-3">
+                      <p className="text-[10px] font-bold uppercase text-amber-700 dark:text-amber-300">Pending Queue</p>
+                      <p className="text-lg font-black text-foreground">₦{sumAmount(pendingRows).toLocaleString()}</p>
+                      <p className="text-[10px] text-muted-foreground">{pendingRows.length} awaiting review</p>
+                    </CardContent>
+                  </Card>
+                  <Card className="border border-cyan-500/30 bg-cyan-500/5 rounded-2xl">
+                    <CardContent className="p-3">
+                      <p className="text-[10px] font-bold uppercase text-cyan-700 dark:text-cyan-300">Processing</p>
+                      <p className="text-lg font-black text-foreground">₦{sumAmount(processingRows).toLocaleString()}</p>
+                      <p className="text-[10px] text-muted-foreground">{processingRows.length} in transit</p>
+                    </CardContent>
+                  </Card>
+                  <Card className="border border-emerald-500/30 bg-emerald-500/5 rounded-2xl">
+                    <CardContent className="p-3">
+                      <p className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300">Paid / Completed</p>
+                      <p className="text-lg font-black text-emerald-600 dark:text-emerald-400">₦{sumAmount(completedRows).toLocaleString()}</p>
+                      <p className="text-[10px] text-muted-foreground">{completedRows.length} settled</p>
+                    </CardContent>
+                  </Card>
+                  <Card className="border border-red-500/30 bg-red-500/5 rounded-2xl">
+                    <CardContent className="p-3">
+                      <p className="text-[10px] font-bold uppercase text-red-700 dark:text-red-300">Rejected &amp; Failed</p>
+                      <p className="text-lg font-black text-red-600 dark:text-red-400">₦{sumAmount([...rejectedRows, ...failedRows]).toLocaleString()}</p>
+                      <p className="text-[10px] text-muted-foreground">{rejectedRows.length} rejected · {failedRows.length} failed</p>
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {/* Status Filter Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1 bg-secondary/40 p-1 rounded-xl">
+                    {[
+                      { key: 'pending', label: `Pending (${pendingRows.length})` },
+                      { key: 'processing', label: `Processing (${processingRows.length})` },
+                      { key: 'completed', label: `Completed (${completedRows.length})` },
+                      { key: 'rejected', label: `Rejected (${rejectedRows.length})` },
+                      { key: 'failed', label: `Failed (${failedRows.length})` },
+                      { key: 'all', label: `All (${withdrawals.length})` },
+                    ].map(f => (
+                      <button
+                        key={f.key}
+                        type="button"
+                        onClick={() => setWithdrawalFilter(f.key as any)}
+                        className={`text-xs px-3 py-1.5 rounded-lg font-bold transition cursor-pointer ${
+                          withdrawalFilter === f.key ? 'bg-background shadow-xs text-foreground' : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <Button size="sm" variant="outline" onClick={fetchData} className="rounded-xl h-8 text-xs font-semibold">
+                    <RefreshCw className="h-3.5 w-3.5 mr-1" /> Refresh
+                  </Button>
+                </div>
+
+                {filtered.length === 0 ? (
+                  <div className="text-center py-12 bg-secondary/10 rounded-2xl border border-dashed border-border/60">
+                    <Wallet className="h-10 w-10 text-muted-foreground mx-auto mb-2 opacity-50" />
+                    <p className="text-xs font-bold text-foreground">No withdrawals in this filter</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {filtered.map(w => {
+                      const statusMeta = normalizeWithdrawalStatusMeta(w.status);
+                      const isProcessingThis = processingPayoutId === w.id;
+                      const canAct = !statusMeta.isTerminal;
+                      const amountVal = Number(w.amount_naira ?? w.amount ?? 0);
+                      const payRef = w.paystack_reference || w.paystack_transfer_code || w.reference;
+                      const reasonMsg = w.failure_reason || w.rejection_reason || (statusMeta.normalized === 'rejected' ? w.admin_notes : null);
+
+                      return (
+                        <Card key={w.id} className="border border-border/60 shadow-xs rounded-2xl overflow-hidden bg-card">
+                          <CardContent className="p-0">
+                            <div className={`p-4 text-white ${
+                              statusMeta.normalized === 'completed' ? 'bg-gradient-to-r from-emerald-600 to-teal-600' :
+                              statusMeta.normalized === 'rejected' || statusMeta.normalized === 'failed' ? 'bg-gradient-to-r from-red-600 to-rose-600' :
+                              statusMeta.normalized === 'processing' ? 'bg-gradient-to-r from-cyan-600 to-blue-600' :
+                              'bg-gradient-to-r from-amber-500 to-orange-500'
+                            }`}>
+                              <div className="flex justify-between items-start gap-2">
+                                <div>
+                                  <p className="text-[10px] uppercase font-bold tracking-wider opacity-85">
+                                    Withdrawal Payout {w.payout_mode ? `· ${String(w.payout_mode).toUpperCase()}` : ''}
+                                  </p>
+                                  <p className="text-2xl font-black mt-0.5">₦{amountVal.toLocaleString()}</p>
+                                  <p className="text-xs opacity-90">{w._profile?.display_name || w._profile?.email || w.account_name}</p>
+                                </div>
+                                <Badge className="bg-white/25 text-white border-0 text-[10px] font-bold">
+                                  {statusMeta.label}
+                                </Badge>
+                              </div>
+                            </div>
+
+                            <div className="p-4 space-y-3">
+                              <div className="bg-secondary/40 rounded-xl p-3 space-y-1.5 text-xs">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <p className="font-bold text-sm text-foreground">{w.bank_name} — {w.account_number}</p>
+                                  {w.credits_deducted ? (
+                                    <span className="text-[11px] font-semibold text-muted-foreground">
+                                      {Number(w.credits_deducted).toLocaleString()} GGG credits
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <p className="text-muted-foreground font-medium">{w.account_name}</p>
+                                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground pt-1 border-t border-border/40">
+                                  <span>Requested: {w.created_at ? new Date(w.created_at).toLocaleString() : '—'}</span>
+                                  {w.processed_at && <span>Processed: {new Date(w.processed_at).toLocaleString()}</span>}
+                                  {payRef && <span className="font-mono text-foreground">Ref: {payRef}</span>}
+                                </div>
+                                {reasonMsg && (
+                                  <p className="text-xs text-red-600 dark:text-red-400 font-semibold pt-1">
+                                    Reason / Error: {reasonMsg}
+                                  </p>
+                                )}
+                              </div>
+
+                              {canAct && (
+                                <div className="flex flex-wrap gap-2">
+                                  <Button
+                                    size="sm"
+                                    disabled={isProcessingThis}
+                                    className="flex-1 bg-gradient-to-r from-cyan-600 to-blue-600 text-white text-xs rounded-xl h-10 font-bold"
+                                    onClick={() => triggerPaystackPayout(w.id)}
+                                  >
+                                    {isProcessingThis ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : <Zap className="h-3.5 w-3.5 mr-1" />}
+                                    Pay via Paystack
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    disabled={isProcessingThis}
+                                    className="flex-1 bg-gradient-to-r from-emerald-600 to-green-700 text-white text-xs rounded-xl h-10 font-bold"
+                                    onClick={() => {
+                                      setManualPayoutTarget(w);
+                                      setManualPaymentRef(w.paystack_reference || '');
+                                    }}
+                                  >
+                                    <CheckCircle className="h-3.5 w-3.5 mr-1" /> Mark Paid Manually
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="destructive"
+                                    disabled={isProcessingThis}
+                                    className="text-xs rounded-xl h-10 px-3.5 font-bold"
+                                    onClick={() => openWithdrawalRejectModal(w)}
+                                  >
+                                    <XCircle className="h-3.5 w-3.5 mr-1" /> Reject
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+                          </CardContent>
+                        </Card>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            );
           })()}
         </TabsContent>
 
@@ -2145,6 +2262,69 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
                   <RotateCw className="h-3.5 w-3.5 mr-1.5" /> Confirm Reset All Banks
                 </>
               )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* SINGLE MEMBER BANK RESET CONFIRMATION MODAL */}
+      <Dialog open={!!memberBankToReset} onOpenChange={open => !open && !resettingMemberId && setMemberBankToReset(null)}>
+        <DialogContent className="w-[calc(100vw-1.5rem)] max-w-sm rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2 text-amber-600">
+              <AlertTriangle className="h-5 w-5" /> Reset Promoter Bank?
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Reset registered bank details for {memberBankToReset?._profile?.display_name || memberBankToReset?._profile?.email || 'this promoter'}? They will re-verify their bank and Paystack subaccount on their next visit.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="ghost" disabled={!!resettingMemberId} onClick={() => setMemberBankToReset(null)} className="h-9 rounded-xl text-xs">
+              Cancel
+            </Button>
+            <Button
+              disabled={!!resettingMemberId}
+              onClick={confirmResetSingleMemberBank}
+              className="h-9 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white"
+            >
+              {resettingMemberId ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : null}
+              Reset Bank
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* MANUAL PAYOUT CONFIRMATION & REFERENCE MODAL */}
+      <Dialog open={!!manualPayoutTarget} onOpenChange={open => !open && !processingPayoutId && setManualPayoutTarget(null)}>
+        <DialogContent className="w-[calc(100vw-1.5rem)] max-w-sm rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2 text-emerald-600">
+              <CheckCircle className="h-5 w-5" /> Confirm Manual Payout
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Confirm bank transfer of ₦{Number(manualPayoutTarget?.amount_naira ?? manualPayoutTarget?.amount ?? 0).toLocaleString()} to {manualPayoutTarget?.account_name} ({manualPayoutTarget?.bank_name}).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5 py-2">
+            <p className="text-xs font-bold">Payment / Bank Transfer Reference (Recommended)</p>
+            <Input
+              placeholder="e.g. NIP-20261204-88291"
+              value={manualPaymentRef}
+              onChange={e => setManualPaymentRef(e.target.value)}
+              className="h-9 text-xs font-mono rounded-xl"
+            />
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="ghost" disabled={!!processingPayoutId} onClick={() => setManualPayoutTarget(null)} className="h-9 rounded-xl text-xs">
+              Cancel
+            </Button>
+            <Button
+              disabled={!!processingPayoutId}
+              onClick={() => manualPayoutTarget && processWithdrawal(manualPayoutTarget.id, true, undefined, manualPaymentRef)}
+              className="h-9 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              {processingPayoutId ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : null}
+              Mark as Paid
             </Button>
           </DialogFooter>
         </DialogContent>

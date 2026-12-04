@@ -14,110 +14,120 @@ service cloud.firestore {
       return isSignedIn() && (
         request.auth.token.email == 'accessa787@gmail.com' ||
         request.auth.token.email == 'goodgiftdigital@gmail.com' ||
+        request.auth.token.email == 'bethelincovibetv@gmail.com' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
 
     // Healthcheck and Test Connectivity
     match /test/{testId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if isSignedIn();
     }
 
     // Profiles & Users
     match /profiles/{profileId} {
-      allow read, write: if true;
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
     }
 
     match /users/{userId} {
-      allow read, write: if true;
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
     }
 
     // Notifications
     match /notifications/{notificationId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // Push Device Tokens
     match /push_devices/{deviceId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
-    // Admin & System Settings
+    // Admin & System Settings (non-admins can read feature/display config; writes require admin)
     match /admin_settings/{settingId} {
-      allow read, write: if true;
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
     }
 
     match /system_settings/{settingId} {
-      allow read, write: if true;
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
     }
 
-    // Email Gateways & SMTP Configurations
+    // Email Gateways & SMTP Configurations (admin-only)
     match /email_gateways/{gatewayId} {
-      allow read, write: if true;
+      allow read, write: if isAdmin();
     }
 
     // Real-time Post Views
     match /post_views/{postId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if isSignedIn();
     }
 
     // Real-time Peer-to-Peer WebRTC Audio/Video Call Signaling
     match /calls/{callId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
 
       match /callerCandidates/{candidateId} {
-        allow read, write: if true;
+        allow read, write: if isSignedIn();
       }
 
       match /calleeCandidates/{candidateId} {
-        allow read, write: if true;
+        allow read, write: if isSignedIn();
       }
     }
 
     // Call Logs & History
     match /call_logs/{logId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // Contact Gain System
     match /contact_gain_settings/{settingId} {
-      allow read, write: if true;
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
     }
 
     match /contact_gain_entries/{entryId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     match /contact_gain_campaigns/{campaignId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     match /contact_gain_proofs/{proofId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     match /contact_gain_downloads/{downloadId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // Marketplace Automated Business & Identity Verifications
     match /marketplace_verifications/{verificationId} {
-      allow read, write: if true;
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
     }
 
     // Real Customer Business Reviews & Ratings
     match /business_reviews/{reviewId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if isSignedIn();
     }
 
     // WhatsApp Baileys Sessions & Connection State
     match /whatsapp_sessions/{sessionId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
 
     // WhatsApp Share-to-Earn Broadcast Logs
     match /whatsapp_broadcasts/{broadcastId} {
-      allow read, write: if true;
+      allow read, write: if isSignedIn();
     }
   }
 }

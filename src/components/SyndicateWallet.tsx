@@ -25,7 +25,8 @@ import {
   ShieldCheck,
   KeyRound,
   Shield,
-  Check
+  Check,
+  Calendar
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -39,6 +40,7 @@ import {
 } from "@/utils/paystackBank";
 import { notifyAdminsOfApprovalRequired, notifyAdminsSystemUpdate } from "@/services/adminNotificationHelper";
 import { useActivationStatus } from "@/hooks/useActivationStatus";
+import { getWithdrawalScheduleSummary, normalizeWithdrawalStatusMeta } from "@/lib/withdrawalSchedule";
 
 const maskAccountNumber = (acc?: string | null) => {
   if (!acc) return '—';
@@ -1137,6 +1139,23 @@ const SyndicateWallet = () => {
           )}
         </CardHeader>
         <CardContent className="p-4 pt-1 space-y-3">
+          {(() => {
+            const schedule = getWithdrawalScheduleSummary();
+            return (
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs flex items-start gap-2.5">
+                <Calendar className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="font-bold text-foreground">
+                    Requests Open 7 Days a Week · Payout Days: Fridays &amp; Saturdays
+                  </p>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    {schedule.userNotice}
+                  </p>
+                </div>
+              </div>
+            );
+          })()}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label className="text-xs font-bold text-foreground">Withdrawal Amount (₦)</Label>
@@ -1178,7 +1197,7 @@ const SyndicateWallet = () => {
             Request Naira Withdrawal
           </Button>
           <p className="text-[11px] text-muted-foreground text-center">
-            Cooldown: 1 request per {cooldownHours}h · Auto-payout threshold: ₦{maxAutoPayout.toLocaleString()}
+            Cooldown: 1 request per {cooldownHours}h · Auto-payout threshold: ₦{maxAutoPayout.toLocaleString()} · Processed Fri &amp; Sat
           </p>
         </CardContent>
       </Card>
@@ -1198,30 +1217,48 @@ const SyndicateWallet = () => {
             </div>
           ) : (
             <div className="space-y-2.5">
-              {withdrawals.map((w: any) => (
-                <div key={w.id} className="p-3 rounded-xl border border-border/60 bg-secondary/20 flex justify-between items-center text-xs">
-                  <div>
-                    <p className="font-bold text-sm text-foreground">₦{Number(w.amount).toLocaleString()}</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {w.bank_name} • {maskAccountNumber(w.account_number)}
-                    </p>
-                    <p className="text-[10px] text-muted-foreground">
-                      {new Date(w.created_at).toLocaleDateString()}
-                    </p>
+              {withdrawals.map((w: any) => {
+                const statusMeta = normalizeWithdrawalStatusMeta(w.status);
+                const amountVal = Number(w.amount_naira ?? w.amount ?? 0);
+                const ref = w.paystack_reference || w.paystack_transfer_code || w.reference;
+                const reasonMsg = w.failure_reason || w.rejection_reason || (statusMeta.normalized === 'rejected' ? w.admin_notes : null);
+
+                return (
+                  <div key={w.id} className="p-3.5 rounded-xl border border-border/60 bg-secondary/20 flex flex-col gap-1.5 text-xs">
+                    <div className="flex justify-between items-start gap-2">
+                      <div>
+                        <p className="font-bold text-sm text-foreground">₦{amountVal.toLocaleString()}</p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {w.bank_name} • {maskAccountNumber(w.account_number)}
+                        </p>
+                      </div>
+                      <Badge
+                        className={
+                          statusMeta.tone === 'emerald'
+                            ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-300'
+                            : statusMeta.tone === 'red'
+                            ? 'bg-red-500/20 text-red-700 dark:text-red-300 border-red-300'
+                            : statusMeta.tone === 'cyan'
+                            ? 'bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border-cyan-300'
+                            : 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-300'
+                        }
+                      >
+                        {statusMeta.label}
+                      </Badge>
+                    </div>
+                    <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-muted-foreground">
+                      <span>Requested: {w.created_at ? new Date(w.created_at).toLocaleString() : '—'}</span>
+                      {w.processed_at && <span>Processed: {new Date(w.processed_at).toLocaleString()}</span>}
+                      {ref && <span className="font-mono text-foreground">Ref: {ref}</span>}
+                    </div>
+                    {reasonMsg && (
+                      <p className="text-[11px] text-red-600 dark:text-red-400 font-semibold">
+                        Note: {reasonMsg}
+                      </p>
+                    )}
                   </div>
-                  <Badge
-                    className={
-                      w.status === 'completed'
-                        ? 'bg-emerald-500/20 text-emerald-600 border-emerald-300'
-                        : w.status === 'rejected'
-                        ? 'bg-red-500/20 text-red-600 border-red-300'
-                        : 'bg-amber-500/20 text-amber-600 border-amber-300'
-                    }
-                  >
-                    {w.status === 'completed' ? 'Paid' : w.status === 'rejected' ? 'Rejected' : 'Processing'}
-                  </Badge>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>

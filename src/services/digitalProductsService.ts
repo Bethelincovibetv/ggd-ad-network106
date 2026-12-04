@@ -6,6 +6,8 @@
  * - Administrator management with custom payment methods selection
  */
 
+import { getSupabaseAuthHeaders } from '@/lib/supabaseAuthHeaders';
+
 export interface DigitalProduct {
   id: string;
   title: string;
@@ -73,14 +75,13 @@ export async function saveDigitalProduct(
   userId?: string
 ): Promise<{ success: boolean; product?: DigitalProduct; error?: string }> {
   try {
+    const headers = await getSupabaseAuthHeaders({
+      'Content-Type': 'application/json',
+    });
     const res = await fetch('/api/digital-products', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-admin-email': adminEmail,
-        ...(userId ? { 'x-user-id': userId } : {}),
-      },
-      body: JSON.stringify({ ...productData, adminEmail, userId }),
+      headers,
+      body: JSON.stringify({ ...productData }),
     });
     const data = await res.json();
     if (res.ok && data.success) {
@@ -98,13 +99,13 @@ export async function deleteDigitalProduct(
   userId?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    const headers = await getSupabaseAuthHeaders({
+      'Content-Type': 'application/json',
+    });
     const res = await fetch(`/api/digital-products/${encodeURIComponent(id)}`, {
       method: 'DELETE',
-      headers: {
-        'x-admin-email': adminEmail,
-        ...(userId ? { 'x-user-id': userId } : {}),
-      },
-      body: JSON.stringify({ adminEmail, userId }),
+      headers,
+      body: JSON.stringify({}),
     });
     const data = await res.json();
     if (res.ok && data.success) {
@@ -131,9 +132,10 @@ export async function purchaseDigitalProductWithWallet(
   currentBalance?: number;
 }> {
   try {
+    const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
     const res = await fetch('/api/digital-products/checkout/wallet', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ productId, userId, userEmail }),
     });
     const data = await res.json();
@@ -170,9 +172,10 @@ export async function verifyPaystackDigitalPurchase(
   error?: string;
 }> {
   try {
+    const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
     const res = await fetch('/api/digital-products/checkout/paystack/verify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ reference, productId, userId, userEmail }),
     });
     const data = await res.json();
@@ -192,7 +195,8 @@ export async function verifyPaystackDigitalPurchase(
 
 export async function fetchMyPurchasedDigitalProducts(userId: string): Promise<DigitalProductOrder[]> {
   try {
-    const res = await fetch(`/api/digital-products/my-purchases?userId=${encodeURIComponent(userId)}`);
+    const headers = await getSupabaseAuthHeaders();
+    const res = await fetch(`/api/digital-products/my-purchases?userId=${encodeURIComponent(userId)}`, { headers });
     if (res.ok) {
       const data = await res.json();
       if (data.success && Array.isArray(data.purchases)) {

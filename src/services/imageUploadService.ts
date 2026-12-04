@@ -94,11 +94,11 @@ export async function uploadImageFile(
       : await fileToBase64(file);
 
     // 2. Upload to server API endpoint
+    const { getSupabaseAuthHeaders } = await import('@/lib/supabaseAuthHeaders');
+    const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
     const response = await fetch('/api/upload', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers,
       body: JSON.stringify({
         imageData: dataUrl,
         fileName: file.name,

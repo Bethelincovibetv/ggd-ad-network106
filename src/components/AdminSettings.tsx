@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { getSupabaseAuthHeaders } from "@/lib/supabaseAuthHeaders";
 import { WEBSITE_TEMPLATES, getWebsiteTemplate } from "@/utils/websiteTemplates";
 import defaultCeoFlyer from "@/assets/images/ceo_about_flyer_1789459834911.jpg";
 import { db } from "@/lib/firebase";
@@ -38,6 +39,7 @@ const AdminSettings = () => {
   const [promos, setPromos] = useState<any[]>([]);
   const [newPromo, setNewPromo] = useState({ title: '', description: '', image_url: '', type: 'flyer', target_audience: 'users', is_active: true });
   const [editingPromo, setEditingPromo] = useState<any | null>(null);
+  const [promoToDelete, setPromoToDelete] = useState<string | null>(null);
   const [uploadingPromoReplace, setUploadingPromoReplace] = useState(false);
   const [savingWhatsappToggle, setSavingWhatsappToggle] = useState(false);
   const [savingActivationToggle, setSavingActivationToggle] = useState(false);
@@ -266,10 +268,15 @@ const AdminSettings = () => {
     fetchPromos();
   };
 
-  const deletePromo = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this promotional flyer?')) return;
-    await supabase.from('promotional_materials' as any).delete().eq('id', id);
+  const deletePromo = (id: string) => {
+    setPromoToDelete(id);
+  };
+
+  const confirmDeletePromo = async () => {
+    if (!promoToDelete) return;
+    await supabase.from('promotional_materials' as any).delete().eq('id', promoToDelete);
     toast.success('Promotional flyer deleted!');
+    setPromoToDelete(null);
     fetchPromos();
   };
 
@@ -949,9 +956,10 @@ const AdminSettings = () => {
                 try {
                   await saveSection(['gemini_api_key', 'pexels_api_key'], 'AI & Media APIs');
                   // Also sync to server-side backend cache
+                  const authHeaders = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
                   await fetch('/api/admin/config', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: authHeaders,
                     body: JSON.stringify({
                       geminiApiKey: settings.gemini_api_key || '',
                       pexelsApiKey: settings.pexels_api_key || '',
@@ -1442,6 +1450,28 @@ const AdminSettings = () => {
               className="bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs gap-1.5"
             >
               <Save className="h-3.5 w-3.5" /> Save Flyer Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Flyer Confirmation Dialog */}
+      <Dialog open={!!promoToDelete} onOpenChange={(open) => { if (!open) setPromoToDelete(null); }}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-destructive flex items-center gap-2">
+              <Trash2 className="h-4 w-4" /> Delete Promotional Flyer?
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground">
+            Are you sure you want to delete this promotional flyer? This action cannot be undone.
+          </p>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" size="sm" onClick={() => setPromoToDelete(null)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" size="sm" onClick={confirmDeletePromo}>
+              Delete Flyer
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -84,9 +84,11 @@ export async function notifyIncomingCallViaFCM(payload: {
   callType: CallType;
 }): Promise<boolean> {
   try {
+    const { getSupabaseAuthHeaders } = await import('@/lib/supabaseAuthHeaders');
+    const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
     const res = await fetch('/api/calls/notify-incoming', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         ...payload,
         callerName: sanitizeCallDisplayName(payload.callerName, 'Member'),

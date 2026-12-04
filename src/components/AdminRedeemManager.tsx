@@ -35,6 +35,7 @@ import {
 } from "@/services/redeemMarketplaceService";
 import { NetworkLogo, GGDRewardBrandBadge } from "@/components/telecom/TelecomLogos";
 import { supabase } from "@/integrations/supabase/client";
+import { getSupabaseAuthHeaders } from "@/lib/supabaseAuthHeaders";
 import { setFeatureToggleLocally } from "@/hooks/useFeatureToggles";
 import { RedeemFallingAnimation } from "@/components/RedeemFallingAnimation";
 import { playRedeemSound } from "@/utils/redeemSound";
@@ -83,6 +84,8 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
   const [editingOffer, setEditingOffer] = useState<RedeemOffer | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [offerToDelete, setOfferToDelete] = useState<RedeemOffer | null>(null);
+  const [confirmSeedOpen, setConfirmSeedOpen] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -150,7 +153,9 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
         throw error;
       }
 
-      fetch('/api/admin/invalidate-feature-cache', { method: 'POST' }).catch(() => {});
+      void getSupabaseAuthHeaders().then(headers =>
+        fetch('/api/admin/invalidate-feature-cache', { method: 'POST', headers })
+      ).catch(() => {});
 
       toast.success(nextState 
         ? '✅ Redeem Hub is now ACTIVE for users' 
@@ -280,11 +285,16 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
     }
   };
 
-  const handleDelete = async (offer: RedeemOffer) => {
-    if (!window.confirm(`Are you sure you want to delete "${offer.title}"?`)) return;
+  const handleDelete = (offer: RedeemOffer) => {
+    setOfferToDelete(offer);
+  };
+
+  const confirmDeleteOffer = async () => {
+    if (!offerToDelete) return;
     try {
-      await deleteRedeemOffer(offer.id);
+      await deleteRedeemOffer(offerToDelete.id);
       toast.success('Offer deleted');
+      setOfferToDelete(null);
       await loadData();
     } catch (err: any) {
       toast.error('Delete failed: ' + err.message);
@@ -306,8 +316,12 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
     }
   };
 
-  const handleSeedDefaults = async () => {
-    if (!window.confirm('Reset/load default high-volume airtime & data offers?')) return;
+  const handleSeedDefaults = () => {
+    setConfirmSeedOpen(true);
+  };
+
+  const confirmSeedDefaults = async () => {
+    setConfirmSeedOpen(false);
     setLoading(true);
     try {
       await seedDefaultRedeemOffers();
@@ -1438,6 +1452,50 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
               className="bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs rounded-xl shadow-xs"
             >
               {savingEdit ? 'Saving...' : 'Save Changes'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Offer Confirmation Dialog */}
+      <Dialog open={!!offerToDelete} onOpenChange={(open) => { if (!open) setOfferToDelete(null); }}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black text-destructive flex items-center gap-2">
+              <Trash2 className="h-4 w-4" /> Delete Redeem Offer?
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Are you sure you want to delete &ldquo;{offerToDelete?.title}&rdquo;? Users will no longer be able to redeem this package.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" size="sm" onClick={() => setOfferToDelete(null)} className="rounded-xl text-xs">
+              Cancel
+            </Button>
+            <Button variant="destructive" size="sm" onClick={confirmDeleteOffer} className="rounded-xl text-xs font-bold">
+              Delete Offer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Seed Default Offers Confirmation Dialog */}
+      <Dialog open={confirmSeedOpen} onOpenChange={setConfirmSeedOpen}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black flex items-center gap-2">
+              <RefreshCw className="h-4 w-4 text-orange-500" /> Load Default Offers?
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Reset and load default high-volume MTN, Airtel, Glo & 9mobile airtime & data offers?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" size="sm" onClick={() => setConfirmSeedOpen(false)} className="rounded-xl text-xs">
+              Cancel
+            </Button>
+            <Button size="sm" onClick={confirmSeedDefaults} className="bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-xs font-bold">
+              Load Defaults
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -12,8 +12,25 @@ Deno.serve(async (req) => {
   }
 
   try {
+    const authHeader = req.headers.get('Authorization') || ''
+    if (!authHeader.startsWith('Bearer ')) {
+      return new Response(JSON.stringify({ error: 'Unauthorized: Missing session token' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')!
+    const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!
+    const userClient = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: authHeader } } })
+    const { data: callerRes, error: callerErr } = await userClient.auth.getUser()
+    if (callerErr || !callerRes.user) {
+      return new Response(JSON.stringify({ error: 'Unauthorized: Invalid session' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
     const supabase = createClient(
-      Deno.env.get('SUPABASE_URL')!,
+      supabaseUrl,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     )
 
@@ -32,7 +49,7 @@ Deno.serve(async (req) => {
       .eq('key', 'paystack_secret_key')
       .maybeSingle()
 
-    const paystackKey = setting?.value || Deno.env.get('PAYSTACK_LIVE_SECRET_KEY')
+    const paystackKey = setting?.value || Deno.env.get('PAYSTACK_LIVE_SECRET_KEY') || Deno.env.get('PAYSTACK_SECRET_KEY')
 
     if (!paystackKey) {
       return new Response(JSON.stringify({ error: 'Paystack not configured' }), {
@@ -40,7 +57,7 @@ Deno.serve(async (req) => {
       })
     }
 
-    const verifyRes = await fetch(`https://api.paystack.co/transaction/verify/${reference}`, {
+    const verifyRes = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
       headers: { 'Authorization': `Bearer ${paystackKey}` },
     })
 
@@ -95,6 +112,12 @@ Deno.serve(async (req) => {
     if (!profile) {
       return new Response(JSON.stringify({ success: false, message: 'User not found for payment' }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    if (profile.user_id !== callerRes.user.id) {
+      return new Response(JSON.stringify({ error: 'Forbidden: Reference belongs to a different account' }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
     }
 

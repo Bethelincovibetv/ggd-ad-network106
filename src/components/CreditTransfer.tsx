@@ -64,7 +64,7 @@ const CreditTransfer = ({ credits, onCreditsUpdate, isPremium }: CreditTransferP
 
   // Amount State
   const [amount, setAmount] = useState('');
-  const [exchangeRate, setExchangeRate] = useState(100);
+  const [exchangeRate, setExchangeRate] = useState(0.48);
 
   // Execution & Receipt State
   const [submitting, setSubmitting] = useState(false);

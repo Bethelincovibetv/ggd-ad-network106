@@ -6,11 +6,11 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { 
   BookOpen, TrendingUp, Users, Settings, Settings2, Briefcase, 
   Image, ClipboardList, Key, Megaphone, Video, ArrowLeft, Shield,
-  Menu, X, Bell, MessageSquare, Crown, Mail, Smartphone, Sparkles, ShieldCheck, WalletCards
+  Menu, X, Bell, MessageSquare, Crown, Mail, Smartphone, Sparkles, ShieldCheck, Wallet, WalletCards
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import AdminAnalytics from "@/components/AdminAnalytics";
-import AdminCampaignFinancials from "@/components/AdminCampaignFinancials";
+import AdminCampaignFinancials from "@/components/admin/AdminCampaignFinancials";
 import SlideManager from "@/components/SlideManager";
 import TaskManager from "@/components/TaskManager";
 import TaskProofReviewList from "@/components/taskproof/TaskProofReviewList";
@@ -74,13 +74,14 @@ const navGroups: NavGroup[] = [
       { id: 'admin-alerts', icon: Inbox, label: 'System Alerts & Tickets', sublabel: 'Live support tickets & updates', color: 'text-white', gradient: 'from-orange-500 to-red-600' },
       { id: 'guide', icon: BookOpen, label: 'Admin Guide', sublabel: 'System workflows and help', color: 'text-white', gradient: 'from-emerald-500 to-teal-600' },
       { id: 'analytics', icon: TrendingUp, label: 'Analytics', sublabel: 'Platform metrics & growth', color: 'text-white', gradient: 'from-blue-500 to-indigo-600' },
-      { id: 'campaign-financials', icon: WalletCards, label: 'Campaign Financials', sublabel: 'Funding, reward pool & GGD revenue', color: 'text-white', gradient: 'from-emerald-500 to-teal-700' },
+      { id: 'financials', icon: WalletCards, label: 'Campaign Financials', sublabel: 'Funding, 80/20 reward pool & GGD revenue', color: 'text-white', gradient: 'from-emerald-500 to-teal-700' },
     ]
   },
   {
     title: 'DIRECT TEAM / SYNDICATE',
     items: [
       { id: 'syndicate', icon: Briefcase, label: 'Syndicate Management', sublabel: 'Team campaigns, proofs & payouts', color: 'text-white', gradient: 'from-purple-600 to-indigo-700' },
+      { id: 'withdrawals', icon: Wallet, label: 'Withdrawals & Payouts', sublabel: 'Requests, approvals & Fri/Sat schedule', color: 'text-white', gradient: 'from-cyan-600 to-blue-700' },
     ]
   },
   {
@@ -218,11 +219,18 @@ const AdminPage = () => {
     taskId?: string;
   }) => {
     const { section, tab, id, userId, ticketId, taskId } = dest;
-    setActiveSection(section);
+    const resolved = section === 'campaign-financials' ? 'financials' : section;
+    setActiveSection(resolved);
 
-    if (section === 'syndicate') {
+    if (resolved === 'syndicate') {
       setSyndicateProps({
         initialTab: tab || 'tasks',
+        initialCampaignId: id || undefined,
+      });
+    }
+    if (resolved === 'withdrawals') {
+      setSyndicateProps({
+        initialTab: 'withdrawals',
         initialCampaignId: id || undefined,
       });
     }
@@ -408,14 +416,26 @@ const AdminPage = () => {
         );
       case 'guide': return <AdminGuide />;
       case 'analytics': return <AdminAnalytics />;
-      case 'campaign-financials': return <AdminCampaignFinancials />;
+      case 'financials':
+      case 'campaign-financials':
+        return <AdminCampaignFinancials />;
       case 'users': return <AdminUserManager />;
       case 'activation-fee': return <AdminActivationManager />;
       case 'verification':
         return <AdminVerificationManager initialRecordId={verificationProps.initialRecordId} />;
+      case 'withdrawals':
+        return (
+          <AdminSyndicateManager
+            key="withdrawals-tab"
+            initialCampaignId={syndicateProps.initialCampaignId}
+            initialTab="withdrawals"
+            onNavigateSection={navigateToSection}
+          />
+        );
       case 'syndicate': return (
-        <AdminSyndicateManager 
-          initialCampaignId={syndicateProps.initialCampaignId} 
+        <AdminSyndicateManager
+          key="syndicate-tab"
+          initialCampaignId={syndicateProps.initialCampaignId}
           initialTab={syndicateProps.initialTab}
           onNavigateSection={navigateToSection}
         />

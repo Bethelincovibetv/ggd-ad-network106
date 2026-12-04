@@ -27,6 +27,7 @@ interface CreditTask {
   completions_count: number;
   is_active: boolean | null;
   funded: boolean;
+  financial_allocation_id?: string | null;
   creator_id: string | null;
   created_at: string;
 }
@@ -691,6 +692,11 @@ const TaskManager = () => {
                           >
                             {isActive ? 'Active' : 'Paused'}
                           </Badge>
+                          {task.financial_allocation_id && (
+                            <Badge className="text-[9px] font-bold border-0 shrink-0 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300">
+                              Funded Pool
+                            </Badge>
+                          )}
                         </div>
 
                         {task.description && (

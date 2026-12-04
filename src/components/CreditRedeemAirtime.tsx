@@ -31,6 +31,8 @@ import { useFeatureToggles } from "@/hooks/useFeatureToggles";
 import { RedeemFallingAnimation } from "@/components/RedeemFallingAnimation";
 import { playRedeemSound } from "@/utils/redeemSound";
 import { notifyAdminsSystemUpdate } from "@/services/adminNotificationHelper";
+import { DEFAULT_RATES, getConversionRates, gggToEco, ecoToNaira, type ConversionRates } from "@/utils/conversionRates";
+import { Label } from "@/components/ui/label";
 
 interface CreditRedeemAirtimeProps {
   currentCredits?: number;
@@ -53,10 +55,17 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
   const [userHistory, setUserHistory] = useState<UserRedemptionRecord[]>([]);
   const [globalRewardLogo, setGlobalRewardLogo] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
-  const [activeTab, setActiveTab] = useState<'store' | 'my-items'>('store');
+  const [activeTab, setActiveTab] = useState<'store' | 'my-items' | 'eco'>('store');
   const [filterType, setFilterType] = useState<string>('all');
   const [filterNetwork, setFilterNetwork] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+
+  // ECO Network Redemption State (connected to eco-redeem Edge Function & eco_redemptions ledger)
+  const [rates, setRates] = useState<ConversionRates>(DEFAULT_RATES);
+  const [ecoCreditsInput, setEcoCreditsInput] = useState<string>('125');
+  const [ecoRecipient, setEcoRecipient] = useState<string>('');
+  const [redeemingEco, setRedeemingEco] = useState<boolean>(false);
+  const [ecoHistory, setEcoHistory] = useState<any[]>([]);
 
   // Confirmation modal state
   const [selectedOfferForRedeem, setSelectedOfferForRedeem] = useState<RedeemOffer | null>(null);
@@ -85,15 +94,16 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
       const currentUser = authData?.user || null;
       setUser(currentUser);
 
-      const [offersList, { data: profile }, rewardLogo] = await Promise.all([
+      const [offersList, { data: profile }, rewardLogo, loadedRates] = await Promise.all([
         getRedeemOffers(),
         currentUser 
           ? supabase.from('profiles').select('credits').eq('user_id', currentUser.id).maybeSingle()
           : Promise.resolve({ data: null }),
         getGlobalRewardLogo(),
+        getConversionRates(),
       ]);
 
-      // Only show active offers to regular users
+      setRates(loadedRates);
       setOffers(offersList.filter(o => o.is_active));
       setGlobalRewardLogo(rewardLogo);
 
@@ -104,17 +114,75 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
       }
 
       if (currentUser) {
-        const [ids, history] = await Promise.all([
+        const [ids, history, ecoRes] = await Promise.all([
           getUserRedeemedOfferIds(currentUser.id),
           getUserRedemptionHistory(currentUser.id),
+          (supabase.from as any)('eco_redemptions')
+            .select('*')
+            .eq('user_id', currentUser.id)
+            .order('created_at', { ascending: false })
+            .limit(20),
         ]);
         setRedeemedIds(ids);
         setUserHistory(history);
+        setEcoHistory(ecoRes?.data || []);
       }
     } catch (err) {
       console.error('Error fetching marketplace data:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleEcoRedeem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) {
+      toast.error('Please sign in to redeem GGG credits to ECO rewards.');
+      return;
+    }
+    const creditsAmt = Math.floor(Number(ecoCreditsInput));
+    if (!Number.isFinite(creditsAmt) || creditsAmt < rates.minRedeemGgg) {
+      toast.error(`Minimum ECO redemption is ${rates.minRedeemGgg} GGG credits.`);
+      return;
+    }
+    if (creditsAmt > credits) {
+      toast.error(`Insufficient GGG credits. You have ${credits.toLocaleString()} GGG available.`);
+      return;
+    }
+    if (!ecoRecipient.trim() || ecoRecipient.trim().length < 3) {
+      toast.error('Please enter your valid ECO / Espee recipient identifier.');
+      return;
+    }
+
+    setRedeemingEco(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('eco-redeem', {
+        body: { credits: creditsAmt, recipient: ecoRecipient.trim() },
+      });
+
+      if (error) {
+        throw new Error(error.message || 'ECO redemption service unavailable.');
+      }
+      if (!data?.success) {
+        if (data?.refunded) {
+          toast.error(data.error || 'ECO provider failed; reserved credits were refunded automatically.');
+          await fetchMarketplaceData();
+          return;
+        }
+        throw new Error(data?.error || 'Could not process ECO redemption.');
+      }
+
+      const updatedCredits = typeof data.new_credits === 'number' ? data.new_credits : Math.max(0, credits - creditsAmt);
+      setCredits(updatedCredits);
+      if (onCreditsUpdated) onCreditsUpdated(updatedCredits);
+      setEcoRecipient('');
+      playRedeemSound?.();
+      toast.success(`🎉 Redeemed ${creditsAmt.toLocaleString()} GGG for ${data.eco_points} ECO!`);
+      await fetchMarketplaceData();
+    } catch (err: any) {
+      toast.error(err?.message || 'ECO redemption request could not be completed.');
+    } finally {
+      setRedeemingEco(false);
     }
   };
 
@@ -395,6 +463,20 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
           >
             <Unlock className="h-4 w-4" />
             <span>My Redeemed Offers ({redeemedIds.length})</span>
+          </Button>
+
+          <Button
+            variant={activeTab === 'eco' ? 'default' : 'ghost'}
+            size="sm"
+            onClick={() => setActiveTab('eco')}
+            className={`h-9 px-4 rounded-xl font-bold text-xs gap-1.5 transition-all ${
+              activeTab === 'eco'
+                ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-sm'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Sparkles className="h-4 w-4" />
+            <span>ECO Rewards</span>
           </Button>
         </div>
 
@@ -734,6 +816,143 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* TAB 3: ECO NETWORK REWARDS (Wired to eco-redeem Edge Function & eco_redemptions) */}
+      {activeTab === 'eco' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Card className="rounded-2xl border border-emerald-500/30 shadow-xs">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <CardTitle className="text-base font-black flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-emerald-600" />
+                  Redeem GGG Credits to ECO
+                </CardTitle>
+                <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-0 text-[10px] font-bold">
+                  {rates.gggPerEco} GGG = 1 ECO · ₦{rates.nairaPerEco} ref
+                </Badge>
+              </div>
+              <CardDescription className="text-xs">
+                Atomic server-side reservation with automatic credit refund if ECO delivery fails.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleEcoRedeem} className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-bold">GGG Credits to Redeem (min {rates.minRedeemGgg})</Label>
+                  <Input
+                    type="number"
+                    min={rates.minRedeemGgg}
+                    step={1}
+                    value={ecoCreditsInput}
+                    onChange={(e) => setEcoCreditsInput(e.target.value)}
+                    placeholder={`Minimum ${rates.minRedeemGgg} GGG`}
+                    className="h-10 rounded-xl font-bold"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-bold">ECO / Espee Recipient Account or Handle</Label>
+                  <Input
+                    value={ecoRecipient}
+                    onChange={(e) => setEcoRecipient(e.target.value)}
+                    placeholder="Enter ECO wallet ID or recipient handle"
+                    className="h-10 rounded-xl text-xs"
+                  />
+                </div>
+                <div className="rounded-xl bg-muted/40 border border-border/60 p-3 grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <span className="text-muted-foreground block text-[10px] font-bold uppercase">Estimated ECO</span>
+                    <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">
+                      {gggToEco(Math.max(0, Number(ecoCreditsInput) || 0), rates).toLocaleString()} ECO
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-muted-foreground block text-[10px] font-bold uppercase">Reference Value</span>
+                    <span className="text-sm font-black text-foreground">
+                      ₦{ecoToNaira(gggToEco(Math.max(0, Number(ecoCreditsInput) || 0), rates), rates).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                </div>
+                <Button
+                  type="submit"
+                  disabled={redeemingEco}
+                  className="w-full h-10 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs shadow-sm"
+                >
+                  {redeemingEco ? (
+                    <>
+                      <RefreshCw className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                      Processing ECO Redemption...
+                    </>
+                  ) : (
+                    <>
+                      <ArrowRight className="h-3.5 w-3.5 mr-1.5" />
+                      Redeem to ECO Account
+                    </>
+                  )}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-2xl border border-border/70 shadow-xs">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-black flex items-center gap-2">
+                <Clock className="h-4 w-4 text-muted-foreground" />
+                ECO Redemption History ({ecoHistory.length})
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Real-time ledger from <code className="font-mono text-[10px]">eco_redemptions</code>.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2 max-h-[360px] overflow-y-auto">
+              {ecoHistory.length === 0 ? (
+                <div className="py-10 text-center text-xs text-muted-foreground">
+                  No ECO redemptions submitted yet.
+                </div>
+              ) : (
+                ecoHistory.map((item) => (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-border/70 bg-muted/20 p-3 flex items-start justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="font-bold text-foreground truncate">
+                        {Number(item.credits_spent || 0).toLocaleString()} GGG → {Number(item.eco_points || 0)} ECO
+                      </p>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        Recipient: {item.recipient} · Ref ₦{Number(item.naira_equivalent || 0).toLocaleString()}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground">
+                        {new Date(item.created_at).toLocaleString()} · {item.environment}
+                      </p>
+                      {item.eco_reference && (
+                        <p className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">
+                          Ref: {item.eco_reference}
+                        </p>
+                      )}
+                      {item.error_message && (
+                        <p className="text-[10px] text-destructive">{item.error_message}</p>
+                      )}
+                    </div>
+                    <Badge
+                      className={`text-[10px] font-bold capitalize border-0 shrink-0 ${
+                        item.status === 'completed'
+                          ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                          : item.status === 'refunded'
+                          ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                          : item.status === 'failed'
+                          ? 'bg-red-500/20 text-red-700 dark:text-red-300'
+                          : 'bg-blue-500/20 text-blue-700 dark:text-blue-300'
+                      }`}
+                    >
+                      {item.status}
+                    </Badge>
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
         </div>
       )}
 

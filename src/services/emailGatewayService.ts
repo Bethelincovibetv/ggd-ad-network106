@@ -118,6 +118,8 @@ export const DEFAULT_CONNECTED_ACCOUNTS: ConnectedEmailAccount[] = [
   }
 ];
 
+import { getSupabaseAuthHeaders } from '@/lib/supabaseAuthHeaders';
+
 export const DEFAULT_SETTINGS: EmailGatewaySettings = {
   allowUserCustomGateways: false,
   enforceDkimVerification: true,
@@ -134,7 +136,8 @@ export const DEFAULT_SETTINGS: EmailGatewaySettings = {
  */
 export async function getConnectedEmailAccounts(): Promise<ConnectedEmailAccount[]> {
   try {
-    const res = await fetch('/api/email/gateway-status');
+    const headers = await getSupabaseAuthHeaders();
+    const res = await fetch('/api/email/gateway-status', { headers });
     if (res.ok) {
       const data = await res.json();
       if (data.success && Array.isArray(data.accounts) && data.accounts.length > 0) {
@@ -218,9 +221,10 @@ export async function saveEmailGatewaySettings(settings: EmailGatewaySettings): 
  */
 export async function setActiveSendingAccount(accountId: string): Promise<ConnectedEmailAccount[]> {
   try {
+    const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
     await fetch('/api/email/switch-active', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ accountId }),
     });
   } catch (err) {
@@ -263,9 +267,10 @@ export async function verifyEmailGatewayConnection(params?: {
   pass?: string;
 }): Promise<ConnectionVerificationResult> {
   try {
+    const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
     const res = await fetch('/api/email/verify-connection', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(params || {}),
     });
 
@@ -295,9 +300,10 @@ export async function configureEmailGateway(config: {
   setActive?: boolean;
 }): Promise<{ success: boolean; account?: ConnectedEmailAccount; message?: string; error?: string }> {
   try {
+    const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
     const res = await fetch('/api/email/configure', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(config),
     });
 
@@ -439,9 +445,10 @@ export async function dispatchEmailViaActiveGateway(params: {
   const fallbackActive = accounts.find((a) => a.isActiveSender) || accounts[0] || DEFAULT_CONNECTED_ACCOUNTS[0];
 
   try {
+    const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
     const res = await fetch('/api/email/send', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         recipientEmail: params.recipientEmail,
         subject: params.subject,
@@ -501,7 +508,8 @@ export async function dispatchEmailViaActiveGateway(params: {
  */
 export async function getEmailDispatchLogs(): Promise<EmailDispatchLog[]> {
   try {
-    const res = await fetch('/api/email/logs');
+    const headers = await getSupabaseAuthHeaders();
+    const res = await fetch('/api/email/logs', { headers });
     if (res.ok) {
       const data = await res.json();
       if (data.success && Array.isArray(data.logs)) {

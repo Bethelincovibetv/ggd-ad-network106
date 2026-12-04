@@ -12,7 +12,9 @@ import {
   BookOpen,
   Video,
   Sparkles,
-  ShieldCheck
+  ShieldCheck,
+  Wallet,
+  PieChart
 } from "lucide-react";
 import AdminAnalytics from "@/components/AdminAnalytics";
 import SlideManager from "@/components/SlideManager";
@@ -38,6 +40,7 @@ import AdminEmailStudio from "@/components/admin/AdminEmailStudio";
 import AdminContactGainManager from "@/components/AdminContactGainManager";
 import { AdminVerificationManager } from "@/components/admin/AdminVerificationManager";
 import AdminActivationManager from "@/components/admin/AdminActivationManager";
+import AdminCampaignFinancials from "@/components/admin/AdminCampaignFinancials";
 import { AdminRealtimeSearchBar } from "@/components/admin/AdminRealtimeSearchBar";
 import { MessageSquare, LayoutGrid, Package, Smartphone } from "lucide-react";
 
@@ -46,6 +49,8 @@ const ADMIN_MODULES = [
   { id: 'vixora-admin', label: 'Vixora AI & API', icon: Video, color: 'from-orange-500 via-purple-600 to-indigo-700', badge: 'AI Engine' },
   { id: 'business-agent', label: 'Business AI Agent', icon: Sparkles, color: 'from-violet-600 via-purple-600 to-fuchsia-600', badge: 'Copilot' },
   { id: 'syndicate', label: 'Syndicate Management', icon: Briefcase, color: 'from-purple-600 to-indigo-600', badge: 'Syndicate' },
+  { id: 'withdrawals', label: 'Withdrawals & Payouts', icon: Wallet, color: 'from-cyan-600 to-blue-700', badge: 'Fri/Sat' },
+  { id: 'financials', label: 'Campaign Financials', icon: PieChart, color: 'from-emerald-600 to-teal-700', badge: '80/20' },
   { id: 'ads', label: 'Full Ad Manager', icon: Megaphone, color: 'from-amber-600 to-orange-600', badge: 'Ads' },
   { id: 'chat', label: 'Support & Chat', icon: MessageSquare, color: 'from-blue-600 to-indigo-600', badge: 'Live' },
   { id: 'analytics', label: 'Analytics', icon: TrendingUp, color: 'from-blue-600 to-cyan-600' },
@@ -136,6 +141,13 @@ const AdminPanel = () => {
             onNavigateSection={handleNavigate}
           />
         )}
+        {activeModule === 'withdrawals' && (
+          <AdminSyndicateManager
+            initialTab="withdrawals"
+            onNavigateSection={handleNavigate}
+          />
+        )}
+        {activeModule === 'financials' && <AdminCampaignFinancials />}
         {activeModule === 'ads' && <AdminAdManager />}
         {activeModule === 'chat' && <AdminChatSystem />}
         {activeModule === 'analytics' && <AdminAnalytics />}

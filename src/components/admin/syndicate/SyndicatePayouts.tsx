@@ -21,8 +21,9 @@ import {
   CreditCard
 } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { callRpc } from "@/lib/supabaseRpc";
 import { notifyWalletCreditPush } from "@/services/pushNotificationService";
+import { getWithdrawalScheduleSummary, normalizeWithdrawalStatusMeta, isTerminalWithdrawalStatus } from "@/lib/withdrawalSchedule";
 
 interface SyndicatePayoutsProps {
   payouts: any[];
@@ -50,26 +51,34 @@ export const SyndicatePayouts: React.FC<SyndicatePayoutsProps> = ({
   const [statusFilter, setStatusFilter] = useState<'all' | 'completed' | 'pending' | 'failed'>('all');
   const [executingBatch, setExecutingBatch] = useState(false);
 
+  const schedule = getWithdrawalScheduleSummary();
+  const [processingId, setProcessingId] = useState<string | null>(null);
+
   // Metrics
-  const completedPayouts = payouts.filter(p => p.status === 'completed' || p.status === 'paid' || p.status === 'success');
-  const pendingPayouts = payouts.filter(p => p.status === 'pending' || p.status === 'processing');
-  const failedPayouts = payouts.filter(p => p.status === 'failed' || p.status === 'rejected');
+  const completedPayouts = payouts.filter(p => normalizeWithdrawalStatusMeta(p.status).normalized === 'completed');
+  const pendingPayouts = payouts.filter(p => ['pending', 'processing'].includes(normalizeWithdrawalStatusMeta(p.status).normalized));
+  const failedPayouts = payouts.filter(p => ['failed', 'rejected', 'cancelled'].includes(normalizeWithdrawalStatusMeta(p.status).normalized));
 
   const totalCompletedAmount = completedPayouts.reduce((acc, p) => acc + Number((p as any).amount_naira || p.amount || 0), 0);
   const totalPendingAmount = pendingPayouts.reduce((acc, p) => acc + Number((p as any).amount_naira || p.amount || 0), 0);
 
   const handleMarkManualPaid = async (payout: any) => {
+    if (isTerminalWithdrawalStatus(payout.status)) {
+      toast.error("This payout is already finalized.");
+      return;
+    }
+    setProcessingId(payout.id);
     try {
-      const { error } = await supabase
-        .from('withdrawal_requests')
-        .update({
-          status: 'completed',
-          processed_at: new Date().toISOString(),
-          admin_notes: 'Marked as completed by Direct Admin Settlement',
-        })
-        .eq('id', payout.id);
+      const { data, error } = await callRpc<any>('admin_process_withdrawal', {
+        p_request_id: payout.id,
+        p_approve: true,
+        p_rejection_reason: null,
+        p_payment_reference: payout.paystack_reference || `MANUAL-${Date.now()}`,
+      });
 
-      if (error) throw error;
+      if (error || !data?.success) {
+        throw new Error(data?.error || error?.message || 'Failed to settle payout');
+      }
       const recipientId = payout.user_id;
       const amountNaira = Number(payout.amount_naira || payout.amount || 0);
       if (recipientId) {
@@ -85,6 +94,8 @@ export const SyndicatePayouts: React.FC<SyndicatePayoutsProps> = ({
       onRefresh();
     } catch (err: any) {
       toast.error("Failed to update payout: " + err.message);
+    } finally {
+      setProcessingId(null);
     }
   };
 
@@ -113,9 +124,10 @@ export const SyndicatePayouts: React.FC<SyndicatePayoutsProps> = ({
   };
 
   const filteredPayouts = payouts.filter(p => {
-    if (statusFilter === 'completed' && p.status !== 'completed' && p.status !== 'paid' && p.status !== 'success') return false;
-    if (statusFilter === 'pending' && p.status !== 'pending' && p.status !== 'processing') return false;
-    if (statusFilter === 'failed' && p.status !== 'failed' && p.status !== 'rejected') return false;
+    const norm = normalizeWithdrawalStatusMeta(p.status).normalized;
+    if (statusFilter === 'completed' && norm !== 'completed') return false;
+    if (statusFilter === 'pending' && norm !== 'pending' && norm !== 'processing') return false;
+    if (statusFilter === 'failed' && !['failed', 'rejected', 'cancelled'].includes(norm)) return false;
 
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -129,6 +141,10 @@ export const SyndicatePayouts: React.FC<SyndicatePayoutsProps> = ({
 
   return (
     <div className="space-y-6">
+      <div className={`rounded-2xl border p-3.5 flex items-center gap-2.5 text-xs ${schedule.isPayoutWindowOpen ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-900 dark:text-emerald-200' : 'bg-blue-500/10 border-blue-500/30 text-blue-900 dark:text-blue-200'}`}>
+        <Calendar className="h-4 w-4 shrink-0" />
+        <span className="font-semibold">{schedule.adminNotice}</span>
+      </div>
       {/* Top Financial Stats Bar */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5 sm:gap-4">
         <Card className="border border-border/80 rounded-2xl bg-card">
@@ -283,9 +299,11 @@ export const SyndicatePayouts: React.FC<SyndicatePayoutsProps> = ({
                           <Button
                             size="sm"
                             variant="outline"
+                            disabled={processingId === p.id}
                             onClick={() => handleMarkManualPaid(p)}
                             className="h-8 text-[11px] font-bold rounded-lg"
                           >
+                            {processingId === p.id ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
                             Mark Paid
                           </Button>
                         )}

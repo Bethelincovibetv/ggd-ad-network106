@@ -255,7 +255,11 @@ app.use(async (req, res, next) => {
 });
 
 // Cache invalidation endpoint for admin
-app.post('/api/admin/invalidate-feature-cache', (req, res) => {
+app.post('/api/admin/invalidate-feature-cache', async (req, res) => {
+  const authCheck = await verifyServerAdminToken(req);
+  if (!authCheck.isAdmin) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
   lastCacheFetchTime = 0;
   serverFeatureCache = {};
   return res.json({ success: true, message: 'Server feature cache cleared.' });
@@ -371,7 +375,11 @@ app.get('/api/health', (req, res) => {
 // ----------------------------------------------------
 // API Route: Admin API Key Configuration
 // ----------------------------------------------------
-app.get('/api/admin/config', (req, res) => {
+app.get('/api/admin/config', async (req, res) => {
+  const authCheck = await verifyServerAdminToken(req);
+  if (!authCheck.isAdmin) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
   const activeGemini = Boolean(customGeminiKey || process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY);
   const activePexels = Boolean(customPexelsKey || process.env.PEXELS_API_KEY || process.env.VITE_PEXELS_API_KEY);
   return res.json({
@@ -380,8 +388,12 @@ app.get('/api/admin/config', (req, res) => {
   });
 });
 
-app.post('/api/admin/config', (req, res) => {
-  const { geminiApiKey, pexelsApiKey } = req.body;
+app.post('/api/admin/config', async (req, res) => {
+  const authCheck = await verifyServerAdminToken(req);
+  if (!authCheck.isAdmin) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+  const { geminiApiKey, pexelsApiKey } = req.body || {};
   if (typeof geminiApiKey === 'string' && isValidApiKeyFormat(geminiApiKey)) {
     customGeminiKey = geminiApiKey.trim();
   }
@@ -658,6 +670,10 @@ function createAccountTransporter(account: ServerEmailAccount) {
 
 // API Route: Get real Email Gateway Status & Connected Accounts
 app.get('/api/email/gateway-status', async (req, res) => {
+  const authCheck = await verifyServerAdminToken(req);
+  if (!authCheck.isAdmin) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
   const activeAccount = serverEmailAccounts.find((a) => a.isActiveSender) || serverEmailAccounts[0];
   
   // Clean accounts list (sanitize password)
@@ -685,6 +701,10 @@ app.get('/api/email/gateway-status', async (req, res) => {
 
 // API Route: Test / Verify Live SMTP Connection Handshake
 app.post('/api/email/verify-connection', async (req, res) => {
+  const authCheck = await verifyServerAdminToken(req);
+  if (!authCheck.isAdmin) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
   const { accountId, host, port, secure, user, pass } = req.body || {};
   
   let targetAccount = accountId 
@@ -769,6 +789,10 @@ app.post('/api/email/verify-connection', async (req, res) => {
 
 // API Route: Send Real Email via Active Gateway
 app.post('/api/email/send', async (req, res) => {
+  const authCheck = await verifyServerAdminToken(req);
+  if (!authCheck.isAdmin) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
   const {
     recipientEmail,
     to,
@@ -905,6 +929,10 @@ app.post('/api/email/send', async (req, res) => {
 
 // API Route: Configure / Save SMTP & Google Gateway Credentials
 app.post('/api/email/configure', async (req, res) => {
+  const authCheck = await verifyServerAdminToken(req);
+  if (!authCheck.isAdmin) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
   const {
     id,
     email,
@@ -991,8 +1019,12 @@ app.post('/api/email/configure', async (req, res) => {
 });
 
 // API Route: Switch Active Gateway Account
-app.post('/api/email/switch-active', (req, res) => {
-  const { accountId } = req.body;
+app.post('/api/email/switch-active', async (req, res) => {
+  const authCheck = await verifyServerAdminToken(req);
+  if (!authCheck.isAdmin) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+  const { accountId } = req.body || {};
   if (!accountId) {
     return res.status(400).json({ success: false, error: 'accountId is required' });
   }
@@ -1018,7 +1050,11 @@ app.post('/api/email/switch-active', (req, res) => {
 });
 
 // API Route: Get Recent Email Logs
-app.get('/api/email/logs', (req, res) => {
+app.get('/api/email/logs', async (req, res) => {
+  const authCheck = await verifyServerAdminToken(req);
+  if (!authCheck.isAdmin) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
   return res.json({
     success: true,
     logs: serverDispatchLogs,
@@ -1211,12 +1247,16 @@ function getCandidateBankCodes(primaryCode: string, bankName?: string): string[]
 
 // Handler function for resolving NUBAN account with Paystack
 async function handlePaystackResolve(req: express.Request, res: express.Response) {
+  const auth = await verifyServerUserToken(req);
+  if (!auth.ok) {
+    return res.status(auth.status).json({ success: false, error: auth.error });
+  }
   const query = req.method === 'POST' ? req.body : req.query;
   const accountNumber = String(query.account_number || '').trim().replace(/\D/g, '');
   const bankCode = String(query.bank_code || '').trim();
   const bankName = String(query.bank_name || '').trim();
   const manualName = String(query.account_name || '').trim();
-  const explicitKey = String(query.paystack_secret_key || query.secret_key || '').trim();
+  const explicitKey = auth.isAdmin ? String(query.paystack_secret_key || query.secret_key || '').trim() : '';
 
   if (!accountNumber || accountNumber.length !== 10) {
     return res.status(400).json({ success: false, error: 'Account number must be exactly 10 digits' });
@@ -1226,7 +1266,7 @@ async function handlePaystackResolve(req: express.Request, res: express.Response
     return res.status(400).json({ success: false, error: 'Bank code or bank name is required' });
   }
 
-  const secretKey = await getPaystackSecretKey(explicitKey);
+  const secretKey = await getPaystackSecretKey(explicitKey || undefined);
 
   if (!secretKey) {
     if (manualName) {
@@ -1344,6 +1384,10 @@ app.get('/api/paystack/banks', async (req, res) => {
 // API Route: Paystack Subaccount Registration
 // ----------------------------------------------------
 app.post('/api/paystack/create-subaccount', async (req, res) => {
+  const auth = await verifyServerUserToken(req);
+  if (!auth.ok) {
+    return res.status(auth.status).json({ success: false, error: auth.error });
+  }
   const {
     account_number,
     bank_code,
@@ -1351,14 +1395,14 @@ app.post('/api/paystack/create-subaccount', async (req, res) => {
     percentage_charge,
     description,
     paystack_secret_key,
-  } = req.body;
+  } = req.body || {};
 
   if (!account_number || !bank_code || !business_name) {
     return res.status(400).json({ success: false, error: 'account_number, bank_code, and business_name are required' });
   }
 
   const cleanAcc = String(account_number).trim().replace(/\D/g, '');
-  const secretKey = await getPaystackSecretKey(paystack_secret_key);
+  const secretKey = await getPaystackSecretKey(auth.isAdmin ? paystack_secret_key : undefined);
 
   if (secretKey) {
     try {
@@ -1447,6 +1491,10 @@ app.post('/api/paystack/create-subaccount', async (req, res) => {
 // API Route: Paystack Subaccount Direct Update
 // ----------------------------------------------------
 app.all(['/api/paystack/update-subaccount', '/api/paystack/subaccount/update'], async (req, res) => {
+  const auth = await verifyServerUserToken(req);
+  if (!auth.ok) {
+    return res.status(auth.status).json({ success: false, error: auth.error });
+  }
   const {
     subaccount_code,
     subaccount_id,
@@ -1464,7 +1512,7 @@ app.all(['/api/paystack/update-subaccount', '/api/paystack/subaccount/update'], 
 
   const cleanAcc = String(account_number).trim().replace(/\D/g, '');
   const targetSubCode = String(subaccount_code || subaccount_id || '').trim();
-  const secretKey = await getPaystackSecretKey(paystack_secret_key);
+  const secretKey = await getPaystackSecretKey(auth.isAdmin ? paystack_secret_key : undefined);
 
   if (secretKey && targetSubCode) {
     try {
@@ -1541,11 +1589,15 @@ app.all(['/api/paystack/update-subaccount', '/api/paystack/subaccount/update'], 
 // API Route: Reset All Syndicate Member Bank Details
 // ----------------------------------------------------
 app.post('/api/admin/reset-syndicate-banks', async (req, res) => {
-  const { user_id, reset_all } = req.body;
+  const authCheck = await verifyServerAdminToken(req);
+  if (!authCheck.isAdmin || !authCheck.token) {
+    return res.status(authCheck.status).json({ success: false, error: authCheck.error });
+  }
+  const { user_id, reset_all } = req.body || {};
 
   try {
-    const supabaseUrl = process.env.VITE_SUPABASE_URL || "https://sdgxpquruczhkpyhjaxn.supabase.co";
-    const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNkZ3hwcXVydWN6aGtweWhqYXhuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NDA5MTIsImV4cCI6MjA5NDMxNjkxMn0.HwJv2cazvcLAbN1YkiwrMZ07HA5Kt0jq-OSUHQ3BB20";
+    const { url: supabaseUrl, key: supabaseKey } = getServerSupabaseConfig();
+    const bearer = process.env.SUPABASE_SERVICE_ROLE_KEY || authCheck.token;
 
     const resetFields = {
       bank_name: null,
@@ -1558,7 +1610,7 @@ app.post('/api/admin/reset-syndicate-banks', async (req, res) => {
 
     let patchUrl = `${supabaseUrl}/rest/v1/syndicate_profiles`;
     if (!reset_all && user_id) {
-      patchUrl += `?user_id=eq.${user_id}`;
+      patchUrl += `?user_id=eq.${encodeURIComponent(String(user_id))}`;
     } else {
       patchUrl += `?id=neq.00000000-0000-0000-0000-000000000000`;
     }
@@ -1567,7 +1619,7 @@ app.post('/api/admin/reset-syndicate-banks', async (req, res) => {
       method: 'PATCH',
       headers: {
         'apikey': supabaseKey,
-        'Authorization': `Bearer ${supabaseKey}`,
+        'Authorization': `Bearer ${bearer}`,
         'Content-Type': 'application/json',
         'Prefer': 'return=representation',
       },
@@ -1585,7 +1637,7 @@ app.post('/api/admin/reset-syndicate-banks', async (req, res) => {
       method: 'PATCH',
       headers: {
         'apikey': supabaseKey,
-        'Authorization': `Bearer ${supabaseKey}`,
+        'Authorization': `Bearer ${bearer}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ status: 'cancelled' }),
@@ -1614,19 +1666,24 @@ const processedPaystackRefs = new Set<string>();
 // ----------------------------------------------------
 app.get('/api/ai/business-memories', async (req, res) => {
   try {
-    const userId = (req.query.userId as string || '').trim();
-    if (!userId) {
-      return res.status(400).json({ success: false, error: 'User ID is required' });
+    const auth = await verifyServerUserToken(req);
+    if (!auth.ok || !auth.userId) {
+      return res.status(auth.status).json({ success: false, error: auth.error });
     }
+    const requestedId = (req.query.userId as string || auth.userId).trim();
+    if (requestedId !== auth.userId && !auth.isAdmin) {
+      return res.status(403).json({ success: false, error: 'Forbidden: Cannot read another user business memory.' });
+    }
+    const userId = requestedId;
 
     if (memoryStoreCache.has(userId)) {
       return res.json({ success: true, memory: memoryStoreCache.get(userId), source: 'cache' });
     }
 
-    const supabaseUrl = process.env.VITE_SUPABASE_URL || "https://sdgxpquruczhkpyhjaxn.supabase.co";
-    const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNkZ3hwcXVydWN6aGtweWhqYXhuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NDA5MTIsImV4cCI6MjA5NDMxNjkxMn0.HwJv2cazvcLAbN1YkiwrMZ07HA5Kt0jq-OSUHQ3BB20";
+    const { url: supabaseUrl, key: supabaseKey } = getServerSupabaseConfig();
+    const bearer = process.env.SUPABASE_SERVICE_ROLE_KEY || auth.token || supabaseKey;
     const resp = await fetch(`${supabaseUrl}/rest/v1/app_settings?key=eq.biz_memory_${encodeURIComponent(userId)}&select=value`, {
-      headers: { 'apikey': supabaseKey, 'Authorization': `Bearer ${supabaseKey}` }
+      headers: { 'apikey': supabaseKey, 'Authorization': `Bearer ${bearer}` }
     });
 
     if (resp.ok) {
@@ -1640,7 +1697,6 @@ app.get('/api/ai/business-memories', async (req, res) => {
       }
     }
 
-    // Default template if no memory saved yet
     const defaultMemory = {
       brandVoice: 'naija_energetic',
       targetAudience: 'African shoppers, wholesale buyers, and WhatsApp customers',
@@ -1662,10 +1718,16 @@ app.get('/api/ai/business-memories', async (req, res) => {
 
 app.post('/api/ai/business-memories', async (req, res) => {
   try {
-    const { userId, memory, note } = req.body;
-    if (!userId) {
-      return res.status(400).json({ success: false, error: 'User ID is required' });
+    const auth = await verifyServerUserToken(req);
+    if (!auth.ok || !auth.userId) {
+      return res.status(auth.status).json({ success: false, error: auth.error });
     }
+    const { userId: bodyUserId, memory, note } = req.body || {};
+    const requestedId = String(bodyUserId || auth.userId).trim();
+    if (requestedId !== auth.userId && !auth.isAdmin) {
+      return res.status(403).json({ success: false, error: 'Forbidden: Cannot modify another user business memory.' });
+    }
+    const userId = requestedId;
 
     let current = memoryStoreCache.get(userId) || {
       brandVoice: 'naija_energetic',
@@ -1694,15 +1756,14 @@ app.post('/api/ai/business-memories', async (req, res) => {
     current.lastUpdated = new Date().toISOString();
     memoryStoreCache.set(userId, current);
 
-    // Persist to Supabase app_settings
-    const supabaseUrl = process.env.VITE_SUPABASE_URL || "https://sdgxpquruczhkpyhjaxn.supabase.co";
-    const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNkZ3hwcXVydWN6aGtweWhqYXhuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NDA5MTIsImV4cCI6MjA5NDMxNjkxMn0.HwJv2cazvcLAbN1YkiwrMZ07HA5Kt0jq-OSUHQ3BB20";
+    const { url: supabaseUrl, key: supabaseKey } = getServerSupabaseConfig();
+    const bearer = process.env.SUPABASE_SERVICE_ROLE_KEY || auth.token || supabaseKey;
 
     await fetch(`${supabaseUrl}/rest/v1/app_settings`, {
       method: 'POST',
       headers: {
         'apikey': supabaseKey,
-        'Authorization': `Bearer ${supabaseKey}`,
+        'Authorization': `Bearer ${bearer}`,
         'Content-Type': 'application/json',
         'Prefer': 'resolution=merge-duplicates'
       },
@@ -1722,10 +1783,16 @@ app.post('/api/ai/business-memories', async (req, res) => {
 
 app.delete('/api/ai/business-memories', async (req, res) => {
   try {
-    const { userId, noteText, noteIndex } = req.body;
-    if (!userId) {
-      return res.status(400).json({ success: false, error: 'User ID is required' });
+    const auth = await verifyServerUserToken(req);
+    if (!auth.ok || !auth.userId) {
+      return res.status(auth.status).json({ success: false, error: auth.error });
     }
+    const { userId: bodyUserId, noteText, noteIndex } = req.body || {};
+    const requestedId = String(bodyUserId || auth.userId).trim();
+    if (requestedId !== auth.userId && !auth.isAdmin) {
+      return res.status(403).json({ success: false, error: 'Forbidden: Cannot delete another user business memory.' });
+    }
+    const userId = requestedId;
 
     let current = memoryStoreCache.get(userId) || {
       brandVoice: 'naija_energetic',
@@ -1749,14 +1816,14 @@ app.delete('/api/ai/business-memories', async (req, res) => {
     current.lastUpdated = new Date().toISOString();
     memoryStoreCache.set(userId, current);
 
-    const supabaseUrl = process.env.VITE_SUPABASE_URL || "https://sdgxpquruczhkpyhjaxn.supabase.co";
-    const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNkZ3hwcXVydWN6aGtweWhqYXhuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NDA5MTIsImV4cCI6MjA5NDMxNjkxMn0.HwJv2cazvcLAbN1YkiwrMZ07HA5Kt0jq-OSUHQ3BB20";
+    const { url: supabaseUrl, key: supabaseKey } = getServerSupabaseConfig();
+    const bearer = process.env.SUPABASE_SERVICE_ROLE_KEY || auth.token || supabaseKey;
 
     await fetch(`${supabaseUrl}/rest/v1/app_settings`, {
       method: 'POST',
       headers: {
         'apikey': supabaseKey,
-        'Authorization': `Bearer ${supabaseKey}`,
+        'Authorization': `Bearer ${bearer}`,
         'Content-Type': 'application/json',
         'Prefer': 'resolution=merge-duplicates'
       },
@@ -1891,31 +1958,10 @@ async function saveAuthoritativeDigitalProducts(products: any[]) {
   }
 }
 
-// Check admin privileges authoritatively on backend
+// Check admin privileges authoritatively on backend via verified JWT token
 async function isAuthorizedAdmin(req: express.Request): Promise<boolean> {
-  const adminEmail = (req.headers['x-admin-email'] as string || req.body?.adminEmail || '').trim().toLowerCase();
-  if (
-    adminEmail === 'goodgiftdigital@gmail.com' ||
-    adminEmail === 'accessa787@gmail.com' ||
-    adminEmail === 'bethelincovibetv@gmail.com'
-  ) {
-    return true;
-  }
-  const userId = (req.headers['x-user-id'] as string || req.body?.userId || req.query.userId as string || '').trim();
-  if (userId) {
-    try {
-      const supabaseUrl = process.env.VITE_SUPABASE_URL || "https://sdgxpquruczhkpyhjaxn.supabase.co";
-      const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNkZ3hwcXVydWN6aGtweWhqYXhuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NDA5MTIsImV4cCI6MjA5NDMxNjkxMn0.HwJv2cazvcLAbN1YkiwrMZ07HA5Kt0jq-OSUHQ3BB20";
-      const resp = await fetch(`${supabaseUrl}/rest/v1/user_roles?user_id=eq.${userId}&role=eq.admin&select=role`, {
-        headers: { 'apikey': supabaseKey, 'Authorization': `Bearer ${supabaseKey}` }
-      });
-      if (resp.ok) {
-        const rows = await resp.json();
-        if (Array.isArray(rows) && rows.length > 0) return true;
-      }
-    } catch {}
-  }
-  return false;
+  const authCheck = await verifyServerAdminToken(req);
+  return authCheck.isAdmin;
 }
 
 /**
@@ -2752,9 +2798,9 @@ app.get('/api/digital-products/:id', async (req, res) => {
 // POST create/update digital product (Admins only!)
 app.post('/api/digital-products', async (req, res) => {
   try {
-    const isAdmin = await isAuthorizedAdmin(req);
-    if (!isAdmin) {
-      return res.status(403).json({ success: false, error: 'Unauthorized: Only administrators can create or manage digital products' });
+    const authCheck = await verifyServerAdminToken(req);
+    if (!authCheck.isAdmin) {
+      return res.status(authCheck.status).json({ success: false, error: authCheck.error || 'Unauthorized: Only administrators can create or manage digital products' });
     }
 
     const {
@@ -2827,9 +2873,9 @@ app.post('/api/digital-products', async (req, res) => {
 // DELETE digital product (Admins only!)
 app.delete('/api/digital-products/:id', async (req, res) => {
   try {
-    const isAdmin = await isAuthorizedAdmin(req);
-    if (!isAdmin) {
-      return res.status(403).json({ success: false, error: 'Unauthorized: Only administrators can delete digital products' });
+    const authCheck = await verifyServerAdminToken(req);
+    if (!authCheck.isAdmin) {
+      return res.status(authCheck.status).json({ success: false, error: authCheck.error || 'Unauthorized: Only administrators can delete digital products' });
     }
 
     let products = await getAuthoritativeDigitalProducts();
@@ -2845,9 +2891,15 @@ app.delete('/api/digital-products/:id', async (req, res) => {
 // DIRECT PURCHASE: 1. Customer purchases via Wallet Balance
 app.post('/api/digital-products/checkout/wallet', async (req, res) => {
   try {
-    const { productId, userId, userEmail } = req.body;
-    if (!productId || !userId) {
-      return res.status(400).json({ success: false, error: 'Product ID and User ID are required' });
+    const auth = await verifyServerUserToken(req);
+    if (!auth.ok || !auth.userId) {
+      return res.status(auth.status).json({ success: false, error: auth.error });
+    }
+    const { productId } = req.body || {};
+    const userId = auth.userId;
+    const userEmail = auth.email || '';
+    if (!productId) {
+      return res.status(400).json({ success: false, error: 'Product ID is required' });
     }
 
     const products = await getAuthoritativeDigitalProducts();
@@ -2866,12 +2918,12 @@ app.post('/api/digital-products/checkout/wallet', async (req, res) => {
     }
 
     const authoritativePrice = Number(product.price);
-    const supabaseUrl = process.env.VITE_SUPABASE_URL || "https://sdgxpquruczhkpyhjaxn.supabase.co";
-    const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNkZ3hwcXVydWN6aGtweWhqYXhuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NDA5MTIsImV4cCI6MjA5NDMxNjkxMn0.HwJv2cazvcLAbN1YkiwrMZ07HA5Kt0jq-OSUHQ3BB20";
+    const { url: supabaseUrl, key: supabaseKey } = getServerSupabaseConfig();
+    const bearer = process.env.SUPABASE_SERVICE_ROLE_KEY || auth.token || supabaseKey;
 
     // 1. Authoritative check of user's task_wallets balance
     const walletResp = await fetch(`${supabaseUrl}/rest/v1/task_wallets?user_id=eq.${encodeURIComponent(userId)}&select=*`, {
-      headers: { 'apikey': supabaseKey, 'Authorization': `Bearer ${supabaseKey}` }
+      headers: { 'apikey': supabaseKey, 'Authorization': `Bearer ${bearer}` }
     });
 
     if (!walletResp.ok) {
@@ -2901,28 +2953,36 @@ app.post('/api/digital-products/checkout/wallet', async (req, res) => {
       });
     }
 
-    // 2. Atomically deduct wallet balance
+    // 2. Optimistic conditional balance deduction to prevent concurrent double-spend
     const newBalance = currentBalance - authoritativePrice;
     const newTotalSpent = (Number(userWallet.total_spent) || 0) + authoritativePrice;
 
-    const updateWalletResp = await fetch(`${supabaseUrl}/rest/v1/task_wallets?user_id=eq.${encodeURIComponent(userId)}`, {
-      method: 'PATCH',
-      headers: {
-        'apikey': supabaseKey,
-        'Authorization': `Bearer ${supabaseKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        balance: newBalance,
-        total_spent: newTotalSpent
-      })
-    });
+    const updateWalletResp = await fetch(
+      `${supabaseUrl}/rest/v1/task_wallets?user_id=eq.${encodeURIComponent(userId)}&balance=eq.${encodeURIComponent(String(userWallet.balance))}`,
+      {
+        method: 'PATCH',
+        headers: {
+          'apikey': supabaseKey,
+          'Authorization': `Bearer ${bearer}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'return=representation',
+        },
+        body: JSON.stringify({
+          balance: newBalance,
+          total_spent: newTotalSpent
+        })
+      }
+    );
 
     if (!updateWalletResp.ok) {
       return res.status(500).json({ success: false, error: 'Failed to securely deduct wallet balance' });
     }
+    const updatedRows = await updateWalletResp.json().catch(() => []);
+    if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
+      return res.status(409).json({ success: false, error: 'Wallet balance changed concurrently. Please try again.' });
+    }
 
-    // 3. Prevent duplicate order & Record purchase receipt
+    // 3. Record purchase receipt
     const orderId = `ord_dgt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const purchaseRecord = {
       orderId,
@@ -2931,19 +2991,19 @@ app.post('/api/digital-products/checkout/wallet', async (req, res) => {
       amount: authoritativePrice,
       paymentMethod: 'wallet',
       userId,
-      userEmail: userEmail || '',
+      userEmail,
       purchasedAt: new Date().toISOString(),
       digitalAccessUrl: product.digital_access_url,
       accessInstructions: product.access_instructions,
       status: 'completed'
     };
 
-    // Record in database / orders store
+    const dbBearer = process.env.SUPABASE_SERVICE_ROLE_KEY || supabaseKey;
     await fetch(`${supabaseUrl}/rest/v1/app_settings`, {
       method: 'POST',
       headers: {
         'apikey': supabaseKey,
-        'Authorization': `Bearer ${supabaseKey}`,
+        'Authorization': `Bearer ${dbBearer}`,
         'Content-Type': 'application/json',
         'Prefer': 'resolution=merge-duplicates'
       },
@@ -2971,14 +3031,33 @@ app.post('/api/digital-products/checkout/wallet', async (req, res) => {
 // DIRECT PURCHASE: 2. Customer verifies Paystack payment for digital product
 app.post('/api/digital-products/checkout/paystack/verify', async (req, res) => {
   try {
-    const { reference, productId, userId, userEmail } = req.body;
-    if (!reference || !productId || !userId) {
-      return res.status(400).json({ success: false, error: 'Reference, Product ID, and User ID are required' });
+    const auth = await verifyServerUserToken(req);
+    if (!auth.ok || !auth.userId) {
+      return res.status(auth.status).json({ success: false, error: auth.error });
+    }
+    const { reference, productId } = req.body || {};
+    const userId = auth.userId;
+    const userEmail = auth.email || '';
+    if (!reference || !productId) {
+      return res.status(400).json({ success: false, error: 'Reference and Product ID are required' });
     }
 
-    // Prevent duplicate processing / replay attacks
+    const { url: supabaseUrl, key: supabaseKey } = getServerSupabaseConfig();
+    const dbBearer = process.env.SUPABASE_SERVICE_ROLE_KEY || auth.token || supabaseKey;
+
+    // Prevent duplicate processing / replay attacks across restarts
     if (processedPaystackRefs.has(reference)) {
       return res.status(400).json({ success: false, error: 'This transaction reference has already been processed.' });
+    }
+    const existingOrderResp = await fetch(
+      `${supabaseUrl}/rest/v1/app_settings?key=eq.${encodeURIComponent(`dgt_order_${reference}`)}&select=key`,
+      { headers: { 'apikey': supabaseKey, 'Authorization': `Bearer ${dbBearer}` } }
+    ).catch(() => null);
+    if (existingOrderResp?.ok) {
+      const rows = await existingOrderResp.json().catch(() => []);
+      if (Array.isArray(rows) && rows.length > 0) {
+        return res.status(400).json({ success: false, error: 'This transaction reference has already been processed.' });
+      }
     }
 
     const products = await getAuthoritativeDigitalProducts();
@@ -2988,7 +3067,6 @@ app.post('/api/digital-products/checkout/paystack/verify', async (req, res) => {
       return res.status(404).json({ success: false, error: 'Digital product not found or inactive' });
     }
 
-    // Backend enforcement: ensure Paystack is permitted
     if (product.payment_methods === 'wallet_only') {
       return res.status(400).json({
         success: false,
@@ -2999,13 +3077,11 @@ app.post('/api/digital-products/checkout/paystack/verify', async (req, res) => {
     const authoritativePrice = Number(product.price);
     const expectedAmountKobo = authoritativePrice * 100;
 
-    // Resolve authoritative Paystack secret key on server
     const secretKey = await getPaystackSecretKey();
     if (!secretKey) {
       return res.status(500).json({ success: false, error: 'Paystack secret key is not configured on the server' });
     }
 
-    // Verify directly with Paystack API
     const verifyResp = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
       headers: {
         Authorization: `Bearer ${secretKey}`
@@ -3024,7 +3100,6 @@ app.post('/api/digital-products/checkout/paystack/verify', async (req, res) => {
       });
     }
 
-    // Authoritative check on amount paid (never trust client)
     const paidAmountKobo = Number(verifyData.data.amount);
     if (paidAmountKobo < expectedAmountKobo) {
       return res.status(400).json({
@@ -3033,7 +3108,6 @@ app.post('/api/digital-products/checkout/paystack/verify', async (req, res) => {
       });
     }
 
-    // Mark reference processed to prevent duplicate executions
     processedPaystackRefs.add(reference);
 
     const purchaseRecord = {
@@ -3051,14 +3125,11 @@ app.post('/api/digital-products/checkout/paystack/verify', async (req, res) => {
       status: 'completed'
     };
 
-    const supabaseUrl = process.env.VITE_SUPABASE_URL || "https://sdgxpquruczhkpyhjaxn.supabase.co";
-    const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNkZ3hwcXVydWN6aGtweWhqYXhuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NDA5MTIsImV4cCI6MjA5NDMxNjkxMn0.HwJv2cazvcLAbN1YkiwrMZ07HA5Kt0jq-OSUHQ3BB20";
-
     await fetch(`${supabaseUrl}/rest/v1/app_settings`, {
       method: 'POST',
       headers: {
         'apikey': supabaseKey,
-        'Authorization': `Bearer ${supabaseKey}`,
+        'Authorization': `Bearer ${dbBearer}`,
         'Content-Type': 'application/json',
         'Prefer': 'resolution=merge-duplicates'
       },
@@ -3085,16 +3156,21 @@ app.post('/api/digital-products/checkout/paystack/verify', async (req, res) => {
 // GET Customer's purchased digital products
 app.get('/api/digital-products/my-purchases', async (req, res) => {
   try {
-    const userId = (req.query.userId as string || '').trim();
-    if (!userId) {
-      return res.status(400).json({ success: false, error: 'User ID is required' });
+    const auth = await verifyServerUserToken(req);
+    if (!auth.ok || !auth.userId) {
+      return res.status(auth.status).json({ success: false, error: auth.error });
     }
+    const requestedId = (req.query.userId as string || auth.userId).trim();
+    if (requestedId !== auth.userId && !auth.isAdmin) {
+      return res.status(403).json({ success: false, error: 'Forbidden: Cannot view another user purchases.' });
+    }
+    const userId = requestedId;
 
-    const supabaseUrl = process.env.VITE_SUPABASE_URL || "https://sdgxpquruczhkpyhjaxn.supabase.co";
-    const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNkZ3hwcXVydWN6aGtweWhqYXhuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NDA5MTIsImV4cCI6MjA5NDMxNjkxMn0.HwJv2cazvcLAbN1YkiwrMZ07HA5Kt0jq-OSUHQ3BB20";
+    const { url: supabaseUrl, key: supabaseKey } = getServerSupabaseConfig();
+    const bearer = process.env.SUPABASE_SERVICE_ROLE_KEY || auth.token || supabaseKey;
 
     const resp = await fetch(`${supabaseUrl}/rest/v1/app_settings?key=like.dgt_order_%&select=value`, {
-      headers: { 'apikey': supabaseKey, 'Authorization': `Bearer ${supabaseKey}` }
+      headers: { 'apikey': supabaseKey, 'Authorization': `Bearer ${bearer}` }
     });
 
     const orders: any[] = [];
@@ -3570,21 +3646,30 @@ The blueprint is now in your hands. Consistent daily action turns knowledge into
 // API Route: Realtime WebRTC Call FCM & High-Priority Push Notification
 // ----------------------------------------------------
 app.post('/api/calls/notify-incoming', async (req, res) => {
+  const auth = await verifyServerUserToken(req);
+  if (!auth.ok || !auth.userId) {
+    return res.status(auth.status).json({ error: auth.error });
+  }
   const {
     callId,
-    callerId,
+    callerId: rawCallerId,
     callerName,
     callerAvatar,
     calleeId,
     callType,
-  } = req.body;
+  } = req.body || {};
+
+  const callerId = auth.userId;
+  if (rawCallerId && rawCallerId !== callerId && !auth.isAdmin) {
+    return res.status(403).json({ error: 'Forbidden: Caller ID does not match authenticated user.' });
+  }
 
   if (!callId || !calleeId) {
     return res.status(400).json({ error: 'Missing required callId or calleeId' });
   }
 
-  const supabaseUrl = process.env.VITE_SUPABASE_URL || "https://sdgxpquruczhkpyhjaxn.supabase.co";
-  const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNkZ3hwcXVydWN6aGtweWhqYXhuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NDA5MTIsImV4cCI6MjA5NDMxNjkxMn0.HwJv2cazvcLAbN1YkiwrMZ07HA5Kt0jq-OSUHQ3BB20";
+  const { url: supabaseUrl, key: supabaseKey } = getServerSupabaseConfig();
+  const bearer = process.env.SUPABASE_SERVICE_ROLE_KEY || auth.token || supabaseKey;
 
   let insertedNotification = false;
   let deviceTokensFound = 0;
@@ -3599,7 +3684,7 @@ app.post('/api/calls/notify-incoming', async (req, res) => {
       method: 'POST',
       headers: {
         'apikey': supabaseKey,
-        'Authorization': `Bearer ${supabaseKey}`,
+        'Authorization': `Bearer ${bearer}`,
         'Content-Type': 'application/json',
         'Prefer': 'return=minimal',
       },
@@ -3647,10 +3732,10 @@ app.post('/api/calls/notify-incoming', async (req, res) => {
   // 3. Query push devices count if none matched in local store
   if (deviceTokensFound === 0) {
     try {
-      const devicesResp = await fetch(`${supabaseUrl}/rest/v1/profiles?user_id=eq.${calleeId}&select=user_id,has_push_enabled,push_subscription`, {
+      const devicesResp = await fetch(`${supabaseUrl}/rest/v1/profiles?user_id=eq.${encodeURIComponent(String(calleeId))}&select=user_id,has_push_enabled,push_subscription`, {
         headers: {
           'apikey': supabaseKey,
-          'Authorization': `Bearer ${supabaseKey}`,
+          'Authorization': `Bearer ${bearer}`,
         },
       });
       if (devicesResp.ok) {
@@ -3681,9 +3766,17 @@ app.post('/api/calls/notify-incoming', async (req, res) => {
 // ----------------------------------------------------
 app.post('/api/chat/upload-image', async (req, res) => {
   try {
-    const { imageData, fileName, senderId, receiverId, caption, taskId } = req.body;
-    if (!imageData || !senderId || !receiverId) {
-      return res.status(400).json({ error: 'Missing imageData, senderId, or receiverId' });
+    const auth = await verifyServerUserToken(req);
+    if (!auth.ok || !auth.userId) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+    const { imageData, fileName, senderId: bodySenderId, receiverId, caption, taskId } = req.body || {};
+    const senderId = auth.userId;
+    if (bodySenderId && bodySenderId !== senderId && !auth.isAdmin) {
+      return res.status(403).json({ error: 'Forbidden: senderId does not match authenticated user.' });
+    }
+    if (!imageData || !receiverId) {
+      return res.status(400).json({ error: 'Missing imageData or receiverId' });
     }
 
     let buffer: Buffer;
@@ -3748,14 +3841,14 @@ app.post('/api/chat/upload-image', async (req, res) => {
 
     // 2. Also insert into Supabase p2p_messages table so existing realtime listeners update immediately
     try {
-      const supabaseUrl = process.env.VITE_SUPABASE_URL || 'https://cilkybiebptqtuhbopyz.supabase.co';
-      const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
+      const { url: supabaseUrl, key: supabaseAnon } = getServerSupabaseConfig();
+      const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || auth.token || supabaseAnon;
       if (supabaseUrl && supabaseKey) {
         await fetch(`${supabaseUrl}/rest/v1/p2p_messages`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'apikey': supabaseKey,
+            'apikey': supabaseAnon,
             'Authorization': `Bearer ${supabaseKey}`,
             'Prefer': 'return=minimal'
           },
@@ -3792,9 +3885,16 @@ app.post('/api/chat/upload-image', async (req, res) => {
 
 app.get('/api/chat/images', async (req, res) => {
   try {
+    const auth = await verifyServerUserToken(req);
+    if (!auth.ok || !auth.userId) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
     const { user1, user2 } = req.query;
     if (!user1 || !user2) {
       return res.status(400).json({ error: 'user1 and user2 query parameters required' });
+    }
+    if (auth.userId !== String(user1) && auth.userId !== String(user2) && !auth.isAdmin) {
+      return res.status(403).json({ error: 'Forbidden: Cannot access another conversation.' });
     }
 
     try {
@@ -3829,9 +3929,16 @@ app.get('/api/chat/images', async (req, res) => {
 
 app.get('/api/chat/messages', async (req, res) => {
   try {
+    const auth = await verifyServerUserToken(req);
+    if (!auth.ok || !auth.userId) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
     const { user1, user2, taskId } = req.query;
     if (!user1 || !user2) {
       return res.status(400).json({ error: 'user1 and user2 query parameters required' });
+    }
+    if (auth.userId !== String(user1) && auth.userId !== String(user2) && !auth.isAdmin) {
+      return res.status(403).json({ error: 'Forbidden: Cannot access another conversation.' });
     }
 
     try {
@@ -3871,7 +3978,11 @@ app.get('/api/chat/messages', async (req, res) => {
 // Universal Image Upload Endpoint
 app.post(['/api/upload', '/api/upload/image'], async (req, res) => {
   try {
-    const { imageData, fileName, folder = 'general' } = req.body;
+    const auth = await verifyServerUserToken(req);
+    if (!auth.ok || !auth.userId) {
+      return res.status(auth.status).json({ error: auth.error });
+    }
+    const { imageData, fileName, folder = 'general' } = req.body || {};
     if (!imageData) {
       return res.status(400).json({ error: 'Missing imageData payload' });
     }

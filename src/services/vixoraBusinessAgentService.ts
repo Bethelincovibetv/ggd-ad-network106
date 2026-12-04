@@ -115,7 +115,9 @@ export function getUserBusinessMemory(userId: string): BusinessAgentMemory {
  */
 export async function fetchUserBusinessMemoryFromServer(userId: string): Promise<BusinessAgentMemory> {
   try {
-    const res = await fetch(`/api/ai/business-memories?userId=${encodeURIComponent(userId)}`);
+    const { getSupabaseAuthHeaders } = await import('@/lib/supabaseAuthHeaders');
+    const headers = await getSupabaseAuthHeaders();
+    const res = await fetch(`/api/ai/business-memories?userId=${encodeURIComponent(userId)}`, { headers });
     if (res.ok) {
       const data = await res.json();
       if (data.success && data.memory) {
@@ -143,9 +145,11 @@ export async function saveUserBusinessMemoryAsync(userId: string, update: Partia
   agentMemoryCache.set(userId, updated);
   safeStorage.setJSON(`vixora_biz_memory_${userId}`, updated);
 
+  const { getSupabaseAuthHeaders } = await import('@/lib/supabaseAuthHeaders');
+  const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
   const res = await fetch('/api/ai/business-memories', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ userId, memory: updated })
   });
 
@@ -194,9 +198,11 @@ export async function deleteUserBusinessMemoryNote(userId: string, noteText: str
   safeStorage.setJSON(`vixora_biz_memory_${userId}`, updated);
 
   try {
+    const { getSupabaseAuthHeaders } = await import('@/lib/supabaseAuthHeaders');
+    const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
     await fetch('/api/ai/business-memories', {
       method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ userId, noteText })
     });
   } catch (e) {

@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Progress } from "@/components/ui/progress";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import {
   Briefcase, Upload, Loader2, Plus, Eye, CheckCircle, Clock, XCircle, Image as ImageIcon,
   User, MapPin, Calendar, Search, Archive, BarChart3, Trophy, Hourglass, Trash2, ChevronRight, Megaphone,
@@ -74,6 +74,10 @@ const BusinessTaskCreator = () => {
   const [fixedCampaignPrice, setFixedCampaignPrice] = useState<number>(5000);
   const [showLinkGeneratorModal, setShowLinkGeneratorModal] = useState<boolean>(false);
   const [mySavedShortLinks, setMySavedShortLinks] = useState<any[]>([]);
+  const [rejectingAssignmentId, setRejectingAssignmentId] = useState<string | null>(null);
+  const [rejectionReasonInput, setRejectionReasonInput] = useState('Proof does not match requirements');
+  const [convertingTaskTarget, setConvertingTaskTarget] = useState<any | null>(null);
+  const [convertDaysInput, setConvertDaysInput] = useState('7');
 
   useEffect(() => { fetchData(); }, []);
 
@@ -126,7 +130,7 @@ const BusinessTaskCreator = () => {
     setTasks(tasksRes.data || []);
     setCredits(Number(profileRes.data?.credits || 0));
     setLoginBonusCredits(Number((profileRes.data as any)?.login_bonus_credits || 0));
-    setWallet({ balance: Number(profileRes.data?.credits || 0) * (r || 100) });
+    setWallet({ balance: Number(profileRes.data?.credits || 0) * (r || 0.48) });
     const existingPricing = pricingRes.data || [];
     const mergedPricing: any[] = [];
     DEFAULT_PLATFORMS.forEach(dp => {
@@ -228,17 +232,17 @@ const BusinessTaskCreator = () => {
       placements: prev.placements.includes(id) ? prev.placements.filter(p => p !== id) : [...prev.placements, id]
     }));
 
-  const reviewSubmission = async (assignmentId: string, approve: boolean) => {
-    let reason: string | null = null;
-    if (!approve) {
-      reason = window.prompt("Reason for rejection?", "Proof does not match requirements");
-      if (reason === null) return;
+  const reviewSubmission = async (assignmentId: string, approve: boolean, customReason?: string) => {
+    if (!approve && customReason === undefined) {
+      setRejectingAssignmentId(assignmentId);
+      setRejectionReasonInput("Proof does not match requirements");
+      return;
     }
     try {
       const res = await reviewSyndicateAssignment({
         assignmentId,
         approve,
-        rejectionReason: reason,
+        rejectionReason: approve ? null : (customReason?.trim() || "Proof does not match requirements"),
       });
 
       if (!res.success) {
@@ -246,6 +250,7 @@ const BusinessTaskCreator = () => {
       }
 
       toast.success(approve ? "Approved & paid" : "Rejected");
+      setRejectingAssignmentId(null);
       fetchData();
     } catch (err: any) {
       toast.error(err.message || 'Review failed');
@@ -299,14 +304,19 @@ const BusinessTaskCreator = () => {
     }
   };
 
-  const convertToBannerAd = async (task: any) => {
+  const convertToBannerAd = async (task: any, confirmedDays?: number) => {
     if (convertingRef.current || converting) return;
     if (!task.share_link) { toast.error('Campaign needs a share link to convert'); return; }
 
-    const daysStr = prompt(`Convert "${task.title}" into a banner ad?\n\nCost: ${bannerCostPerDay} credits/day\n\nHow many days should the banner run?`, '7');
-    if (!daysStr) return;
-    const days = parseInt(daysStr, 10);
+    if (confirmedDays === undefined) {
+      setConvertingTaskTarget(task);
+      setConvertDaysInput('7');
+      return;
+    }
+
+    const days = confirmedDays;
     if (!days || days < 1 || days > 365) { toast.error('Enter valid days (1-365)'); return; }
+    setConvertingTaskTarget(null);
     const cost = days * bannerCostPerDay;
 
     const { data: { user } } = await supabase.auth.getUser();
@@ -1075,6 +1085,78 @@ const BusinessTaskCreator = () => {
         images={zoomImage ? [zoomImage] : []}
         productTitle="Syndicate Campaign Media View"
       />
+
+      {/* Rejection Reason Dialog */}
+      <Dialog open={!!rejectingAssignmentId} onOpenChange={(open) => { if (!open) setRejectingAssignmentId(null); }}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-destructive">Reject Promoter Proof</DialogTitle>
+            <DialogDescription className="text-xs">
+              Provide a clear reason for rejecting this submission.
+            </DialogDescription>
+          </DialogHeader>
+          <Textarea
+            rows={3}
+            value={rejectionReasonInput}
+            onChange={(e) => setRejectionReasonInput(e.target.value)}
+            placeholder="Reason for rejection..."
+            className="text-xs rounded-xl resize-none"
+          />
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" size="sm" onClick={() => setRejectingAssignmentId(null)} className="rounded-xl text-xs">
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => rejectingAssignmentId && reviewSubmission(rejectingAssignmentId, false, rejectionReasonInput)}
+              className="rounded-xl text-xs font-bold"
+            >
+              Confirm Reject
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Convert Campaign to Banner Ad Dialog */}
+      <Dialog open={!!convertingTaskTarget} onOpenChange={(open) => { if (!open) setConvertingTaskTarget(null); }}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold flex items-center gap-2">
+              <Megaphone className="h-4 w-4 text-orange-500" /> Convert to Banner Ad
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Run &ldquo;{convertingTaskTarget?.title}&rdquo; as a banner ad ({bannerCostPerDay} credits/day).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5 py-1">
+            <Label className="text-xs font-bold">Duration (Days, 1–365)</Label>
+            <Input
+              type="number"
+              min={1}
+              max={365}
+              value={convertDaysInput}
+              onChange={(e) => setConvertDaysInput(e.target.value)}
+              className="h-10 rounded-xl text-xs font-bold"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              Total Cost: {((parseInt(convertDaysInput, 10) || 0) * bannerCostPerDay).toLocaleString()} credits
+            </p>
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" size="sm" onClick={() => setConvertingTaskTarget(null)} className="rounded-xl text-xs">
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => convertingTaskTarget && convertToBannerAd(convertingTaskTarget, parseInt(convertDaysInput, 10) || 0)}
+              className="rounded-xl text-xs font-bold bg-orange-500 hover:bg-orange-600 text-white"
+            >
+              Convert &amp; Publish
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

@@ -24,7 +24,7 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, isPremium, initia
   const isRedeemAllowed = isRedeemEnabled;
   const isTransferAllowed = isCreditWalletEnabled && isWalletTransferEnabled;
 
-  const [exchangeRate, setExchangeRate] = useState<number>(100);
+  const [exchangeRate, setExchangeRate] = useState<number>(0.48);
   const [activeTab, setActiveTab] = useState<'task-wallet' | 'buy' | 'transfer' | 'redeem'>(() => {
     if (initialTab === 'redeem' && isRedeemAllowed) return 'redeem';
     if (!isCreditWalletEnabled) return 'task-wallet';
@@ -163,7 +163,7 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, isPremium, initia
     };
   }, [onCreditsUpdate, onWalletUpdate]);
 
-  const gggReferenceNaira = credits * 0.48;
+  const gggReferenceNaira = credits * exchangeRate;
   const ecoEquivalent = credits / 125;
 
   return (
@@ -246,7 +246,7 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, isPremium, initia
                   <span>ECO redemption equivalent</span>
                   <span className="font-semibold">{ecoEquivalent.toLocaleString("en-NG", { maximumFractionDigits: 2 })} ECO</span>
                 </div>
-                <p className="mt-2 text-[10px] leading-relaxed text-white/75">GGG is a platform reward credit, not cash and not directly withdrawable. Reference rate: ₦0.48 per GGG · 125 GGG = 1 ECO.</p>
+                <p className="mt-2 text-[10px] leading-relaxed text-white/75">GGG is a platform reward credit, not cash and not directly withdrawable. Reference rate: ₦{exchangeRate} per GGG · 125 GGG = 1 ECO.</p>
                 <div className="flex items-center justify-between mt-1 text-[11px] opacity-90">
                   <span>Account Status</span>
                   <span className="font-semibold text-amber-200 flex items-center gap-1">

@@ -747,11 +747,18 @@ You can answer questions directly, inspect account overview and active campaigns
     reader.readAsText(file);
   };
 
+  const [confirmClearHistoryOpen, setConfirmClearHistoryOpen] = useState(false);
+
   const handleClearHistory = () => {
-    if (window.confirm("Clear chat history with Vixora?")) {
-      setMessages([DEFAULT_WELCOME_MSG]);
+    setConfirmClearHistoryOpen(true);
+  };
+
+  const confirmClearHistory = () => {
+    setMessages([DEFAULT_WELCOME_MSG]);
+    try {
       localStorage.removeItem('vixora_text_chat_history');
-    }
+    } catch {}
+    setConfirmClearHistoryOpen(false);
   };
 
   if (!isOpen && !isFullTab) return null;
@@ -1804,6 +1811,42 @@ You can answer questions directly, inspect account overview and active campaigns
             Powered server-side by {getVixoraModelOption(selectedModel).label} via /api/vixora.
           </p>
         </div>
+
+        {confirmClearHistoryOpen && (
+          <div
+            className="absolute inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={(e) => {
+              e.stopPropagation();
+              setConfirmClearHistoryOpen(false);
+            }}
+          >
+            <div
+              className="w-full max-w-xs rounded-2xl bg-card border border-border p-4 shadow-2xl space-y-3 text-foreground"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h4 className="text-sm font-black">Clear chat history?</h4>
+              <p className="text-xs text-muted-foreground">
+                This will remove your current Vixora conversation messages from this device.
+              </p>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearHistoryOpen(false)}
+                  className="px-3 py-1.5 rounded-xl border border-border text-xs font-semibold hover:bg-muted cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmClearHistory}
+                  className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  Clear History
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

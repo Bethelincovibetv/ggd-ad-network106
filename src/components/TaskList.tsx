@@ -68,7 +68,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
   const [shareLinkMode, setShareLinkMode] = useState<'manual' | 'smart'>('manual');
   const [copiedTaskId, setCopiedTaskId] = useState<string | null>(null);
   const [uid, setUid] = useState<string | null>(null);
-  const [exchangeRate, setExchangeRate] = useState<number>(100);
+  const [exchangeRate, setExchangeRate] = useState<number>(0.48);
   const [acceptedTasks, setAcceptedTasks] = useState<Record<string, AcceptedTaskRecord>>({});
   const [workstationTask, setWorkstationTask] = useState<any | null>(null);
   const [activeSection, setActiveSection] = useState<TaskFilterSection>('all');

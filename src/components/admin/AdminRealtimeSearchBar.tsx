@@ -3,7 +3,8 @@ import {
   Search, X, ArrowRight, CornerDownLeft, BookOpen, TrendingUp, Briefcase, 
   Video, Sparkles, Megaphone, Mail, ClipboardList, Image, Shield, Users, 
   MessageSquare, Bell, Crown, Smartphone, Settings, Settings2, Key, 
-  ExternalLink, CheckCircle2, User, Flame, Package, Store, Menu, Layers, ShieldCheck
+  ExternalLink, CheckCircle2, User, Flame, Package, Store, Menu, Layers, ShieldCheck,
+  Wallet, PieChart
 } from 'lucide-react';
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
@@ -53,6 +54,16 @@ const STATIC_ADMIN_ENTRIES: SearchEntry[] = [
     icon: TrendingUp,
     color: 'from-blue-500 to-indigo-600'
   },
+  {
+    id: 'campaign-financials',
+    sectionId: 'financials',
+    title: 'Campaign Financials & 80/20 Revenue Split',
+    category: 'CORE & ANALYTICS',
+    description: 'Confirmed campaign allocations, user reward pool, Goodgift Digital share & reversals',
+    keywords: ['financials', 'revenue share', '80/20', 'reward pool', 'allocations', 'goodgift', 'ledger', 'reversal'],
+    icon: PieChart,
+    color: 'from-emerald-600 to-teal-700'
+  },
 
   // DIRECT TEAM / SYNDICATE
   {
@@ -90,14 +101,14 @@ const STATIC_ADMIN_ENTRIES: SearchEntry[] = [
   },
   {
     id: 'syndicate-payouts',
-    sectionId: 'syndicate',
-    title: 'Syndicate: Promoter Payouts & Wallets',
+    sectionId: 'withdrawals',
+    title: 'Withdrawals & Payouts Queue (Fri/Sat Schedule)',
     category: 'DIRECT TEAM / SYNDICATE',
-    description: 'Process manual or automatic promoter bank withdrawals and payouts',
-    keywords: ['payouts', 'withdrawals', 'wallet', 'bank transfers', 'paystack payouts'],
-    icon: Briefcase,
-    color: 'from-purple-600 to-indigo-700',
-    extraProps: { initialTab: 'payouts' }
+    description: 'Process manual or Paystack promoter bank withdrawals, rejections & refunds',
+    keywords: ['payouts', 'withdrawals', 'wallet', 'bank transfers', 'paystack payouts', 'friday', 'saturday'],
+    icon: Wallet,
+    color: 'from-cyan-600 to-blue-700',
+    extraProps: { initialTab: 'withdrawals' }
   },
 
   // ADVERTISING & AI

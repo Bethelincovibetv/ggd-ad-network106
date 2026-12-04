@@ -110,9 +110,11 @@ export const CloudSqlImageSenderModal: React.FC<CloudSqlImageSenderModalProps> =
       reader.readAsDataURL(selectedFile);
       const imageData = await base64Promise;
 
+      const { getSupabaseAuthHeaders } = await import('@/lib/supabaseAuthHeaders');
+      const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
       const response = await fetch('/api/chat/upload-image', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           imageData,
           fileName: selectedFile.name,
