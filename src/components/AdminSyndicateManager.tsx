@@ -65,6 +65,10 @@ const resolveSyndicateTab = (tab?: string): string => {
   }
 };
 
+const isLagosPayoutDay = () => ['Fri', 'Sat'].includes(
+  new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Lagos', weekday: 'short' }).format(new Date())
+);
+
 const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?: string; onNavigateSection?: (sectionId: string, extraProps?: any) => void } = {}) => {
   const [applications, setApplications] = useState<any[]>([]);
   const [syndicates, setSyndicates] = useState<any[]>([]);
@@ -1740,7 +1744,7 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
                             size="sm"
                             disabled={isProcessingThis}
                             className="flex-1 bg-gradient-to-r from-emerald-600 to-green-700 text-white text-xs rounded-xl h-10 font-bold"
-                            disabled={isProcessingThis || (w.withdrawal_source === 'task_credits' && ![5, 6].includes(new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date()) + 'T12:00:00+01:00').getDay()))}
+                            disabled={isProcessingThis || (w.withdrawal_source === 'task_credits' && !isLagosPayoutDay())}
                             onClick={() => processWithdrawal(w.id, true, undefined, w.withdrawal_source === 'task_credits')}
                           >
                             <CheckCircle className="h-3.5 w-3.5 mr-1" /> Mark Paid Manually
