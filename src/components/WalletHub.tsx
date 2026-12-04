@@ -235,7 +235,7 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, isPremium, initia
                     <Coins className="h-4 w-4" />
                     <span className="text-[11px] font-bold uppercase tracking-wider">Credit Wallet (GGG)</span>
                   </div>
-                  <span className="text-[10px] bg-amber-400/40 text-amber-100 px-2 py-0.5 rounded-full font-bold">IN-APP CREDITS</span>
+                  <span className="text-[10px] bg-amber-400/40 text-amber-100 px-2 py-0.5 rounded-full font-bold">PLATFORM REWARD CREDITS</span>
                 </div>
                 <p className="text-3xl font-black mt-2 tracking-tight">{credits.toLocaleString()} <span className="text-sm font-normal opacity-80">cr</span></p>
                 <div className="flex items-center justify-between mt-2 pt-2 border-t border-white/15 text-[11px] opacity-90">
