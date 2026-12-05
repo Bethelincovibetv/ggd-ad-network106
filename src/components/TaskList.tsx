@@ -953,7 +953,15 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
             <Wallet className="h-3 w-3 mr-1.5" />
             {showTaskWithdrawal ? 'Hide Cashout' : 'Withdraw Credits'}
           </Button>
-          <Button size="sm" onClick={() => { setShowCreate(!showCreate); setSelectedTaskType(null); }} className="bg-white text-orange-600 hover:bg-white/90 text-xs rounded-full px-4 font-bold shadow-md">
+          <Button
+            size="sm"
+            onClick={() => {
+              if (!requireActivation('create credit task adverts')) return;
+              setShowCreate((prev) => !prev);
+              setSelectedTaskType(null);
+            }}
+            className="bg-white text-orange-600 hover:bg-white/90 text-xs rounded-full px-4 font-bold shadow-md cursor-pointer"
+          >
             <Plus className="h-3 w-3 mr-1" />New Task
           </Button>
         </div>
@@ -982,121 +990,143 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
         onSelectSection={setActiveSection}
       />
 
-      {/* Task Type Selector / Creator Options */}
-      {showCreate && !selectedTaskType && (
-        <div className="space-y-3 animate-in fade-in slide-in-from-bottom-4 duration-300">
-          <div className="text-center mb-1">
-            <h3 className="text-sm font-bold text-foreground">Create Community Credit Task</h3>
-            <p className="text-[10px] text-muted-foreground">Choose how community members will promote your campaign for GGD Credits</p>
-          </div>
+      {/* Task Creation Modal Pop-up */}
+      <Dialog open={showCreate} onOpenChange={(open) => { setShowCreate(open); if (!open) setSelectedTaskType(null); }}>
+        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl p-5 border border-orange-500/30 bg-card shadow-2xl">
+          <DialogHeader className="space-y-1 pb-3 border-b border-border/40">
+            <div className="flex items-center justify-between">
+              <DialogTitle className="text-base font-extrabold flex items-center gap-2 text-foreground">
+                <Gift className="h-5 w-5 text-orange-500" />
+                {selectedTaskType ? (
+                  selectedTaskType === 'flyer_link' ? 'Create Main Flyer & Link Task' :
+                  selectedTaskType === 'description' ? 'Create Description & Copy Task' :
+                  selectedTaskType === 'youtube' ? 'Create YouTube Video Task' :
+                  'Create Full Promo Campaign'
+                ) : 'Create Community Credit Task'}
+              </DialogTitle>
+              {selectedTaskType && (
+                <Button variant="ghost" size="sm" onClick={() => setSelectedTaskType(null)} className="h-7 text-xs text-muted-foreground rounded-full px-2.5">
+                  Change Type
+                </Button>
+              )}
+            </div>
+            <DialogDescription className="text-xs text-muted-foreground">
+              {selectedTaskType ? 'Configure task details, reach, and reward budget below.' : 'Choose how community members will promote your campaign for GGD Credits.'}
+            </DialogDescription>
+          </DialogHeader>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {/* 1. Main Flyer & Link Task */}
-            <Card
-              className="border border-blue-500/30 hover:border-blue-500/60 bg-gradient-to-br from-blue-500/5 to-transparent cursor-pointer transition-all hover:shadow-lg hover:shadow-blue-500/5 overflow-hidden group"
-              onClick={() => setSelectedTaskType('flyer_link')}
-            >
-              <CardContent className="p-3.5 flex items-start gap-3">
-                <div className="h-11 w-11 rounded-xl bg-blue-500/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <ImageIcon className="h-5 w-5 text-blue-600" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <h4 className="text-xs font-bold text-foreground">🖼️ Main Flyer & Link</h4>
-                    <span className="text-[8px] font-bold bg-blue-500/15 text-blue-600 px-1.5 py-0.5 rounded-full">POPULAR</span>
-                  </div>
-                  <p className="text-[10.5px] text-muted-foreground mt-0.5 leading-tight">Members share your main flyer banner image + destination smart link.</p>
-                  <div className="flex items-center gap-2 mt-1 text-[9.5px] text-muted-foreground">
-                    <span><Coins className="h-2.5 w-2.5 inline mr-0.5 text-blue-500" />From 5 cr</span>
-                    <span>• Flyer + Link</span>
-                  </div>
-                </div>
-                <ArrowRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-blue-500 transition-colors shrink-0 mt-1" />
-              </CardContent>
-            </Card>
+          {/* Task Type Selector / Creator Options */}
+          {!selectedTaskType && (
+            <div className="space-y-3 py-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* 1. Main Flyer & Link Task */}
+                <Card
+                  className="border border-blue-500/30 hover:border-blue-500/60 bg-gradient-to-br from-blue-500/5 to-transparent cursor-pointer transition-all hover:shadow-lg hover:shadow-blue-500/5 overflow-hidden group p-1"
+                  onClick={() => setSelectedTaskType('flyer_link')}
+                >
+                  <CardContent className="p-3.5 flex items-start gap-3">
+                    <div className="h-11 w-11 rounded-xl bg-blue-500/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                      <ImageIcon className="h-5 w-5 text-blue-600" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h4 className="text-xs font-bold text-foreground">🖼️ Main Flyer & Link</h4>
+                        <span className="text-[8px] font-bold bg-blue-500/15 text-blue-600 px-1.5 py-0.5 rounded-full">POPULAR</span>
+                      </div>
+                      <p className="text-[10.5px] text-muted-foreground mt-0.5 leading-tight">Members share your main flyer banner image + destination smart link.</p>
+                      <div className="flex items-center gap-2 mt-1 text-[9.5px] text-muted-foreground">
+                        <span><Coins className="h-2.5 w-2.5 inline mr-0.5 text-blue-500" />From 5 cr</span>
+                        <span>• Flyer + Link</span>
+                      </div>
+                    </div>
+                    <ArrowRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-blue-500 transition-colors shrink-0 mt-1" />
+                  </CardContent>
+                </Card>
 
-            {/* 2. Description & Text Copy Task */}
-            <Card
-              className="border border-purple-500/30 hover:border-purple-500/60 bg-gradient-to-br from-purple-500/5 to-transparent cursor-pointer transition-all hover:shadow-lg hover:shadow-purple-500/5 overflow-hidden group"
-              onClick={() => setSelectedTaskType('description')}
-            >
-              <CardContent className="p-3.5 flex items-start gap-3">
-                <div className="h-11 w-11 rounded-xl bg-purple-500/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <FileText className="h-5 w-5 text-purple-600" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <h4 className="text-xs font-bold text-foreground">📝 Description & Copy</h4>
-                    <span className="text-[8px] font-bold bg-purple-500/15 text-purple-600 px-1.5 py-0.5 rounded-full">1-CLICK COPY</span>
-                  </div>
-                  <p className="text-[10.5px] text-muted-foreground mt-0.5 leading-tight">Members copy your exact marketing copy/caption to post and broadcast.</p>
-                  <div className="flex items-center gap-2 mt-1 text-[9.5px] text-muted-foreground">
-                    <span><Coins className="h-2.5 w-2.5 inline mr-0.5 text-purple-500" />From 5 cr</span>
-                    <span>• Copy text required</span>
-                  </div>
-                </div>
-                <ArrowRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-purple-500 transition-colors shrink-0 mt-1" />
-              </CardContent>
-            </Card>
+                {/* 2. Description & Text Copy Task */}
+                <Card
+                  className="border border-purple-500/30 hover:border-purple-500/60 bg-gradient-to-br from-purple-500/5 to-transparent cursor-pointer transition-all hover:shadow-lg hover:shadow-purple-500/5 overflow-hidden group p-1"
+                  onClick={() => setSelectedTaskType('description')}
+                >
+                  <CardContent className="p-3.5 flex items-start gap-3">
+                    <div className="h-11 w-11 rounded-xl bg-purple-500/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                      <FileText className="h-5 w-5 text-purple-600" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h4 className="text-xs font-bold text-foreground">📝 Description & Copy</h4>
+                        <span className="text-[8px] font-bold bg-purple-500/15 text-purple-600 px-1.5 py-0.5 rounded-full">1-CLICK COPY</span>
+                      </div>
+                      <p className="text-[10.5px] text-muted-foreground mt-0.5 leading-tight">Members copy your exact marketing copy/caption to post and broadcast.</p>
+                      <div className="flex items-center gap-2 mt-1 text-[9.5px] text-muted-foreground">
+                        <span><Coins className="h-2.5 w-2.5 inline mr-0.5 text-purple-500" />From 5 cr</span>
+                        <span>• Copy text required</span>
+                      </div>
+                    </div>
+                    <ArrowRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-purple-500 transition-colors shrink-0 mt-1" />
+                  </CardContent>
+                </Card>
 
-            {/* 3. Full Promo Package (Flyer + Description + Link) */}
-            <Card
-              className="border border-orange-500/30 hover:border-orange-500/60 bg-gradient-to-br from-orange-500/5 to-transparent cursor-pointer transition-all hover:shadow-lg hover:shadow-orange-500/5 overflow-hidden group"
-              onClick={() => setSelectedTaskType('share')}
-            >
-              <CardContent className="p-3.5 flex items-start gap-3">
-                <div className="h-11 w-11 rounded-xl bg-orange-500/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <Share2 className="h-5 w-5 text-orange-500" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <h4 className="text-xs font-bold text-foreground">🚀 Full Promo Package</h4>
-                    <span className="text-[8px] font-bold bg-orange-500/15 text-orange-600 px-1.5 py-0.5 rounded-full">ALL-IN-ONE</span>
-                  </div>
-                  <p className="text-[10.5px] text-muted-foreground mt-0.5 leading-tight">All-in-one broadcast: full flyer image, detailed ad copy, and smart link.</p>
-                  <div className="flex items-center gap-2 mt-1 text-[9.5px] text-muted-foreground">
-                    <span><Coins className="h-2.5 w-2.5 inline mr-0.5 text-orange-500" />From 5 cr</span>
-                    <span>• Full Broadcast</span>
-                  </div>
-                </div>
-                <ArrowRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-orange-500 transition-colors shrink-0 mt-1" />
-              </CardContent>
-            </Card>
+                {/* 3. Full Promo Package (Flyer + Description + Link) */}
+                <Card
+                  className="border border-orange-500/30 hover:border-orange-500/60 bg-gradient-to-br from-orange-500/5 to-transparent cursor-pointer transition-all hover:shadow-lg hover:shadow-orange-500/5 overflow-hidden group p-1"
+                  onClick={() => setSelectedTaskType('share')}
+                >
+                  <CardContent className="p-3.5 flex items-start gap-3">
+                    <div className="h-11 w-11 rounded-xl bg-orange-500/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                      <Share2 className="h-5 w-5 text-orange-500" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h4 className="text-xs font-bold text-foreground">🚀 Full Promo Package</h4>
+                        <span className="text-[8px] font-bold bg-orange-500/15 text-orange-600 px-1.5 py-0.5 rounded-full">ALL-IN-ONE</span>
+                      </div>
+                      <p className="text-[10.5px] text-muted-foreground mt-0.5 leading-tight">All-in-one broadcast: full flyer image, detailed ad copy, and smart link.</p>
+                      <div className="flex items-center gap-2 mt-1 text-[9.5px] text-muted-foreground">
+                        <span><Coins className="h-2.5 w-2.5 inline mr-0.5 text-orange-500" />From 5 cr</span>
+                        <span>• Full Broadcast</span>
+                      </div>
+                    </div>
+                    <ArrowRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-orange-500 transition-colors shrink-0 mt-1" />
+                  </CardContent>
+                </Card>
 
-            {/* 4. YouTube Video Task */}
-            <Card
-              className="border border-red-500/30 hover:border-red-500/60 bg-gradient-to-br from-red-500/5 to-transparent cursor-pointer transition-all hover:shadow-lg hover:shadow-red-500/5 overflow-hidden group"
-              onClick={() => setSelectedTaskType('youtube')}
-            >
-              <CardContent className="p-3.5 flex items-start gap-3">
-                <div className="h-11 w-11 rounded-xl bg-red-500/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <YouTubeLogo className="h-6 w-6" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <h4 className="text-xs font-bold text-foreground flex items-center gap-1">
-                      <YouTubeLogo className="h-3.5 w-3.5 inline shrink-0" />
-                      YouTube Video Task
-                    </h4>
-                    <span className="text-[8px] font-bold bg-red-500/15 text-red-500 px-1.5 py-0.5 rounded-full">FEED PLAYER</span>
-                  </div>
-                  <p className="text-[10.5px] text-muted-foreground mt-0.5 leading-tight">Members watch your video in-app and share it to earn credits.</p>
-                  <div className="flex items-center gap-2 mt-1 text-[9.5px] text-muted-foreground">
-                    <span><Coins className="h-2.5 w-2.5 inline mr-0.5 text-red-500" />From 5 cr</span>
-                    <span>• YouTube URL</span>
-                  </div>
-                </div>
-                <ArrowRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-red-500 transition-colors shrink-0 mt-1" />
-              </CardContent>
-            </Card>
-          </div>
+                {/* 4. YouTube Video Task */}
+                <Card
+                  className="border border-red-500/30 hover:border-red-500/60 bg-gradient-to-br from-red-500/5 to-transparent cursor-pointer transition-all hover:shadow-lg hover:shadow-red-500/5 overflow-hidden group p-1"
+                  onClick={() => setSelectedTaskType('youtube')}
+                >
+                  <CardContent className="p-3.5 flex items-start gap-3">
+                    <div className="h-11 w-11 rounded-xl bg-red-500/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                      <YouTubeLogo className="h-6 w-6" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h4 className="text-xs font-bold text-foreground flex items-center gap-1">
+                          <YouTubeLogo className="h-3.5 w-3.5 inline shrink-0" />
+                          YouTube Video Task
+                        </h4>
+                        <span className="text-[8px] font-bold bg-red-500/15 text-red-500 px-1.5 py-0.5 rounded-full">FEED PLAYER</span>
+                      </div>
+                      <p className="text-[10.5px] text-muted-foreground mt-0.5 leading-tight">Members watch your video in-app and share it to earn credits.</p>
+                      <div className="flex items-center gap-2 mt-1 text-[9.5px] text-muted-foreground">
+                        <span><Coins className="h-2.5 w-2.5 inline mr-0.5 text-red-500" />From 5 cr</span>
+                        <span>• YouTube URL</span>
+                      </div>
+                    </div>
+                    <ArrowRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-red-500 transition-colors shrink-0 mt-1" />
+                  </CardContent>
+                </Card>
+              </div>
 
-          <Button variant="ghost" onClick={() => setShowCreate(false)} className="w-full text-xs text-muted-foreground h-9 rounded-xl">Cancel</Button>
-        </div>
-      )}
+              <Button variant="outline" onClick={() => setShowCreate(false)} className="w-full text-xs text-muted-foreground h-10 rounded-xl mt-2 cursor-pointer">
+                Cancel
+              </Button>
+            </div>
+          )}
 
-      {/* Create Task Form — Same Flow for all options */}
-      {showCreate && selectedTaskType && (
+          {/* Create Task Form — Same Flow for all options */}
+          {selectedTaskType && (
         <Card className={`border overflow-hidden animate-in fade-in slide-in-from-right-4 duration-300 ${
           selectedTaskType === 'flyer_link'
             ? 'border-blue-500/30 bg-gradient-to-b from-blue-500/5 to-transparent'
@@ -1395,6 +1425,8 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
           </CardContent>
         </Card>
       )}
+        </DialogContent>
+      </Dialog>
 
       {/* Dedicated YouTube Player & 1-Click Subscription Modal */}
       <Dialog open={!!ytActiveTask} onOpenChange={o => { if (!o) setYtActiveTask(null); }}>

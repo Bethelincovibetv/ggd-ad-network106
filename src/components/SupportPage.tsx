@@ -50,10 +50,12 @@ import { sendQuickMessageNotification } from "@/services/pushNotificationService
 import { notifyAdminsSystemUpdate } from "@/services/adminNotificationHelper";
 import { useFeatureToggles } from "@/hooks/useFeatureToggles";
 
+import { OfficeLocationCard } from "@/components/OfficeLocationCard";
+
 const SUPPORT_EMAIL = 'goodgiftdigital@gmail.com';
 const SUPPORT_PHONE = '07043537401';
 const WHATSAPP_NUMBER = '2347043537401';
-const OFFICE_ADDRESS = '23a Adebayo Doherty Rd lekki phase1, Lagos, Nigeria';
+const OFFICE_ADDRESS = '23A Adebayo Doherty Road (also 23B), Junction with Admiralty Way, Lekki Phase 1, Lagos, Nigeria';
 
 interface SupportPageProps {
   userEmail: string;
@@ -1281,38 +1283,10 @@ const SupportPage: React.FC<SupportPageProps> = ({ userEmail, onNavigate }) => {
             </Card>
           </div>
 
-          {/* Physical Office Address Card */}
-          <Card className="border-border/80 shadow-sm rounded-2xl">
-            <CardHeader className="pb-3">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-2xl bg-orange-500/15 text-orange-600 flex items-center justify-center font-bold">
-                  <MapPin className="h-5 w-5" />
-                </div>
-                <div>
-                  <CardTitle className="text-base font-extrabold">Physical Headquarters</CardTitle>
-                  <CardDescription className="text-xs">Our office location in Lagos, Nigeria</CardDescription>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="p-4 rounded-xl bg-gradient-to-r from-orange-500/5 to-amber-500/5 border border-orange-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-1">
-                  <p className="text-xs font-bold text-orange-600 uppercase tracking-wider">Good Gift Digital Headquarters</p>
-                  <p className="text-sm font-extrabold text-foreground">{OFFICE_ADDRESS}</p>
-                  <p className="text-xs text-muted-foreground">Operating Hours: Mon - Sat (8:00 AM - 6:00 PM WAT)</p>
-                </div>
-
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => copyToClipboard(OFFICE_ADDRESS, 'Office address')}
-                  className="h-9 rounded-xl text-xs font-bold gap-1.5 self-start sm:self-auto shrink-0 border-orange-500/30 text-orange-600 hover:bg-orange-500/10 cursor-pointer"
-                >
-                  <Copy className="h-3.5 w-3.5" /> Copy Address
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+          {/* Physical Office Address Card with Live Custom Map */}
+          <div className="mt-4">
+            <OfficeLocationCard />
+          </div>
         </TabsContent>
 
         {/* TAB 4: SUBMIT IN-APP SUPPORT TICKET */}
