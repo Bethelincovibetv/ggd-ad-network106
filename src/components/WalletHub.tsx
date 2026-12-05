@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import CreditFunding from "@/components/CreditFunding";
 import CreditTransfer from "@/components/CreditTransfer";
 import TaskWalletFunding from "@/components/TaskWalletFunding";
+import TaskCreditWithdrawal from "@/components/TaskCreditWithdrawal";
 import CreditRedeemAirtime from "@/components/CreditRedeemAirtime";
 import { useFeatureToggles } from "@/hooks/useFeatureToggles";
 
@@ -12,11 +13,12 @@ interface WalletHubProps {
   credits: number;
   onCreditsUpdate: (c: number) => void;
   onWalletUpdate?: (bal: number) => void;
+  onNavigate?: (tab: string) => void;
   isPremium: boolean;
-  initialTab?: 'task-wallet' | 'buy' | 'transfer' | 'redeem';
+  initialTab?: 'task-wallet' | 'buy' | 'transfer' | 'redeem' | 'withdraw';
 }
 
-const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, isPremium, initialTab = 'task-wallet' }: WalletHubProps) => {
+const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, onNavigate, isPremium, initialTab = 'task-wallet' }: WalletHubProps) => {
   const { isEnabled } = useFeatureToggles();
   const isCreditWalletEnabled = isEnabled('credit_wallet') && isEnabled('task_wallet');
   const isWalletTransferEnabled = isEnabled('wallet_transfer') && isEnabled('credit_transfer');
@@ -25,7 +27,8 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, isPremium, initia
   const isTransferAllowed = isCreditWalletEnabled && isWalletTransferEnabled;
 
   const [exchangeRate, setExchangeRate] = useState<number>(0.48);
-  const [activeTab, setActiveTab] = useState<'task-wallet' | 'buy' | 'transfer' | 'redeem'>(() => {
+  const [activeTab, setActiveTab] = useState<'task-wallet' | 'buy' | 'transfer' | 'redeem' | 'withdraw'>(() => {
+    if (initialTab === 'withdraw') return 'withdraw';
     if (initialTab === 'redeem' && isRedeemAllowed) return 'redeem';
     if (!isCreditWalletEnabled) return 'task-wallet';
     if (initialTab === 'transfer' && !isTransferAllowed) return 'task-wallet';
@@ -59,7 +62,9 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, isPremium, initia
 
   useEffect(() => {
     if (initialTab) {
-      if (initialTab === 'redeem') {
+      if (initialTab === 'withdraw') {
+        setActiveTab('withdraw');
+      } else if (initialTab === 'redeem') {
         setActiveTab(isRedeemAllowed ? 'redeem' : 'task-wallet');
       } else if (!isCreditWalletEnabled && initialTab !== 'task-wallet') {
         setActiveTab('task-wallet');
@@ -311,12 +316,12 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, isPremium, initia
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)} className="w-full">
         <TabsList className={`w-full grid h-auto sm:h-12 rounded-2xl bg-secondary/80 p-1 gap-1 ${
           !isCreditWalletEnabled
-            ? 'grid-cols-1 max-w-xs'
+            ? 'grid-cols-2 max-w-sm'
             : isTransferAllowed && isRedeemAllowed
-            ? 'grid-cols-2 sm:grid-cols-4'
+            ? 'grid-cols-2 sm:grid-cols-5'
             : isTransferAllowed || isRedeemAllowed
-            ? 'grid-cols-2 sm:grid-cols-3'
-            : 'grid-cols-2'
+            ? 'grid-cols-2 sm:grid-cols-4'
+            : 'grid-cols-2 sm:grid-cols-3'
         }`}>
           <TabsTrigger
             value="task-wallet"
@@ -324,6 +329,13 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, isPremium, initia
           >
             <Banknote className="h-3.5 w-3.5" />
             Naira Wallet (₦)
+          </TabsTrigger>
+          <TabsTrigger
+            value="withdraw"
+            className="text-xs gap-1.5 rounded-xl data-[state=active]:bg-gradient-to-r data-[state=active]:from-orange-500 data-[state=active]:to-red-600 data-[state=active]:text-white data-[state=active]:shadow-md font-semibold h-10"
+          >
+            <Wallet className="h-3.5 w-3.5" />
+            Withdraw
           </TabsTrigger>
           {isRedeemAllowed && (
             <TabsTrigger
@@ -356,6 +368,10 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, isPremium, initia
 
         <TabsContent value="task-wallet" className="mt-4">
           <TaskWalletFunding />
+        </TabsContent>
+
+        <TabsContent value="withdraw" className="mt-4">
+          <TaskCreditWithdrawal credits={credits} onCreditsUpdate={onCreditsUpdate} onNavigate={onNavigate} />
         </TabsContent>
 
         {isRedeemAllowed && (

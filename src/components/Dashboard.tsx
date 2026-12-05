@@ -1021,6 +1021,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
             credits={credits}
             onCreditsUpdate={setCredits}
             onWalletUpdate={(bal) => setWalletBalance(bal)}
+            onNavigate={handleTabChange}
             isPremium={isPremium}
             initialTab={activeTab === 'transfer' ? 'transfer' : (activeTab === 'fund-credits' ? 'buy' : 'task-wallet')}
           />
