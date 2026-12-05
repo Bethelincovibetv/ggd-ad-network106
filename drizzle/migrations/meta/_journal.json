@@ -57,6 +57,20 @@
       "when": 1796405025326,
       "tag": "0007_campaign_revenue_and_reward_pool_backend",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796450926913,
+      "tag": "0008_syndicate_bank_code_compatibility",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796450974153,
+      "tag": "0009_daily_task_credit_withdrawals_system",
+      "breakpoints": true
     }
   ]
 }

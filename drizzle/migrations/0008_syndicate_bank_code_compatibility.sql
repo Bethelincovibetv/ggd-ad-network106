@@ -1,0 +1,1 @@
+ALTER TABLE public.syndicate_profiles ADD COLUMN IF NOT EXISTS bank_code text;
