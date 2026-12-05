@@ -335,10 +335,10 @@ const TaskCreditWithdrawal: React.FC<TaskCreditWithdrawalProps> = ({
   return (
     <div className="space-y-4">
       {/* Main Withdrawal Request Card */}
-      <Card className="border border-orange-500/35 bg-card rounded-2xl overflow-hidden shadow-lg shadow-orange-500/5">
-        <CardHeader className="pb-3 bg-gradient-to-r from-[#e67e22]/15 via-orange-500/10 to-transparent border-b border-border/50">
+      <Card className="border border-[#e67e22]/25 bg-card rounded-3xl overflow-hidden shadow-xl shadow-black/20">
+        <CardHeader className="pb-4 bg-gradient-to-r from-[#e67e22]/15 via-[#e67e22]/5 to-transparent border-b border-[#e67e22]/15">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <CardTitle className="text-sm sm:text-base font-black flex items-center gap-2 text-foreground">
+            <CardTitle className="text-base sm:text-lg font-extrabold tracking-tight flex items-center gap-2.5 text-foreground">
               <Wallet className="h-4 w-4 text-[#e67e22]" />
               Daily Task Credit Cashout
             </CardTitle>
@@ -362,28 +362,28 @@ const TaskCreditWithdrawal: React.FC<TaskCreditWithdrawalProps> = ({
 
         <CardContent className="p-4 space-y-4">
           {/* Credit Balance Breakdown (with Login Bonus Excluded) */}
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-xl bg-muted/40 border border-border/60 p-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="rounded-2xl bg-muted/35 border border-border/70 p-3.5 sm:p-4">
               <p className="text-[10px] uppercase font-bold text-muted-foreground">
                 Total Balance
               </p>
-              <p className="text-sm sm:text-base font-black text-foreground tabular-nums mt-0.5">
+              <p className="text-xl sm:text-2xl font-black tracking-tight text-foreground tabular-nums mt-1">
                 {breakdown.totalCredits.toLocaleString()} <span className="text-[10px] font-semibold">cr</span>
               </p>
             </div>
-            <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 p-2.5">
+            <div className="rounded-2xl bg-amber-500/10 border border-amber-500/25 p-3.5 sm:p-4">
               <p className="text-[10px] uppercase font-bold text-amber-400">
                 Bonus Locked
               </p>
-              <p className="text-sm sm:text-base font-black text-amber-300 tabular-nums mt-0.5">
+              <p className="text-xl sm:text-2xl font-black tracking-tight text-amber-300 tabular-nums mt-1">
                 {breakdown.loginBonusCredits.toLocaleString()} <span className="text-[10px] font-semibold">cr</span>
               </p>
             </div>
-            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-2.5">
-              <p className="text-[10px] uppercase font-bold text-emerald-400">
+            <div className="rounded-2xl bg-[#e67e22]/10 border border-[#e67e22]/35 p-3.5 sm:p-4 shadow-inner shadow-[#e67e22]/5">
+              <p className="text-[10px] uppercase tracking-[0.14em] font-extrabold text-[#e67e22]">
                 Withdrawable
               </p>
-              <p className="text-sm sm:text-base font-black text-emerald-300 tabular-nums mt-0.5">
+              <p className="text-xl sm:text-2xl font-black tracking-tight text-[#ffad55] tabular-nums mt-1">
                 {breakdown.eligibleCredits.toLocaleString()} <span className="text-[10px] font-semibold">cr</span>
               </p>
             </div>
@@ -498,7 +498,7 @@ const TaskCreditWithdrawal: React.FC<TaskCreditWithdrawalProps> = ({
                           key={chip.label}
                           type="button"
                           onClick={() => setAmountInput(String(chip.val))}
-                          className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-muted hover:bg-[#e67e22]/20 hover:text-orange-400 transition-colors cursor-pointer"
+                          className="text-[10px] font-extrabold px-3 py-1.5 rounded-full border border-border/70 bg-muted/70 hover:bg-[#e67e22]/15 hover:border-[#e67e22]/40 hover:text-[#ffad55] transition-all cursor-pointer"
                         >
                           {chip.label}
                         </button>
@@ -521,20 +521,20 @@ const TaskCreditWithdrawal: React.FC<TaskCreditWithdrawalProps> = ({
                         : 'Earn daily task credits to withdraw'
                     }
                     disabled={!hasVerifiedBank || breakdown.eligibleCredits <= 0}
-                    className="pl-9 h-11 text-sm font-bold tabular-nums rounded-xl"
+                    className="pl-10 h-14 text-lg sm:text-xl font-extrabold tracking-wide tabular-nums rounded-2xl border-border/80 focus-visible:ring-[#e67e22]/40"
                   />
                 </div>
               </div>
 
               {/* Live Naira Conversion Summary */}
-              <div className="rounded-xl bg-muted/40 border border-border/60 p-3 flex items-center justify-between gap-2">
+              <div className="rounded-2xl border border-[#e67e22]/35 bg-gradient-to-br from-[#e67e22]/15 via-card to-card p-4 sm:p-5 flex items-center justify-between gap-3 shadow-lg shadow-[#e67e22]/5">
                 <div className="text-xs">
                   <p className="text-muted-foreground font-medium">Estimated Bank Payout</p>
                   <p className="text-[10px] text-muted-foreground">
                     Rate: ₦{exchangeRate} per credit · Scheduled Friday {nextFridayLabel}
                   </p>
                 </div>
-                <p className="text-lg font-black text-emerald-400 tabular-nums">
+                <p className="text-2xl sm:text-3xl font-black tracking-tight text-[#ffad55] tabular-nums">
                   ₦{previewNaira.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </p>
               </div>
@@ -568,7 +568,7 @@ const TaskCreditWithdrawal: React.FC<TaskCreditWithdrawalProps> = ({
       </Card>
 
       {/* Task Credit Withdrawal History */}
-      <Card className="border border-border/70 bg-card rounded-2xl overflow-hidden">
+      <Card className="border border-border/70 bg-card rounded-3xl overflow-hidden shadow-lg shadow-black/10">
         <CardHeader className="pb-2">
           <CardTitle className="text-xs sm:text-sm font-bold flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5">
@@ -596,7 +596,7 @@ const TaskCreditWithdrawal: React.FC<TaskCreditWithdrawalProps> = ({
                 return (
                   <div
                     key={req.id}
-                    className="rounded-xl border border-border/70 bg-muted/25 p-3 space-y-1.5 text-xs"
+                    className="rounded-2xl border border-border/70 bg-muted/25 p-4 space-y-2 text-xs hover:border-[#e67e22]/25 transition-colors"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
