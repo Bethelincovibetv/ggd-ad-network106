@@ -26,6 +26,7 @@ import TaskCreditWithdrawal from "@/components/TaskCreditWithdrawal";
 import { PENDING_MANAGE_TASK_STORAGE_KEY } from "@/lib/taskNotificationLink";
 import { useActivationStatus } from "@/hooks/useActivationStatus";
 import flyerYtBoost from '@/assets/images/flyer_yt_boost_1789298427901.jpg';
+import { CREDIT_TASK_GOALS, findGoal, isYouTubeGoal } from '@/components/feed/creditTaskGoals';
 
 interface TaskListProps {
   onCreditsUpdate: (newCredits: number) => void;
@@ -56,7 +57,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
   const [showCreate, setShowCreate] = useState(false);
   const [selectedTaskType, setSelectedTaskType] = useState<TaskType | null>(null);
   const [isBusiness, setIsBusiness] = useState(false);
-  const [newTask, setNewTask] = useState({ title: '', description: '', reward_credits: '5', share_url: '', max_completions: '10' });
+  const [newTask, setNewTask] = useState({ title: '', description: '', reward_credits: '5', share_url: '', max_completions: '10', watch_seconds: '30' });
   const [flyerFile, setFlyerFile] = useState<File | null>(null);
   const [flyerPreview, setFlyerPreview] = useState<string | null>(null);
   const [uploadingFlyer, setUploadingFlyer] = useState(false);
@@ -425,13 +426,14 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     if (!requireActivation('create credit task adverts')) return;
     if (!newTask.title.trim()) { toast.error("Task title required"); return; }
     
+    const goalMeta = findGoal(selectedTaskType);
     // Type-specific validation
-    if (selectedTaskType === 'flyer_link') {
-      if (!flyerFile && !flyerPreview) { toast.error("Please upload your main promotional flyer image"); return; }
+    if (selectedTaskType === 'flyer_link' || selectedTaskType === 'share') {
+      if (!flyerFile && !flyerPreview) { toast.error("Please upload your promotional flyer image"); return; }
       if (!newTask.share_url.trim()) { toast.error("Destination share link is required"); return; }
     } else if (selectedTaskType === 'description') {
       if (!newTask.description.trim()) { toast.error("Please provide the marketing text / description copy"); return; }
-    } else if (selectedTaskType === 'youtube') {
+    } else if (goalMeta?.youtube || selectedTaskType === 'youtube') {
       if (!newTask.share_url.trim()) { toast.error("YouTube URL required"); return; }
     }
 
@@ -455,16 +457,20 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     const { error: creditError } = await supabase.from('profiles').update({ credits: newCredits }).eq('user_id', user.id);
     if (creditError) { toast.error("Failed to deduct credits"); return; }
 
+    const secs = goalMeta?.timed ? Math.max(5, parseInt(newTask.watch_seconds || '30') || 30) : 0;
+    const fullDescription = [newTask.description?.trim(), secs ? `⏱ Watch at least ${secs} seconds to earn.` : '']
+      .filter(Boolean).join('\n');
+
     const { error } = await supabase.from('tasks').insert([{
       title: newTask.title.trim(),
-      description: newTask.description?.trim() || null,
+      description: fullDescription || null,
       reward_credits: rewardPerPerson,
       task_type: selectedTaskType || 'share',
       share_url: newTask.share_url?.trim() || null,
       creator_id: user.id,
       funded: true,
       max_completions: maxPeople,
-      flyer_url: selectedTaskType === 'youtube' ? (flyerUrl || flyerYtBoost) : (flyerUrl || null),
+      flyer_url: goalMeta?.youtube || selectedTaskType === 'youtube' ? (flyerUrl || flyerYtBoost) : (flyerUrl || null),
     }]);
     if (error) {
       await supabase.from('profiles').update({ credits }).eq('user_id', user.id);
@@ -474,7 +480,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
 
     onCreditsUpdate(newCredits);
     toast.success(`Task created! ${totalCost} credits deducted (${rewardPerPerson} × ${maxPeople} people).`);
-    setNewTask({ title: '', description: '', reward_credits: '5', share_url: '', max_completions: '10' });
+    setNewTask({ title: '', description: '', reward_credits: '5', share_url: '', max_completions: '10', watch_seconds: '30' });
     setFlyerFile(null);
     setFlyerPreview(null);
     setShowCreate(false);
@@ -1019,104 +1025,41 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
           {!selectedTaskType && (
             <div className="space-y-3 py-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* 1. Main Flyer & Link Task */}
-                <Card
-                  className="border border-blue-500/30 hover:border-blue-500/60 bg-gradient-to-br from-blue-500/5 to-transparent cursor-pointer transition-all hover:shadow-lg hover:shadow-blue-500/5 overflow-hidden group p-1"
-                  onClick={() => setSelectedTaskType('flyer_link')}
-                >
-                  <CardContent className="p-3.5 flex items-start gap-3">
-                    <div className="h-11 w-11 rounded-xl bg-blue-500/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                      <ImageIcon className="h-5 w-5 text-blue-600" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <h4 className="text-xs font-bold text-foreground">🖼️ Main Flyer & Link</h4>
-                        <span className="text-[8px] font-bold bg-blue-500/15 text-blue-600 px-1.5 py-0.5 rounded-full">POPULAR</span>
-                      </div>
-                      <p className="text-[10.5px] text-muted-foreground mt-0.5 leading-tight">Members share your main flyer banner image + destination smart link.</p>
-                      <div className="flex items-center gap-2 mt-1 text-[9.5px] text-muted-foreground">
-                        <span><Coins className="h-2.5 w-2.5 inline mr-0.5 text-blue-500" />From 5 cr</span>
-                        <span>• Flyer + Link</span>
-                      </div>
-                    </div>
-                    <ArrowRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-blue-500 transition-colors shrink-0 mt-1" />
-                  </CardContent>
-                </Card>
-
-                {/* 2. Description & Text Copy Task */}
-                <Card
-                  className="border border-purple-500/30 hover:border-purple-500/60 bg-gradient-to-br from-purple-500/5 to-transparent cursor-pointer transition-all hover:shadow-lg hover:shadow-purple-500/5 overflow-hidden group p-1"
-                  onClick={() => setSelectedTaskType('description')}
-                >
-                  <CardContent className="p-3.5 flex items-start gap-3">
-                    <div className="h-11 w-11 rounded-xl bg-purple-500/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                      <FileText className="h-5 w-5 text-purple-600" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <h4 className="text-xs font-bold text-foreground">📝 Description & Copy</h4>
-                        <span className="text-[8px] font-bold bg-purple-500/15 text-purple-600 px-1.5 py-0.5 rounded-full">1-CLICK COPY</span>
-                      </div>
-                      <p className="text-[10.5px] text-muted-foreground mt-0.5 leading-tight">Members copy your exact marketing copy/caption to post and broadcast.</p>
-                      <div className="flex items-center gap-2 mt-1 text-[9.5px] text-muted-foreground">
-                        <span><Coins className="h-2.5 w-2.5 inline mr-0.5 text-purple-500" />From 5 cr</span>
-                        <span>• Copy text required</span>
-                      </div>
-                    </div>
-                    <ArrowRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-purple-500 transition-colors shrink-0 mt-1" />
-                  </CardContent>
-                </Card>
-
-                {/* 3. Full Promo Package (Flyer + Description + Link) */}
-                <Card
-                  className="border border-orange-500/30 hover:border-orange-500/60 bg-gradient-to-br from-orange-500/5 to-transparent cursor-pointer transition-all hover:shadow-lg hover:shadow-orange-500/5 overflow-hidden group p-1"
-                  onClick={() => setSelectedTaskType('share')}
-                >
-                  <CardContent className="p-3.5 flex items-start gap-3">
-                    <div className="h-11 w-11 rounded-xl bg-orange-500/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                      <Share2 className="h-5 w-5 text-orange-500" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <h4 className="text-xs font-bold text-foreground">🚀 Full Promo Package</h4>
-                        <span className="text-[8px] font-bold bg-orange-500/15 text-orange-600 px-1.5 py-0.5 rounded-full">ALL-IN-ONE</span>
-                      </div>
-                      <p className="text-[10.5px] text-muted-foreground mt-0.5 leading-tight">All-in-one broadcast: full flyer image, detailed ad copy, and smart link.</p>
-                      <div className="flex items-center gap-2 mt-1 text-[9.5px] text-muted-foreground">
-                        <span><Coins className="h-2.5 w-2.5 inline mr-0.5 text-orange-500" />From 5 cr</span>
-                        <span>• Full Broadcast</span>
-                      </div>
-                    </div>
-                    <ArrowRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-orange-500 transition-colors shrink-0 mt-1" />
-                  </CardContent>
-                </Card>
-
-                {/* 4. YouTube Video Task */}
-                <Card
-                  className="border border-red-500/30 hover:border-red-500/60 bg-gradient-to-br from-red-500/5 to-transparent cursor-pointer transition-all hover:shadow-lg hover:shadow-red-500/5 overflow-hidden group p-1"
-                  onClick={() => setSelectedTaskType('youtube')}
-                >
-                  <CardContent className="p-3.5 flex items-start gap-3">
-                    <div className="h-11 w-11 rounded-xl bg-red-500/15 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                      <YouTubeLogo className="h-6 w-6" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <h4 className="text-xs font-bold text-foreground flex items-center gap-1">
-                          <YouTubeLogo className="h-3.5 w-3.5 inline shrink-0" />
-                          YouTube Video Task
-                        </h4>
-                        <span className="text-[8px] font-bold bg-red-500/15 text-red-500 px-1.5 py-0.5 rounded-full">FEED PLAYER</span>
-                      </div>
-                      <p className="text-[10.5px] text-muted-foreground mt-0.5 leading-tight">Members watch your video in-app and share it to earn credits.</p>
-                      <div className="flex items-center gap-2 mt-1 text-[9.5px] text-muted-foreground">
-                        <span><Coins className="h-2.5 w-2.5 inline mr-0.5 text-red-500" />From 5 cr</span>
-                        <span>• YouTube URL</span>
-                      </div>
-                    </div>
-                    <ArrowRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-red-500 transition-colors shrink-0 mt-1" />
-                  </CardContent>
-                </Card>
+                {CREDIT_TASK_GOALS.map((g) => {
+                  const Icon = g.icon;
+                  const isYt = g.youtube;
+                  return (
+                    <Card
+                      key={g.key}
+                      className={`border cursor-pointer transition-all hover:shadow-md overflow-hidden group p-1 ${
+                        isYt
+                          ? 'border-red-500/30 hover:border-red-500/60 bg-gradient-to-br from-red-500/5 to-transparent'
+                          : 'border-border/80 hover:border-orange-500/60 bg-gradient-to-br from-card to-muted/20'
+                      }`}
+                      onClick={() => setSelectedTaskType(g.key as any)}
+                    >
+                      <CardContent className="p-3.5 flex items-start gap-3">
+                        <div className={`h-11 w-11 rounded-xl flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${
+                          isYt ? 'bg-red-500/15 text-red-600' : 'bg-orange-500/15 text-orange-600'
+                        }`}>
+                          <Icon className="h-5 w-5" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <h4 className="text-xs font-bold text-foreground">{g.label}</h4>
+                            {isYt && <span className="text-[8px] font-bold bg-red-500/15 text-red-500 px-1.5 py-0.5 rounded-full">YOUTUBE</span>}
+                          </div>
+                          <p className="text-[10.5px] text-muted-foreground mt-0.5 leading-tight">{g.hint}</p>
+                          <div className="flex items-center gap-2 mt-1 text-[9.5px] text-muted-foreground">
+                            <span><Coins className="h-2.5 w-2.5 inline mr-0.5 text-orange-500" />From 5 cr</span>
+                            {g.timed && <span>• Timed watch</span>}
+                          </div>
+                        </div>
+                        <ArrowRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-orange-500 transition-colors shrink-0 mt-1" />
+                      </CardContent>
+                    </Card>
+                  );
+                })}
               </div>
 
               <Button variant="outline" onClick={() => setShowCreate(false)} className="w-full text-xs text-muted-foreground h-10 rounded-xl mt-2 cursor-pointer">
