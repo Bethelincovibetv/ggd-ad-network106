@@ -1299,12 +1299,7 @@ export type Database = {
       }
       profiles: {
         Row: {
-          account_name: string | null
-          account_number: string | null
           avatar_url: string | null
-          bank_code: string | null
-          bank_name: string | null
-          bank_verified_at: string | null
           business_category: string | null
           business_description: string | null
           business_location: string | null
@@ -1336,12 +1331,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          account_name?: string | null
-          account_number?: string | null
           avatar_url?: string | null
-          bank_code?: string | null
-          bank_name?: string | null
-          bank_verified_at?: string | null
           business_category?: string | null
           business_description?: string | null
           business_location?: string | null
@@ -1372,12 +1362,7 @@ export type Database = {
           whatsapp_number?: string | null
         }
         Update: {
-          account_name?: string | null
-          account_number?: string | null
           avatar_url?: string | null
-          bank_code?: string | null
-          bank_name?: string | null
-          bank_verified_at?: string | null
           business_category?: string | null
           business_description?: string | null
           business_location?: string | null
@@ -2675,22 +2660,10 @@ export type Database = {
           amount: number
           bank_name: string | null
           created_at: string
-          credits_held: number | null
-          exchange_rate: number | null
-          failure_reason: string | null
           id: string
-          payout_mode: string | null
-          paystack_recipient_code: string | null
-          paystack_reference: string | null
-          paystack_transfer_code: string | null
           processed_at: string | null
-          processed_by: string | null
-          rejection_reason: string | null
-          scheduled_payout_date: string | null
           status: string | null
-          updated_at: string | null
           user_id: string
-          withdrawal_source: string
         }
         ComputedFields: never
         Insert: {
@@ -2700,22 +2673,10 @@ export type Database = {
           amount: number
           bank_name?: string | null
           created_at?: string
-          credits_held?: number | null
-          exchange_rate?: number | null
-          failure_reason?: string | null
           id?: string
-          payout_mode?: string | null
-          paystack_recipient_code?: string | null
-          paystack_reference?: string | null
-          paystack_transfer_code?: string | null
           processed_at?: string | null
-          processed_by?: string | null
-          rejection_reason?: string | null
-          scheduled_payout_date?: string | null
           status?: string | null
-          updated_at?: string | null
           user_id: string
-          withdrawal_source?: string
         }
         Update: {
           account_name?: string | null
@@ -2724,22 +2685,10 @@ export type Database = {
           amount?: number
           bank_name?: string | null
           created_at?: string
-          credits_held?: number | null
-          exchange_rate?: number | null
-          failure_reason?: string | null
           id?: string
-          payout_mode?: string | null
-          paystack_recipient_code?: string | null
-          paystack_reference?: string | null
-          paystack_transfer_code?: string | null
           processed_at?: string | null
-          processed_by?: string | null
-          rejection_reason?: string | null
-          scheduled_payout_date?: string | null
           status?: string | null
-          updated_at?: string | null
           user_id?: string
-          withdrawal_source?: string
         }
         Relationships: []
       }
@@ -2758,23 +2707,6 @@ export type Database = {
       }
       admin_fund_task_wallet: {
         Args: { p_amount: number; p_reason?: string; p_target_id: string }
-        Returns: Json
-      }
-      admin_process_task_credit_withdrawal: {
-        Args: {
-          p_approve: boolean
-          p_reject_reason?: string | null
-          p_request_id: string
-        }
-        Returns: Json
-      }
-      admin_process_withdrawal: {
-        Args: {
-          p_approve: boolean
-          p_payment_reference?: string | null
-          p_rejection_reason?: string | null
-          p_request_id: string
-        }
         Returns: Json
       }
       admin_record_confirmed_campaign_funding: {
@@ -2844,26 +2776,6 @@ export type Database = {
       is_feature_enabled: { Args: { _key: string }; Returns: boolean }
       record_whatsapp_click: {
         Args: { p_referrer?: string; p_slug: string; p_user_agent?: string }
-        Returns: Json
-      }
-      request_syndicate_withdrawal: {
-        Args: {
-          p_account_name: string
-          p_account_number: string
-          p_amount: number
-          p_bank_code?: string | null
-          p_bank_name: string
-          p_pin_hash?: string | null
-        }
-        Returns: Json
-      }
-      request_task_credit_withdrawal: {
-        Args: {
-          p_account_name: string
-          p_account_number: string
-          p_amount_credits: number
-          p_bank_name: string
-        }
         Returns: Json
       }
       request_whatsapp_promoter_withdrawal: {
