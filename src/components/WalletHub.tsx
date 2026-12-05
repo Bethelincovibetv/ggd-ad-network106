@@ -13,11 +13,12 @@ interface WalletHubProps {
   credits: number;
   onCreditsUpdate: (c: number) => void;
   onWalletUpdate?: (bal: number) => void;
+  onNavigate?: (tab: string) => void;
   isPremium: boolean;
   initialTab?: 'task-wallet' | 'buy' | 'transfer' | 'redeem' | 'withdraw';
 }
 
-const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, isPremium, initialTab = 'task-wallet' }: WalletHubProps) => {
+const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, onNavigate, isPremium, initialTab = 'task-wallet' }: WalletHubProps) => {
   const { isEnabled } = useFeatureToggles();
   const isCreditWalletEnabled = isEnabled('credit_wallet') && isEnabled('task_wallet');
   const isWalletTransferEnabled = isEnabled('wallet_transfer') && isEnabled('credit_transfer');
@@ -370,7 +371,7 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, isPremium, initia
         </TabsContent>
 
         <TabsContent value="withdraw" className="mt-4">
-          <TaskCreditWithdrawal credits={credits} onCreditsUpdate={onCreditsUpdate} />
+          <TaskCreditWithdrawal credits={credits} onCreditsUpdate={onCreditsUpdate} onNavigate={onNavigate} />
         </TabsContent>
 
         {isRedeemAllowed && (
