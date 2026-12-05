@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import AdminAnalytics from "@/components/AdminAnalytics";
-import AdminCampaignFinancials from "@/components/AdminCampaignFinancials";
+import AdminCampaignFinancials from "@/components/admin/AdminCampaignFinancials";
 import SlideManager from "@/components/SlideManager";
 import TaskManager from "@/components/TaskManager";
 import TaskProofReviewList from "@/components/taskproof/TaskProofReviewList";
