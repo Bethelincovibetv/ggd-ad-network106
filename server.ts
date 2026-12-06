@@ -229,9 +229,12 @@ app.use(async (req, res, next) => {
     requiredFeature = 'ebook_generator';
   } else if (path.startsWith('/api/vixora')) {
     const toggles = await refreshServerFeatureToggles();
+    const vixoraChatEnabled =
+      isServerFeatureEnabled('vixora_ai_studio', toggles) &&
+      toggles['vixora_ai'] !== false &&
+      isServerFeatureEnabled('ggd_ai_chat', toggles);
     const anyVixoraChatEnabled =
-      isServerFeatureEnabled('vixora_ai_studio', toggles) ||
-      isServerFeatureEnabled('ggd_ai_chat', toggles) ||
+      vixoraChatEnabled ||
       isServerFeatureEnabled('vixora_business_agent', toggles);
     if (!anyVixoraChatEnabled) {
       return res.status(404).json({

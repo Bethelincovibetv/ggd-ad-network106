@@ -31,8 +31,10 @@ import {
   MenuSection,
   FEATURE_LEGACY_ALIASES,
   FEATURE_NAV_KEYS,
+  AI_CHAT_FEATURE_KEYS,
   getRelatedFeatureKeys,
   isFeatureEnabled,
+  isAiChatEnabled,
 } from "@/lib/featureRegistry";
 import { Menu, Layers, ShieldCheck } from "lucide-react";
 
@@ -361,14 +363,21 @@ const AdminFeatureToggles: React.FC<AdminFeatureTogglesProps> = ({
       return;
     }
 
-    const nextState = !feature.is_enabled;
+    const isAiChatToggle = (AI_CHAT_FEATURE_KEYS as readonly string[]).includes(feature.feature_key);
+    const currentEffectiveState = isAiChatToggle
+      ? isAiChatEnabled(liveToggleMap)
+      : feature.is_enabled;
+    const nextState = !currentEffectiveState;
     const previousFeatures = features;
 
     // Collect canonical + legacy aliases + associated nav keys when turning ON
     const navKeysToRestore = nextState
       ? relatedKeys.flatMap(k => FEATURE_NAV_KEYS[k] || [])
       : [];
-    const allAffectedKeys = Array.from(new Set([...relatedKeys, ...navKeysToRestore]));
+    const aiChatSyncKeys = isAiChatToggle
+      ? [...AI_CHAT_FEATURE_KEYS, 'nav_vixora_ai']
+      : [];
+    const allAffectedKeys = Array.from(new Set([...relatedKeys, ...navKeysToRestore, ...aiChatSyncKeys]));
 
     // Bidirectional parity: turning a nav menu item ON also re-enables its parent feature
     if (nextState) {
@@ -752,6 +761,9 @@ const AdminFeatureToggles: React.FC<AdminFeatureTogglesProps> = ({
   });
 
   const getFeatureState = (key: string): boolean => {
+    if ((AI_CHAT_FEATURE_KEYS as readonly string[]).includes(key)) {
+      return isAiChatEnabled(liveToggleMap);
+    }
     return isFeatureEnabled(key, liveToggleMap);
   };
 

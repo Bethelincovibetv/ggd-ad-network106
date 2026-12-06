@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useNavigate } from 'react-router-dom';
+import { useFeatureToggles } from "@/hooks/useFeatureToggles";
 
 interface ScriptVariation {
   id: string;
@@ -22,6 +23,7 @@ interface ScriptVariation {
 
 export const NaijaScriptWriter: React.FC<{ onNavigateToStudio?: (script: string) => void }> = ({ onNavigateToStudio }) => {
   const navigate = useNavigate();
+  const { aiChatEnabled, loading: togglesLoading } = useFeatureToggles();
 
   // Form states
   const [productName, setProductName] = useState('');
@@ -444,30 +446,32 @@ Respond in valid JSON format with an array of 3 variations:
                     </div>
 
                     {/* Action Hub */}
-                    <div className="pt-2 flex flex-wrap items-center gap-2">
-                      <Button
-                        size="sm"
-                        onClick={() => handleCookVideoInStudio(variations[activeTabIdx].fullText)}
-                        className="bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-400 hover:to-amber-500 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer"
-                      >
-                        <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-                        Refine in Vixora AI Chat
-                      </Button>
+                    {!togglesLoading && aiChatEnabled && (
+                      <div className="pt-2 flex flex-wrap items-center gap-2">
+                        <Button
+                          size="sm"
+                          onClick={() => handleCookVideoInStudio(variations[activeTabIdx].fullText)}
+                          className="bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-400 hover:to-amber-500 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer"
+                        >
+                          <Sparkles className="h-3.5 w-3.5 mr-1.5" />
+                          Refine in Vixora AI Chat
+                        </Button>
 
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          localStorage.setItem('vixora_preloaded_script', variations[activeTabIdx].fullText);
-                          navigate(`/vixora?prompt=${encodeURIComponent(`Create follow-up variations and hooks for this pitch:\n${variations[activeTabIdx].fullText}`)}`);
-                          toast.success('Opened in Vixora AI Chat!');
-                        }}
-                        className="border-border text-xs font-bold rounded-xl cursor-pointer"
-                      >
-                        <Sparkles className="h-3.5 w-3.5 mr-1.5 text-orange-500" />
-                        Create Campaign Hooks in AI Chat
-                      </Button>
-                    </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            localStorage.setItem('vixora_preloaded_script', variations[activeTabIdx].fullText);
+                            navigate(`/vixora?prompt=${encodeURIComponent(`Create follow-up variations and hooks for this pitch:\n${variations[activeTabIdx].fullText}`)}`);
+                            toast.success('Opened in Vixora AI Chat!');
+                          }}
+                          className="border-border text-xs font-bold rounded-xl cursor-pointer"
+                        >
+                          <Sparkles className="h-3.5 w-3.5 mr-1.5 text-orange-500" />
+                          Create Campaign Hooks in AI Chat
+                        </Button>
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               )}

@@ -14,7 +14,7 @@ import VixoraBusinessAiAgentModal from "@/components/business/VixoraBusinessAiAg
 import vixoraAgentAvatar from "@/assets/images/vixora_agent_avatar_1786108775324.jpg";
 
 export const AdminBusinessAgentManager: React.FC = () => {
-  const { isEnabled, features } = useFeatureToggles();
+  const { isEnabled, aiChatEnabled, features } = useFeatureToggles();
   const [agentActive, setAgentActive] = useState<boolean>(true);
   const [navButtonActive, setNavButtonActive] = useState<boolean>(true);
   const [vixoraAiStudioActive, setVixoraAiStudioActive] = useState<boolean>(true);
@@ -24,8 +24,8 @@ export const AdminBusinessAgentManager: React.FC = () => {
   useEffect(() => {
     setAgentActive(isEnabled('vixora_business_agent'));
     setNavButtonActive(isEnabled('nav_business_ai_agent'));
-    setVixoraAiStudioActive(isEnabled('vixora_ai'));
-  }, [features]);
+    setVixoraAiStudioActive(aiChatEnabled);
+  }, [features, aiChatEnabled]);
 
   const toggleBusinessAgent = async (nextState: boolean) => {
     setAgentActive(nextState);

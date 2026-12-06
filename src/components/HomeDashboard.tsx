@@ -15,7 +15,7 @@ interface HomeDashboardProps {
 }
 
 const HomeDashboard: React.FC<HomeDashboardProps> = ({ credits, walletBalance, isAdmin, onNavigate }) => {
-  const { isEnabled } = useFeatureToggles();
+  const { isEnabled, aiChatEnabled, loading: togglesLoading } = useFeatureToggles();
   const [loading, setLoading] = useState(true);
   const [localWallet, setLocalWallet] = useState(0);
   const [stats, setStats] = useState({ impressions: 0, clicks: 0, shareClicks: 0, spent: 0 });
@@ -176,7 +176,7 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({ credits, walletBalance, i
       </div>
 
       {/* Vixora AI Chat Hero Card */}
-      {(isEnabled('vixora_ai_studio') || isEnabled('ggd_ai_chat')) && (
+      {!togglesLoading && aiChatEnabled && isEnabled('nav_vixora_ai') && (
         <Card
           className="border-0 rounded-2xl bg-gradient-to-r from-orange-600 via-amber-600 to-purple-700 text-white console-hero-3d console-card-3d-interactive cursor-pointer overflow-hidden relative group"
           onClick={() => onNavigate('vixora-creator')}

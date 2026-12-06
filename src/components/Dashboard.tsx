@@ -164,7 +164,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
   
   // YouTube-like scroll behavior: header and mobile footer hide on scroll down, reveal on scroll up
   const { isVisible: isNavVisible, showNav } = useScrollNavVisibility({ resetOnDeps: [activeTab] });
-  const { isEnabled } = useFeatureToggles();
+  const { isEnabled, aiChatEnabled, loading: togglesLoading } = useFeatureToggles();
 
   useEffect(() => {
     if (initialTab) {
@@ -189,7 +189,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
       return isEnabled('chat_and_calls') || isEnabled('nav_inbox');
     }
     if (['vixora', 'vixora-creator', 'creator', 'vixora-studio', 'studio'].includes(tab)) {
-      return isEnabled('vixora_ai_studio') || isEnabled('ggd_ai_chat');
+      return !togglesLoading && aiChatEnabled;
     }
     if (['directory'].includes(tab)) {
       return isEnabled('business_directory');
@@ -248,6 +248,22 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
       } catch {}
     }
   };
+
+  useEffect(() => {
+    if (togglesLoading) return;
+    if (!isTabAllowed(activeTab)) {
+      const fallbackTab = isEnabled('banner_ads') ? 'ads' : 'growth';
+      setActiveTab(fallbackTab);
+      if (typeof window !== 'undefined') {
+        try {
+          safeStorage.setItem('ggd_active_tab', fallbackTab);
+          const url = new URL(window.location.href);
+          url.searchParams.set('tab', fallbackTab);
+          window.history.replaceState(null, '', url.toString());
+        } catch {}
+      }
+    }
+  }, [togglesLoading, activeTab, aiChatEnabled]);
   const [showWizard, setShowWizard] = useState(false);
   const [profileSetupComplete, setProfileSetupComplete] = useState<boolean | null>(null);
   const [whatsappGroupLink, setWhatsappGroupLink] = useState('');
@@ -1129,7 +1145,8 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
       case 'vixora-creator':
       case 'creator':
       case 'vixora-studio':
-        if (!isEnabled('vixora_ai_studio') && !isEnabled('ggd_ai_chat') && !isAdmin) {
+      case 'studio':
+        if (togglesLoading || !aiChatEnabled) {
           return disabled;
         }
         return (

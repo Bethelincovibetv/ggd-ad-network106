@@ -78,10 +78,21 @@ const RouteFallback = () => (
  * FeatureRoute: Gated Route Protector
  * If the feature toggle is disabled, securely redirects to homepage with zero content leak.
  */
-const FeatureRoute = ({ feature, element }: { feature: string; element: React.ReactNode }) => {
-  const { isEnabled, loading } = useFeatureToggles();
+const FeatureRoute = ({
+  feature,
+  requireAiChat = false,
+  element,
+}: {
+  feature?: string;
+  requireAiChat?: boolean;
+  element: React.ReactNode;
+}) => {
+  const { isEnabled, aiChatEnabled, loading } = useFeatureToggles();
   if (loading) return <RouteFallback />;
-  if (!isEnabled(feature)) {
+  if (requireAiChat && !aiChatEnabled) {
+    return <Navigate to="/" replace />;
+  }
+  if (feature && !isEnabled(feature)) {
     return <Navigate to="/" replace />;
   }
   return <>{element}</>;
@@ -191,7 +202,7 @@ const App = () => (
                   <Route
                     key={path}
                     path={path}
-                    element={<FeatureRoute feature="vixora_ai_studio" element={<VixoraCreatorPage />} />}
+                    element={<FeatureRoute requireAiChat element={<VixoraCreatorPage />} />}
                   />
                 ))}
 

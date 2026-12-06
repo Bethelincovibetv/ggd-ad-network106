@@ -9,26 +9,26 @@ import { ArrowLeft, ShieldAlert } from 'lucide-react';
 
 const VixoraCreatorPage: React.FC = () => {
   const navigate = useNavigate();
-  const { isEnabled, loading } = useFeatureToggles();
-  const [isAdmin, setIsAdmin] = useState(false);
+  const { aiChatEnabled, loading } = useFeatureToggles();
   const [userEmail, setUserEmail] = useState<string>('');
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (user) {
         setUserEmail(user.email || '');
-        if (user.email === 'goodgiftdigital@gmail.com' || user.email === 'bethelincovibetv@gmail.com') {
-          setIsAdmin(true);
-        } else {
-          supabase.from('user_roles').select('role').eq('user_id', user.id).maybeSingle().then(({ data }) => {
-            if (data?.role === 'admin') setIsAdmin(true);
-          });
-        }
       }
     });
   }, []);
 
-  if (!loading && !isEnabled('vixora_ai_studio') && !isEnabled('ggd_ai_chat') && !isAdmin) {
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+        <div className="animate-spin h-8 w-8 border-4 border-orange-500 border-t-transparent rounded-full" />
+      </div>
+    );
+  }
+
+  if (!aiChatEnabled) {
     return (
       <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-6 text-center">
         <div className="max-w-md p-8 rounded-3xl bg-slate-900 border border-white/10 space-y-4 shadow-2xl">

@@ -558,10 +558,14 @@ export async function recordTaskViewSafe(taskId?: string | null): Promise<void> 
   }
 
   const viewerKey = getOrCreateVisitorToken();
-  await callRpc('record_task_view', {
-    p_task_id: taskId,
-    p_viewer_key: viewerKey,
-  }).catch(() => {});
+  try {
+    await callRpc('record_task_view', {
+      p_task_id: taskId,
+      p_viewer_key: viewerKey,
+    });
+  } catch {
+    // Non-blocking view telemetry
+  }
 }
 
 /**
@@ -570,10 +574,14 @@ export async function recordTaskViewSafe(taskId?: string | null): Promise<void> 
  */
 export async function acceptTaskInDatabase(taskId: string, platformUsed?: string): Promise<void> {
   if (!taskId) return;
-  await callRpc('accept_credit_task', {
-    p_task_id: taskId,
-    p_platform_used: platformUsed || null,
-  }).catch(() => {});
+  try {
+    await callRpc('accept_credit_task', {
+      p_task_id: taskId,
+      p_platform_used: platformUsed || null,
+    });
+  } catch {
+    // Non-blocking acceptance persistence
+  }
 }
 
 /**

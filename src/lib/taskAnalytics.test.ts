@@ -1,7 +1,10 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { supabase } from '@/integrations/supabase/client';
+import { callRpc } from './supabaseRpc';
 import {
+  acceptTaskInDatabase,
   buildPublicProfileHref,
   computeClickBreakdown,
   computeFunnelMetrics,
@@ -11,6 +14,7 @@ import {
   isPreviewNavigation,
   isSafeHttpUrl,
   normalizeWebsiteUrl,
+  recordTaskViewSafe,
   resolveDateRangeBounds,
   resolvePublicTaskActor,
   shouldDebounceClick,
@@ -277,5 +281,28 @@ describe('Database Migration Contract Verification', () => {
     expect(creatorFnBody).not.toMatch(/\bemail\b/i);
     expect(creatorFnBody).not.toMatch(/\baccount_number\b/i);
     expect(creatorFnBody).not.toMatch(/\breferral_code\b/i);
+  });
+});
+
+describe('Postgrest Thenable RPC Safety', () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+  });
+
+  it('handles Postgrest thenables lacking .catch without throwing in callRpc, recordTaskViewSafe, and acceptTaskInDatabase', async () => {
+    const thenableOnly = {
+      then: (onFulfilled: (v: { data: null; error: null }) => unknown) =>
+        Promise.resolve({ data: null, error: null }).then(onFulfilled),
+    };
+    const spy = vi.spyOn(supabase, 'rpc').mockReturnValue(thenableOnly as any);
+
+    const resPromise = callRpc('record_task_view', { p_task_id: 'task-1' });
+    expect(typeof resPromise.catch).toBe('function');
+    await expect(resPromise).resolves.toEqual({ data: null, error: null });
+
+    await expect(recordTaskViewSafe('task-1')).resolves.toBeUndefined();
+    await expect(acceptTaskInDatabase('task-1', 'whatsapp')).resolves.toBeUndefined();
+
+    spy.mockRestore();
   });
 });

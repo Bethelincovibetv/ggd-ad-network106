@@ -51,7 +51,7 @@ const DEFAULT_CEO_CONFIG: CeoConfig = {
 
 const AboutPage: React.FC = () => {
   const navigate = useNavigate();
-  const { isEnabled } = useFeatureToggles();
+  const { isEnabled, aiChatEnabled, loading: togglesLoading } = useFeatureToggles();
   const [ceo, setCeo] = useState<CeoConfig>(DEFAULT_CEO_CONFIG);
   const [showFullFlyer, setShowFullFlyer] = useState(false);
   const [showCeoSection, setShowCeoSection] = useState<boolean>(true);
@@ -389,7 +389,7 @@ const AboutPage: React.FC = () => {
               <div className="space-y-2.5 pt-2">
                 <h4 className="text-xs font-black uppercase tracking-wider text-muted-foreground">Core Strategic Focus</h4>
                 <div className="grid sm:grid-cols-2 gap-2.5">
-                  {(isEnabled('blog_creator') || isEnabled('vixora_ai_studio')) && (
+                  {(isEnabled('blog_creator') || (!togglesLoading && aiChatEnabled)) && (
                     <div className="p-3 rounded-xl bg-background border border-border/80 flex items-start gap-2.5 shadow-xs">
                       <div className="p-1.5 rounded-lg bg-orange-500/10 text-orange-600 shrink-0">
                         <Rocket className="h-4 w-4" />

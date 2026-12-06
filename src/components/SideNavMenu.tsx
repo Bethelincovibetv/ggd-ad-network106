@@ -38,12 +38,12 @@ const SideNavMenu = ({ activeTab, onTabChange, isBusiness, isSyndicate, isAdmin,
     onTabChange(id);
     if (isMobile) setOpenMobile(false);
   };
-  const { isEnabled } = useFeatureToggles();
+  const { isEnabled, aiChatEnabled, loading: togglesLoading } = useFeatureToggles();
   const navigate = useNavigate();
 
   const main = [
     ...(isEnabled('nav_home') ? [{ id: 'ads', icon: LayoutDashboard, label: 'Home' }] : []),
-    ...((isEnabled('vixora_ai_studio') || isEnabled('ggd_ai_chat')) && isEnabled('nav_vixora_ai') ? [{ id: 'vixora-creator', icon: Bot, label: 'Vixora AI Chat' }] : []),
+    ...(!togglesLoading && aiChatEnabled && isEnabled('nav_vixora_ai') ? [{ id: 'vixora-creator', icon: Bot, label: 'Vixora AI Chat' }] : []),
     ...(isEnabled('community_feed') && isEnabled('nav_feed') ? [{ id: 'feed', icon: Sparkles, label: 'Community' }] : []),
     ...(isEnabled('credit_tasks') && isEnabled('nav_credit_tasks') ? [{ id: 'tasks', icon: ClipboardList, label: 'Credit Tasks' }] : []),
     ...(isEnabled('banner_ads') && isEnabled('nav_campaigns') ? [{ id: 'campaigns', icon: BarChart2, label: 'Banner Ads' }] : []),

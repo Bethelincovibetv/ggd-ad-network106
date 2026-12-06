@@ -1269,6 +1269,7 @@ export const FEATURE_NAV_KEYS: Record<string, string[]> = {
   business_directory: ['nav_directory'],
   marketing_apps_marketplace: ['nav_marketplace'],
   vixora_ai_studio: ['nav_vixora_ai'],
+  ggd_ai_chat: ['nav_vixora_ai'],
   chat_and_calls: ['nav_inbox'],
   premium_vip_upgrade: ['nav_premium'],
   save_favorite: ['nav_favorites'],
@@ -1335,6 +1336,29 @@ export const isFeatureEnabled = (
   const menuDef = MENU_TOGGLE_MAP[key];
   if (menuDef) return menuDef.defaultState;
   return def ? def.defaultState : true;
+};
+
+export const AI_CHAT_FEATURE_KEYS = ['vixora_ai_studio', 'vixora_ai', 'ggd_ai_chat'] as const;
+
+/**
+ * Returns true only when Vixora AI Chat / GGD AI Chat is enabled across all
+ * canonical, legacy, and paired chat toggle keys. Disabling ANY of them hides
+ * the AI chat across Dashboard Home, navigation menus, marketplace, and routes.
+ */
+export const isAiChatEnabled = (
+  toggles: Record<string, boolean>
+): boolean => {
+  if (
+    toggles.vixora_ai_studio === false ||
+    toggles.vixora_ai === false ||
+    toggles.ggd_ai_chat === false
+  ) {
+    return false;
+  }
+  return (
+    isFeatureEnabled('vixora_ai_studio', toggles) &&
+    isFeatureEnabled('ggd_ai_chat', toggles)
+  );
 };
 
 /**

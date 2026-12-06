@@ -30,7 +30,7 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
   maxDisplay,
 }) => {
   const navigate = useNavigate();
-  const { isEnabled } = useFeatureToggles();
+  const { isEnabled, aiChatEnabled, loading: togglesLoading } = useFeatureToggles();
   const [activeMarketTab, setActiveMarketTab] = useState<'apps' | 'digital_products' | 'naija_script' | 'vixora_tools' | 'link_shortener'>('apps');
   const [digitalProducts, setDigitalProducts] = useState<DigitalProduct[]>([]);
   const [selectedDigitalProduct, setSelectedDigitalProduct] = useState<DigitalProduct | null>(null);
@@ -42,6 +42,14 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
   const [credits, setCredits] = useState(0);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+
+  const showVixoraToolsTab = !togglesLoading && aiChatEnabled && isEnabled('vixora_tools');
+
+  useEffect(() => {
+    if (!showVixoraToolsTab && activeMarketTab === 'vixora_tools') {
+      setActiveMarketTab('apps');
+    }
+  }, [showVixoraToolsTab, activeMarketTab]);
 
   useEffect(() => {
     fetchData();
@@ -215,7 +223,7 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
             <span>Naija Script & Copy Genius</span>
             <Badge className="bg-amber-400 text-neutral-950 text-[9px] font-black px-1.5 py-0">🇳🇬 AI</Badge>
           </button>
-          {(isEnabled('vixora_ai') || isEnabled('ggd_ai_chat')) && isEnabled('vixora_tools') && (
+          {showVixoraToolsTab && (
             <button
               onClick={() => setActiveMarketTab('vixora_tools')}
               className={`flex-1 min-w-[160px] flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
@@ -354,7 +362,7 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
       )}
 
       {/* When Vixora Tools tab is active on Marketing page */}
-      {pagePlacement === 'marketplace' && activeMarketTab === 'vixora_tools' && (isEnabled('vixora_ai') || isEnabled('ggd_ai_chat')) && isEnabled('vixora_tools') && (
+      {pagePlacement === 'marketplace' && activeMarketTab === 'vixora_tools' && showVixoraToolsTab && (
         <div className="space-y-4 pt-1">
           {/* Vixora Hero Launch Banner */}
           <div className="rounded-3xl bg-gradient-to-r from-orange-600 via-amber-600 to-purple-800 p-6 text-white shadow-xl relative overflow-hidden border border-orange-400/30">

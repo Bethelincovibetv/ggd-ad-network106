@@ -18,12 +18,12 @@ interface TopNavMenuProps {
 }
 
 const TopNavMenu = ({ activeTab, onTabChange, isBusiness: _isBusiness, isSyndicate, isAdmin, isPremium }: TopNavMenuProps) => {
-  const { isEnabled } = useFeatureToggles();
+  const { isEnabled, aiChatEnabled, loading: togglesLoading } = useFeatureToggles();
   const { isVisible: isNavVisible } = useScrollNavVisibility({ resetOnDeps: [activeTab] });
 
   const items = [
     ...(isEnabled('nav_home') ? [{ id: 'ads', icon: LayoutDashboard, label: 'Home', matches: ['ads'] }] : []),
-    ...((isEnabled('vixora_ai_studio') || isEnabled('ggd_ai_chat')) && isEnabled('nav_vixora_ai') ? [{ id: 'vixora-creator', icon: Bot, label: 'Vixora AI Chat', matches: ['vixora-creator', 'vixora', 'creator', 'vixora-studio'] }] : []),
+    ...(!togglesLoading && aiChatEnabled && isEnabled('nav_vixora_ai') ? [{ id: 'vixora-creator', icon: Bot, label: 'Vixora AI Chat', matches: ['vixora-creator', 'vixora', 'creator', 'vixora-studio'] }] : []),
     ...(isEnabled('community_feed') && isEnabled('nav_feed') ? [{ id: 'feed', icon: Sparkles, label: 'Community', matches: ['feed', 'community'] }] : []),
     ...(isEnabled('banner_ads') && isEnabled('nav_campaigns') ? [{ id: 'campaigns', icon: Megaphone, label: 'Advertising', matches: ['campaigns', 'ads-create'] }] : []),
     ...(isEnabled('storefronts') && isEnabled('nav_my_business') ? [{ id: 'my-business', icon: Store, label: 'My Business', matches: ['my-business', 'business', 'growth'] }] : []),

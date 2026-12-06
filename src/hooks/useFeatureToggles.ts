@@ -1,6 +1,10 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import { isFeatureEnabled, FEATURE_REGISTRY_MAP } from '@/lib/featureRegistry';
+import {
+  isFeatureEnabled,
+  isAiChatEnabled,
+  FEATURE_REGISTRY_MAP,
+} from '@/lib/featureRegistry';
 import { safeStorage } from '@/utils/safeStorage';
 
 const CACHE_KEY = 'ggd_feature_toggles_v2';
@@ -9,6 +13,7 @@ const LEGACY_CACHE_KEY = 'ggd_feature_toggles_v1';
 let cache: Record<string, boolean> | null = null;
 let inflight: Promise<Record<string, boolean>> | null = null;
 const listeners = new Set<(m: Record<string, boolean>) => void>();
+let realtimeChannel: ReturnType<typeof supabase.channel> | null = null;
 
 // Clear stale v1 cache once so restored pages aren't hidden by old cached flags
 try {
@@ -46,7 +51,7 @@ const fetchToggles = (): Promise<Record<string, boolean>> => {
           fetchedMap[f.feature_key] = f.is_enabled;
         }
       });
-      cache = { ...existing, ...fetchedMap };
+      cache = { ...fetchedMap };
       safeStorage.setJSON(CACHE_KEY, cache);
       listeners.forEach(l => l({ ...cache! }));
       inflight = null;
@@ -80,9 +85,30 @@ const fetchToggles = (): Promise<Record<string, boolean>> => {
   return inflight;
 };
 
+const ensureRealtimeSubscription = () => {
+  if (realtimeChannel || typeof window === 'undefined') return;
+  try {
+    realtimeChannel = supabase
+      .channel('feature-toggles-live')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'feature_toggles' },
+        (payload: any) => {
+          const row = payload?.new || payload?.old;
+          if (row?.feature_key && typeof row?.is_enabled === 'boolean') {
+            setFeatureToggleLocally(row.feature_key, row.is_enabled);
+          } else {
+            void fetchToggles();
+          }
+        }
+      )
+      .subscribe();
+  } catch {}
+};
+
 export const setFeatureToggleLocally = (key: string, enabled: boolean) => {
   if (!cache) cache = loadCached() || {};
-  cache[key] = enabled;
+  cache = { ...cache, [key]: enabled };
   safeStorage.setJSON(CACHE_KEY, cache);
   listeners.forEach(l => l({ ...cache! }));
 };
@@ -105,8 +131,16 @@ export const useFeatureToggles = () => {
       setLoading(false);
     };
     listeners.add(onUpdate);
+    ensureRealtimeSubscription();
     fetchToggles().then(onUpdate);
-    return () => { listeners.delete(onUpdate); };
+    return () => {
+      listeners.delete(onUpdate);
+      if (listeners.size === 0 && realtimeChannel) {
+        const ch = realtimeChannel;
+        realtimeChannel = null;
+        void supabase.removeChannel(ch);
+      }
+    };
   }, []);
 
   const isEnabled = (key: string): boolean => {
@@ -117,6 +151,7 @@ export const useFeatureToggles = () => {
     return isFeatureEnabled(key, features);
   };
 
-  return { features, isEnabled, loading };
-};
+  const aiChatEnabled = isAiChatEnabled(features);
 
+  return { features, isEnabled, aiChatEnabled, loading };
+};
