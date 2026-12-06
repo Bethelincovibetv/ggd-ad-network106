@@ -13,6 +13,7 @@ import { ensureUserProfileAndReferral } from "@/services/referralService";
 import { syncPendingTransfersForUser } from "@/services/transferService";
 import { getCurrentUser } from "@/services/authService";
 import { safeStorage } from "@/utils/safeStorage";
+import { safeNonNegativeInt } from "@/lib/taskWorkflow";
 
 import MobileFooterMenu from "@/components/MobileFooterMenu";
 import NotificationBell from "@/components/NotificationBell";
@@ -284,8 +285,8 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
             'postgres_changes',
             { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `user_id=eq.${user.id}` },
             (payload: any) => {
-              if (payload.new && typeof payload.new.credits === 'number' && isMounted) {
-                setCredits(payload.new.credits);
+              if (payload.new && payload.new.credits !== undefined && payload.new.credits !== null && isMounted) {
+                setCredits(safeNonNegativeInt(payload.new.credits, 0));
               }
             }
           )
@@ -455,7 +456,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
       if (profile) {
         setAvatarUrl(profile.avatar_url || null);
         setDisplayName(profile.display_name || profile.business_name || user.email || '');
-        setCredits(profile.credits || 10);
+        setCredits(safeNonNegativeInt(profile.credits, 0));
       }
 
       // Check and display activity notifications upon user entry
@@ -1227,7 +1228,9 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
 
       case 'feed':
       case 'community':
-        return isEnabled('community_feed') ? <CommunityFeed onNavigate={handleTabChange} /> : disabled;
+        return isEnabled('community_feed') ? (
+          <CommunityFeed onNavigate={handleTabChange} credits={credits} onCreditsUpdate={setCredits} />
+        ) : disabled;
 
       case 'contact-gain':
       case 'contacts':

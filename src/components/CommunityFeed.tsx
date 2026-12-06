@@ -14,20 +14,24 @@ import {
   MessageCircle, ThumbsUp, X, Palette, Search, Heart,
   Coins, Gift, Youtube, Share2, ArrowRight, ArrowLeft, PenLine, Megaphone, ExternalLink,
   Store, BookOpen, MoreHorizontal, Edit3, Copy, Eye, Crown, ShoppingBag, Reply, Sparkles,
-  ChevronDown, ChevronUp, MessageSquare, CornerDownRight
+  ChevronDown, ChevronUp, MessageSquare, CornerDownRight,
+  CheckCircle, AlertCircle, Briefcase, Clock, Timer, Bell, CheckCheck, Check
 } from 'lucide-react';
 import { toast } from 'sonner';
+import confetti from 'canvas-confetti';
 import { POST_TEMPLATES, TEMPLATE_CATEGORIES, findTemplate, extractHashtags } from '@/lib/postTemplates';
 import EmojiReactionBar from '@/components/EmojiReactionBar';
 import GifPickerPopover from '@/components/chat/GifPickerPopover';
 import { getOrCreateTaskShareUrl } from '@/lib/taskShare';
+import { callRpc } from '@/lib/supabaseRpc';
+import { parseDailyTaskRewardResult } from '@/lib/dailyTaskRewards';
 import { useFeatureToggles } from '@/hooks/useFeatureToggles';
 import { useActivationStatus } from '@/hooks/useActivationStatus';
 import CreditTaskComposer, { type CreditTaskPrefill } from '@/components/feed/CreditTaskComposer';
 import SponsoredAdCard from '@/components/feed/SponsoredAdCard';
 import FeaturedListingCard from '@/components/feed/FeaturedListingCard';
 import YouTubeTaskPlayer, { youtubeId } from '@/components/feed/YouTubeTaskPlayer';
-import { isYouTubeGoal, findGoal } from '@/components/feed/creditTaskGoals';
+import { findGoal } from '@/components/feed/creditTaskGoals';
 import { playRewardSound } from '@/lib/soundEffects';
 import { parseBlogPost, CommunityBlogPostData } from '@/types/blog';
 import BlogFeedCard from '@/components/feed/BlogFeedCard';
@@ -48,6 +52,27 @@ import {
 import SendGiftModal from '@/components/feed/SendGiftModal';
 import SupportersModal from '@/components/feed/SupportersModal';
 import { getPostGifts, PostGiftRecord } from '@/services/postGiftService';
+import TaskProofSubmitDialog from '@/components/taskproof/TaskProofSubmitDialog';
+import TaskWorkstationModal, { AcceptedTaskRecord } from '@/components/TaskWorkstationModal';
+import { Badge } from '@/components/ui/badge';
+import { YouTubeLogo } from '@/components/icons/YouTubeLogo';
+import {
+  MyProofInfo,
+  TASK_WORKFLOW_UPDATED_EVENT,
+  extractYouTubeVideoId,
+  getHoursUntilAutoApprove,
+  getTaskSpotsRemaining,
+  getTaskWorkflowPhase,
+  getYouTubeSubscribeUrl,
+  isYouTubeCreditTask,
+  loadAcceptedTasksFromStorage,
+  mergeAcceptedTaskRecord,
+  notifyTaskWorkflowUpdated,
+  performWorkstationShare,
+  reconcileAcceptedTasks,
+  safeNonNegativeInt,
+  saveAcceptedTasksToStorage,
+} from '@/lib/taskWorkflow';
 
 type FeedFilter = 'all' | 'tasks' | 'featured' | 'products' | 'sponsored' | 'ads' | 'promotions' | 'blogs';
 
@@ -116,13 +141,7 @@ const timeAgo = (iso: string) => {
   return new Date(iso).toLocaleDateString();
 };
 
-// Share destinations reused for Credit Task posts inside the feed.
-const FEED_SHARE_PLATFORMS = [
-  { key: 'whatsapp', label: 'WhatsApp', build: (text: string, url: string) => `https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}` },
-  { key: 'facebook', label: 'Facebook', build: (_t: string, url: string) => `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}` },
-  { key: 'telegram', label: 'Telegram', build: (text: string, url: string) => `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}` },
-  { key: 'twitter', label: 'X / Twitter', build: (text: string, url: string) => `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}` },
-];
+// Rich content renderer preserves active links and hashtags.
 
 // Render content with active hyperlinks and clickable hashtags.
 const RichContent: React.FC<{ text: string; onTagClick: (tag: string) => void; className?: string }> = ({ text, onTagClick, className }) => {
@@ -165,9 +184,15 @@ const RichContent: React.FC<{ text: string; onTagClick: (tag: string) => void; c
 
 interface CommunityFeedProps {
   onNavigate?: (tab: string) => void;
+  credits?: number;
+  onCreditsUpdate?: (newCredits: number) => void;
 }
 
-const CommunityFeed: React.FC<CommunityFeedProps> = ({ onNavigate }) => {
+const CommunityFeed: React.FC<CommunityFeedProps> = ({
+  onNavigate,
+  credits: creditsProp,
+  onCreditsUpdate,
+}) => {
   const { isEnabled } = useFeatureToggles();
   const { requireActivation } = useActivationStatus();
   const [me, setMe] = useState<{ id: string; profile?: PostAuthor } | null>(null);
@@ -180,9 +205,19 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({ onNavigate }) => {
   const [taskComposerOpen, setTaskComposerOpen] = useState(false);
   const [taskPrefill, setTaskPrefill] = useState<CreditTaskPrefill | null>(null);
   const [completedTaskIds, setCompletedTaskIds] = useState<string[]>([]);
-  const [credits, setCredits] = useState(0);
-  const [shareTarget, setShareTarget] = useState<any | null>(null);
-  const [verifyingTaskId, setVerifyingTaskId] = useState<string | null>(null);
+  const [completedAtMap, setCompletedAtMap] = useState<Record<string, string>>({});
+  const [myProofs, setMyProofs] = useState<Record<string, MyProofInfo>>({});
+  const [acceptedTasks, setAcceptedTasks] = useState<Record<string, AcceptedTaskRecord>>({});
+  const [exchangeRate, setExchangeRate] = useState<number>(0.48);
+  const [workstationTask, setWorkstationTask] = useState<any | null>(null);
+  const [proofTask, setProofTask] = useState<any | null>(null);
+  const [ytActiveTask, setYtActiveTask] = useState<any | null>(null);
+  const [ytElapsed, setYtElapsed] = useState(0);
+  const [ytHasSubscribed, setYtHasSubscribed] = useState(false);
+  const [ytHasLiked, setYtHasLiked] = useState(false);
+  const [ytClaiming, setYtClaiming] = useState(false);
+  const [claimingYtTaskId, setClaimingYtTaskId] = useState<string | null>(null);
+  const [credits, setCredits] = useState(() => safeNonNegativeInt(creditsProp, 0));
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerMode, setComposerMode] = useState<'normal' | 'blog'>('normal');
   const [loading, setLoading] = useState(true);
@@ -226,7 +261,49 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({ onNavigate }) => {
     setPosts(prev => prev.map(p => p.id === updatedPost.id ? { ...p, ...updatedPost } : p));
   };
 
+  useEffect(() => {
+    if (typeof creditsProp === 'number' && Number.isFinite(creditsProp)) {
+      setCredits(safeNonNegativeInt(creditsProp, 0));
+    }
+  }, [creditsProp]);
+
+  const updateCreditsBalance = (nextValue: number) => {
+    const safeVal = safeNonNegativeInt(nextValue, credits);
+    setCredits(safeVal);
+    onCreditsUpdate?.(safeVal);
+  };
+
   useEffect(() => { init(); }, []);
+
+  // Keep Community Feed task states synced when actions happen in Task Page or dialogs
+  useEffect(() => {
+    const onWorkflowUpdated = () => {
+      if (me?.id) {
+        loadTasks(me.id);
+      }
+    };
+    window.addEventListener(TASK_WORKFLOW_UPDATED_EVENT, onWorkflowUpdated);
+    return () => window.removeEventListener(TASK_WORKFLOW_UPDATED_EVENT, onWorkflowUpdated);
+  }, [me?.id]);
+
+  // Live countdown timer for YouTube Watch & Subscribe dialog
+  useEffect(() => {
+    if (!ytActiveTask) return;
+    const reqSeconds = parseInt(
+      ytActiveTask.required_watch_seconds || ytActiveTask.description?.match(/(\d+)\s*sec/i)?.[1] || '30',
+      10,
+    );
+    const interval = setInterval(() => {
+      setYtElapsed(prev => {
+        if (prev >= reqSeconds) {
+          clearInterval(interval);
+          return reqSeconds;
+        }
+        return prev + 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [ytActiveTask]);
 
   // Global "Create" button hooks
   useEffect(() => {
@@ -259,7 +336,9 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({ onNavigate }) => {
         .eq('user_id', user.id)
         .maybeSingle();
       setMe({ id: user.id, profile: (profile as any) || undefined });
-      setCredits((profile as any)?.credits || 0);
+      const dbCredits = safeNonNegativeInt((profile as any)?.credits, 0);
+      setCredits(dbCredits);
+      onCreditsUpdate?.(dbCredits);
 
       const { data: roleData } = await supabase.from('user_roles').select('role').eq('user_id', user.id).eq('role', 'admin').maybeSingle();
       setIsAdmin(!!roleData);
@@ -305,88 +384,254 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({ onNavigate }) => {
     setBannerAds(live);
   };
 
-  // Credit Tasks are surfaced inside the community feed while remaining in the
-  // Task Feed. Reuses the existing tasks table / rules (no new task system).
+  const persistAcceptedTask = (userId: string, taskId: string, patch: Partial<AcceptedTaskRecord>) => {
+    setAcceptedTasks(prev => {
+      const next = mergeAcceptedTaskRecord(prev, taskId, patch);
+      saveAcceptedTasksToStorage(userId, next);
+      return next;
+    });
+  };
+
+  // Credit Tasks surfaced in the Community Feed share the exact Task Page engine:
+  // auto-approve 48h expired proofs, load task_completions + task_proof_submissions,
+  // and reconcile accepted in-progress drafts across both views.
   const loadTasks = async (userId?: string) => {
-    if (!userId) { setTaskPosts([]); return; }
-    const { data } = await supabase
-      .from('tasks')
-      .select('*')
-      .eq('is_active', true)
-      .neq('creator_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(30);
-    setTaskPosts(data || []);
-    const { data: comps } = await supabase.from('task_completions').select('task_id').eq('user_id', userId);
-    setCompletedTaskIds((comps || []).map((c: any) => c.task_id));
+    if (!userId) {
+      setTaskPosts([]);
+      setCompletedTaskIds([]);
+      setCompletedAtMap({});
+      setMyProofs({});
+      setAcceptedTasks({});
+      return;
+    }
+
+    const localAccepted = loadAcceptedTasksFromStorage(userId);
+    await callRpc('auto_approve_expired_task_proofs', {});
+
+    const [
+      { data: activeData },
+      { data: comps },
+      { data: proofs },
+      { data: rateRow },
+    ] = await Promise.all([
+      supabase
+        .from('tasks')
+        .select('*')
+        .eq('is_active', true)
+        .neq('creator_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(30),
+      supabase
+        .from('task_completions')
+        .select('task_id, created_at, tasks(*)')
+        .eq('user_id', userId),
+      (supabase.from as any)('task_proof_submissions')
+        .select('id, task_id, status, rejection_reason, proof_url, proof_text, auto_approved, created_at, reviewed_at, expires_at, tasks(*)')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('app_settings')
+        .select('value')
+        .eq('key', 'credit_exchange_rate')
+        .maybeSingle(),
+    ]);
+
+    const parsedRate = Number(rateRow?.value);
+    if (Number.isFinite(parsedRate) && parsedRate > 0) {
+      setExchangeRate(parsedRate);
+    }
+
+    const completedIds: string[] = [];
+    const compAtMap: Record<string, string> = {};
+    const histMap: Record<string, any> = {};
+
+    (comps || []).forEach((c: any) => {
+      if (!c?.task_id) return;
+      completedIds.push(c.task_id);
+      if (c.created_at) compAtMap[c.task_id] = c.created_at;
+      if (c.tasks && c.tasks.creator_id !== userId) histMap[c.task_id] = c.tasks;
+    });
+
+    const pm: Record<string, MyProofInfo> = {};
+    (proofs || []).forEach((p: any) => {
+      if (!p?.task_id) return;
+      pm[p.task_id] = {
+        status: p.status,
+        reason: p.rejection_reason,
+        proofUrl: p.proof_url,
+        proofText: p.proof_text,
+        createdAt: p.created_at,
+        expiresAt: p.expires_at,
+        reviewedAt: p.reviewed_at,
+        autoApproved: p.auto_approved,
+      };
+      if (p.tasks && p.tasks.creator_id !== userId) histMap[p.task_id] = p.tasks;
+    });
+
+    const knownIds = new Set([
+      ...(activeData || []).map((t: any) => t.id),
+      ...Object.keys(histMap),
+    ]);
+    const missingAcceptedIds = Object.keys(localAccepted).filter(
+      (tid) => localAccepted[tid]?.status === 'in_progress' && !knownIds.has(tid),
+    );
+    if (missingAcceptedIds.length > 0) {
+      const { data: extraTasks } = await supabase
+        .from('tasks')
+        .select('*')
+        .in('id', missingAcceptedIds);
+      (extraTasks || []).forEach((t: any) => {
+        if (t?.id && t.creator_id !== userId) histMap[t.id] = t;
+      });
+    }
+
+    const mergedMap = new Map<string, any>();
+    (activeData || []).forEach((t: any) => {
+      if (t?.id) mergedMap.set(t.id, t);
+    });
+    Object.values(histMap).forEach((t: any) => {
+      if (t?.id && !mergedMap.has(t.id)) {
+        mergedMap.set(t.id, t);
+      }
+    });
+
+    const uniqueCompleted = Array.from(new Set(completedIds));
+    setTaskPosts(Array.from(mergedMap.values()));
+    setCompletedTaskIds(uniqueCompleted);
+    setCompletedAtMap(compAtMap);
+    setMyProofs(pm);
+
+    const { synced, changed } = reconcileAcceptedTasks(localAccepted, uniqueCompleted, pm);
+    if (changed) {
+      saveAcceptedTasksToStorage(userId, synced);
+    }
+    setAcceptedTasks(synced);
   };
 
-  // Shared reward path — identical rules to the Task Feed engine.
-  const awardTask = async (task: any): Promise<boolean> => {
-    if (!requireActivation('accept credit tasks & earn rewards')) return false;
+  // Step 1 (Task Page workflow): Accept Task -> validate, prevent duplicates, persist assignment, open Workstation / YouTube modal
+  const acceptTask = async (task: any) => {
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return false;
-    const { error } = await supabase.from('task_completions').insert({ task_id: task.id, user_id: user.id });
-    if (error) {
-      if (error.code === '23505') { toast.info('Already completed!'); return false; }
-      toast.error('Failed to complete task');
-      return false;
+    if (!user) {
+      toast.error('Please sign in to accept tasks.');
+      return;
     }
-    await supabase.from('tasks').update({ completions_count: (task.completions_count || 0) + 1 }).eq('id', task.id);
-    if (task.max_completions && (task.completions_count || 0) + 1 >= task.max_completions) {
-      await supabase.from('tasks').update({ is_active: false }).eq('id', task.id);
+
+    if (!requireActivation('accept credit tasks & earn rewards')) return;
+
+    if (completedTaskIds.includes(task.id) || myProofs[task.id]?.status === 'approved') {
+      toast.info('You have already completed this task!');
+      return;
     }
-    const updated = credits + (task.reward_credits || 0);
-    await supabase.from('profiles').update({ credits: updated }).eq('user_id', user.id);
-    setCredits(updated);
-    setCompletedTaskIds(prev => [...prev, task.id]);
+
+    if (myProofs[task.id]?.status === 'pending') {
+      toast.info('Your proof is already awaiting review.');
+      return;
+    }
+
+    if (!task.is_official && task.creator_id === user.id) {
+      toast.error("You can't complete your own task!");
+      return;
+    }
+
+    const spotsLeft = getTaskSpotsRemaining(task);
+    if (spotsLeft !== null && spotsLeft <= 0) {
+      toast.error('This task has reached its maximum number of completions.');
+      return;
+    }
+
+    if (isYouTubeCreditTask(task)) {
+      setYtActiveTask(task);
+      setYtElapsed(0);
+      setYtHasSubscribed(false);
+      setYtHasLiked(false);
+      return;
+    }
+
+    const existing = acceptedTasks[task.id];
+    persistAcceptedTask(user.id, task.id, {
+      status: existing?.status === 'rejected' ? 'rejected' : 'in_progress',
+      acceptedAt: existing?.acceptedAt || new Date().toISOString(),
+    });
+    notifyTaskWorkflowUpdated(task.id);
+    setWorkstationTask(task);
+  };
+
+  // Step 2 (Task Page workflow): Perform Task via TaskWorkstationModal share triggers
+  const handleWorkstationShare = async (task: any, platformKey: string) => {
+    await performWorkstationShare(task, platformKey, (taskId, usedPlatform) => {
+      if (me?.id) {
+        persistAcceptedTask(me.id, taskId, { platformUsed: usedPlatform });
+        notifyTaskWorkflowUpdated(taskId);
+      }
+    });
+  };
+
+  // Step 3 (Task Page workflow): Transition from Workstation -> Screenshot Proof Submission Dialog
+  const handleOpenProofFromWorkstation = (task: any) => {
+    if (!requireActivation('submit credit task proofs')) return;
+    setWorkstationTask(null);
+    setProofTask(task);
+  };
+
+  const handleYouTubeSubscribeClick = (task: any) => {
+    const subUrl = getYouTubeSubscribeUrl(task.share_url, task.channel_url);
+    window.open(subUrl, '_blank', 'noopener,noreferrer');
+    setYtHasSubscribed(true);
     playRewardSound();
-    toast.success(`🎉 Earned ${task.reward_credits} credits!`);
-    return true;
+    toast.success('🔔 YouTube channel opened! Confirm subscription on YouTube to earn your reward.');
   };
 
-  // YouTube / website tasks complete natively in the feed once monitored
-  // requirements (watch duration, completion) are satisfied.
-  const completeInFeedTask = async (task: any) => {
-    setVerifyingTaskId(task.id);
-    await awardTask(task);
-    setVerifyingTaskId(null);
+  const handleYouTubeLikeClick = (task: any) => {
+    const videoUrl = task.share_url || 'https://youtube.com';
+    window.open(videoUrl, '_blank', 'noopener,noreferrer');
+    setYtHasLiked(true);
+    toast.info('👍 Video opened on YouTube. Leave a like and comment!');
   };
 
-  // Same share → verify → reward flow used by the Task Feed.
-  const startTaskVerification = async (task: any, platformKey: string) => {
-    if (!requireActivation('accept & submit credit tasks')) return;
-    const platform = FEED_SHARE_PLATFORMS.find(p => p.key === platformKey);
-    setShareTarget(null);
-    if (!platform) return;
-    const smartUrl = (await getOrCreateTaskShareUrl(task.id)) || task.share_url || '';
-    const text = `${task.title}${task.description ? ` — ${task.description}` : ''}`;
-    window.open(platform.build(text, smartUrl), '_blank', 'noopener,noreferrer');
+  // Server-side atomic completion RPC for self-verifying YouTube tasks (identical to Task Page)
+  const completeYouTubeTask = async (task: any, fromModal = false) => {
+    if (!requireActivation('accept credit tasks & earn rewards')) return;
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      toast.error('Please sign in to claim this task reward.');
+      return;
+    }
+    if (fromModal) setYtClaiming(true);
+    else setClaimingYtTaskId(task.id);
 
-    setVerifyingTaskId(task.id);
-    toast.info('⏳ Sharing... Verifying in 15 seconds. Stay on the share page!', { duration: 15000 });
-    setTimeout(async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { setVerifyingTaskId(null); return; }
-      const { error } = await supabase.from('task_completions').insert({ task_id: task.id, user_id: user.id });
+    try {
+      const { data, error } = await callRpc<any>('complete_credit_task', {
+        p_task_id: task.id,
+      });
       if (error) {
-        setVerifyingTaskId(null);
-        if (error.code === '23505') { toast.info('Already completed!'); return; }
-        toast.error('Failed to complete task');
+        toast.error(error.message || 'Could not claim the task reward.');
         return;
       }
-      await supabase.from('tasks').update({ completions_count: (task.completions_count || 0) + 1 }).eq('id', task.id);
-      if (task.max_completions && (task.completions_count || 0) + 1 >= task.max_completions) {
-        await supabase.from('tasks').update({ is_active: false }).eq('id', task.id);
+      const result = parseDailyTaskRewardResult(data);
+      if (!result.success) {
+        toast.info(result.error);
+        return;
       }
-      const updated = credits + (task.reward_credits || 0);
-      await supabase.from('profiles').update({ credits: updated }).eq('user_id', user.id);
-      setCredits(updated);
-      setCompletedTaskIds(prev => [...prev, task.id]);
-      setVerifyingTaskId(null);
-      toast.success(`🎉 Earned ${task.reward_credits} credits!`);
-      loadTasks(user.id);
-    }, 15000);
+
+      const nextBalance = safeNonNegativeInt(
+        result.newBalance,
+        safeNonNegativeInt(credits, 0) + result.creditsAwarded,
+      );
+      updateCreditsBalance(nextBalance);
+      setCompletedTaskIds(prev => Array.from(new Set([...prev, task.id])));
+      persistAcceptedTask(user.id, task.id, { status: 'completed' });
+      playRewardSound();
+      try { confetti({ particleCount: 75, spread: 65, origin: { y: 0.6 } }); } catch {}
+      toast.success(`🎉 +${result.creditsAwarded} Credits added to your balance!`);
+      if (fromModal) setYtActiveTask(null);
+      notifyTaskWorkflowUpdated(task.id);
+      await loadTasks(user.id);
+    } catch (err: any) {
+      toast.error(err.message || 'Could not claim reward');
+    } finally {
+      if (fromModal) setYtClaiming(false);
+      else setClaimingYtTaskId(null);
+    }
   };
 
   const loadFeed = async (userId?: string) => {
@@ -1078,7 +1323,7 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({ onNavigate }) => {
                 currentUserCredits={credits}
                 currentUserName={myName}
                 currentUserAvatar={myAvatar}
-                onCreditsUpdated={(newBal) => setCredits(newBal)}
+                onCreditsUpdated={(newBal) => updateCreditsBalance(newBal)}
                 onNavigateToFunding={() => onNavigate?.('funding')}
                 onReact={react}
                 onDelete={deletePost}
@@ -1102,13 +1347,20 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({ onNavigate }) => {
           <TaskFeedCard
             key={`task-${item.data.id}`}
             task={item.data}
-            completed={completedTaskIds.includes(item.data.id)}
-            verifying={verifyingTaskId === item.data.id}
-            onStart={(t) => {
-              if (!requireActivation('accept credit tasks & earn rewards')) return;
-              setShareTarget(t);
+            currentUserId={me?.id || null}
+            completed={completedTaskIds.includes(item.data.id) || myProofs[item.data.id]?.status === 'approved'}
+            completedAtIso={completedAtMap[item.data.id] || myProofs[item.data.id]?.reviewedAt || null}
+            proofInfo={myProofs[item.data.id]}
+            acceptedRecord={acceptedTasks[item.data.id]}
+            exchangeRate={exchangeRate}
+            claimingYt={claimingYtTaskId === item.data.id}
+            onAccept={acceptTask}
+            onOpenWorkstation={(t) => setWorkstationTask(t)}
+            onOpenSubmitProof={(t) => {
+              if (!requireActivation('submit credit task proofs')) return;
+              setProofTask(t);
             }}
-            onNativeComplete={completeInFeedTask}
+            onNativeYouTubeComplete={(t) => completeYouTubeTask(t, false)}
           />
         ))
       )}
@@ -1119,30 +1371,180 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({ onNavigate }) => {
         onClose={() => setTaskComposerOpen(false)}
         credits={credits}
         prefill={taskPrefill}
-        onCreated={(c) => { setCredits(c); init(); }}
+        onCreated={(c) => { updateCreditsBalance(c); notifyTaskWorkflowUpdated(); init(); }}
       />
 
-      {/* Share platform picker for credit tasks opened from the feed */}
-      <Dialog open={!!shareTarget} onOpenChange={(o) => !o && setShareTarget(null)}>
-        <DialogContent className="max-w-sm">
-          <div className="space-y-3">
-            <div>
-              <p className="text-sm font-bold text-foreground">Share to earn</p>
-              <p className="text-[11px] text-muted-foreground">{shareTarget?.title}</p>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {FEED_SHARE_PLATFORMS.map(p => (
-                <Button
-                  key={p.key}
-                  variant="outline"
-                  className="h-11 rounded-xl text-xs font-bold"
-                  onClick={() => startTaskVerification(shareTarget, p.key)}
-                >
-                  <Share2 className="h-4 w-4 mr-1.5" />{p.label}
-                </Button>
-              ))}
-            </div>
-          </div>
+      {/* Task Page Dedicated Job Workstation Modal */}
+      <TaskWorkstationModal
+        task={workstationTask}
+        isOpen={!!workstationTask}
+        onClose={() => setWorkstationTask(null)}
+        onSubmitProof={handleOpenProofFromWorkstation}
+        onShare={handleWorkstationShare}
+        exchangeRate={exchangeRate}
+        taskState={workstationTask ? acceptedTasks[workstationTask.id] : undefined}
+      />
+
+      {/* Task Page Screenshot Proof Submission Dialog */}
+      <TaskProofSubmitDialog
+        task={proofTask}
+        onClose={() => setProofTask(null)}
+        onSubmitted={(id) => {
+          const nowIso = new Date().toISOString();
+          const expiresIso = new Date(Date.now() + 48 * 3600 * 1000).toISOString();
+          setMyProofs(prev => ({
+            ...prev,
+            [id]: {
+              ...prev[id],
+              status: 'pending',
+              reason: null,
+              createdAt: nowIso,
+              expiresAt: expiresIso,
+            },
+          }));
+          if (me?.id) {
+            persistAcceptedTask(me.id, id, {
+              status: 'submitted',
+              submittedAt: nowIso,
+              rejectionReason: undefined,
+            });
+          }
+          notifyTaskWorkflowUpdated(id);
+          loadTasks(me?.id);
+        }}
+      />
+
+      {/* Task Page Dedicated YouTube Watch & Subscribe Modal */}
+      <Dialog open={!!ytActiveTask} onOpenChange={o => { if (!o) setYtActiveTask(null); }}>
+        <DialogContent className="max-w-md p-0 overflow-hidden rounded-3xl border border-red-500/30 bg-card shadow-2xl">
+          {ytActiveTask && (() => {
+            const ytId = extractYouTubeVideoId(ytActiveTask.share_url);
+            const reqSeconds = parseInt(
+              ytActiveTask.required_watch_seconds || ytActiveTask.description?.match(/(\d+)\s*sec/i)?.[1] || '30',
+              10,
+            );
+            const isWatchComplete = ytElapsed >= reqSeconds;
+            const canClaim = isWatchComplete || ytHasSubscribed;
+            const progressPercent = Math.min(100, Math.round((ytElapsed / Math.max(1, reqSeconds)) * 100));
+
+            return (
+              <div className="flex flex-col">
+                <div className="bg-gradient-to-r from-red-600 via-rose-600 to-red-700 text-white p-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="bg-white/20 p-1.5 rounded-xl backdrop-blur-xs">
+                        <YouTubeLogo className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <h3 className="text-sm font-bold leading-tight">YouTube Growth Task</h3>
+                        <p className="text-[11px] text-white/80">Watch, Subscribe & Earn Credits</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 bg-white/20 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/20">
+                      <Coins className="h-3.5 w-3.5 text-yellow-300" />
+                      <span className="text-xs font-bold text-white">+{ytActiveTask.reward_credits} Credits</span>
+                    </div>
+                  </div>
+                  <p className="text-xs font-semibold text-white/95 mt-2 line-clamp-1">{ytActiveTask.title}</p>
+                </div>
+
+                <div className="relative aspect-video w-full bg-black">
+                  {ytId ? (
+                    <iframe
+                      src={`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=1&rel=0&modestbranding=1&enablejsapi=1`}
+                      title={ytActiveTask.title}
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                      allowFullScreen
+                      className="w-full h-full border-0"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center text-muted-foreground p-4 text-center">
+                      <YouTubeLogo className="h-10 w-10 mb-2 opacity-50" />
+                      <p className="text-xs">Direct YouTube Link</p>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => window.open(ytActiveTask.share_url, '_blank', 'noopener,noreferrer')}
+                        className="mt-2 text-xs h-8 gap-1.5 text-white bg-white/10 hover:bg-white/20"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Open on YouTube
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-4 space-y-3.5 bg-card">
+                  <div className="bg-muted/40 rounded-2xl p-3 border border-border/50">
+                    <div className="flex items-center justify-between text-xs mb-1.5">
+                      <span className="font-semibold text-foreground flex items-center gap-1.5">
+                        <Timer className={`h-3.5 w-3.5 ${isWatchComplete ? 'text-emerald-500' : 'text-red-500 animate-pulse'}`} />
+                        Watch Progress: {ytElapsed}s / {reqSeconds}s
+                      </span>
+                      <span className={`font-bold ${isWatchComplete ? 'text-emerald-600' : 'text-muted-foreground'}`}>
+                        {isWatchComplete ? '✓ Watch Met' : `${reqSeconds - ytElapsed}s left`}
+                      </span>
+                    </div>
+                    <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
+                      <div
+                        className={`h-full transition-all duration-300 ${isWatchComplete ? 'bg-emerald-500' : 'bg-red-500'}`}
+                        style={{ width: `${progressPercent}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      type="button"
+                      onClick={() => handleYouTubeSubscribeClick(ytActiveTask)}
+                      className={`h-11 rounded-2xl font-bold text-xs gap-1.5 transition-all shadow-xs ${
+                        ytHasSubscribed
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                          : 'bg-red-600 hover:bg-red-700 text-white shadow-red-600/20'
+                      }`}
+                    >
+                      <YouTubeLogo className="h-4 w-4" />
+                      {ytHasSubscribed ? (
+                        <span className="flex items-center gap-1"><CheckCheck className="h-3.5 w-3.5" /> Subscribed ✓</span>
+                      ) : (
+                        <span className="flex items-center gap-1"><Bell className="h-3.5 w-3.5 animate-bounce" /> Subscribe</span>
+                      )}
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => handleYouTubeLikeClick(ytActiveTask)}
+                      className={`h-11 rounded-2xl font-bold text-xs gap-1.5 transition-all ${
+                        ytHasLiked ? 'border-blue-500/50 text-blue-600 bg-blue-50/50 dark:bg-blue-950/20' : ''
+                      }`}
+                    >
+                      <ThumbsUp className={`h-4 w-4 ${ytHasLiked ? 'text-blue-600 fill-blue-600' : 'text-muted-foreground'}`} />
+                      {ytHasLiked ? 'Liked & Commented ✓' : 'Like & Comment'}
+                    </Button>
+                  </div>
+
+                  <Button
+                    disabled={!canClaim || ytClaiming}
+                    onClick={() => completeYouTubeTask(ytActiveTask, true)}
+                    className={`w-full h-12 rounded-2xl font-bold text-sm shadow-md transition-all ${
+                      canClaim
+                        ? 'bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white shadow-emerald-500/25'
+                        : 'bg-muted text-muted-foreground cursor-not-allowed'
+                    }`}
+                  >
+                    {ytClaiming ? (
+                      <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Claiming Credits...</>
+                    ) : canClaim ? (
+                      <><Sparkles className="h-4 w-4 mr-2" /> Claim +{ytActiveTask.reward_credits} Credits Reward</>
+                    ) : (
+                      <>Watch {reqSeconds - ytElapsed}s or Click Subscribe to Unlock</>
+                    )}
+                  </Button>
+                </div>
+              </div>
+            );
+          })()}
         </DialogContent>
       </Dialog>
 
@@ -1188,40 +1590,168 @@ interface PostCardProps {
 
 interface TaskFeedCardProps {
   task: any;
+  currentUserId: string | null;
   completed: boolean;
-  verifying: boolean;
-  onStart: (task: any) => void;
-  /** Called when native in-feed requirements (watch duration) are met. */
-  onNativeComplete?: (task: any) => void;
+  completedAtIso?: string | null;
+  proofInfo?: MyProofInfo;
+  acceptedRecord?: AcceptedTaskRecord;
+  exchangeRate: number;
+  claimingYt: boolean;
+  onAccept: (task: any) => void;
+  onOpenWorkstation: (task: any) => void;
+  onOpenSubmitProof: (task: any) => void;
+  onNativeYouTubeComplete: (task: any) => void;
 }
 
-const TaskFeedCard: React.FC<TaskFeedCardProps> = ({ task, completed, verifying, onStart, onNativeComplete }) => {
+const TaskFeedCard: React.FC<TaskFeedCardProps> = ({
+  task,
+  currentUserId,
+  completed,
+  completedAtIso,
+  proofInfo,
+  acceptedRecord,
+  exchangeRate,
+  claimingYt,
+  onAccept,
+  onOpenWorkstation,
+  onOpenSubmitProof,
+  onNativeYouTubeComplete,
+}) => {
   const vid = task.share_url ? youtubeId(task.share_url) : null;
-  const isYouTube = (isYouTubeGoal(task.task_type) || !!vid) && !!vid;
+  const isYouTubeTask = isYouTubeCreditTask(task);
   const goal = findGoal(task.task_type);
   const needSecs = requiredWatchSeconds(task);
   const [eligible, setEligible] = React.useState(false);
+  const [copiedText, setCopiedText] = React.useState(false);
+
+  const phase = getTaskWorkflowPhase(
+    task,
+    currentUserId,
+    completed ? [task.id] : [],
+    proofInfo ? { [task.id]: proofInfo } : {},
+    acceptedRecord ? { [task.id]: acceptedRecord } : {},
+  );
+  const isPendingReview = phase === 'pending_review';
+  const isRejected = phase === 'rejected';
+  const isInProgress = phase === 'in_progress';
+  const spotsLeft = getTaskSpotsRemaining(task);
+  const hoursUntilAutoApprove = getHoursUntilAutoApprove(proofInfo?.expiresAt);
+  const rewardCredits = safeNonNegativeInt(task.reward_credits, 5);
+  const rewardNaira = rewardCredits * (exchangeRate || 0.48);
+
+  const handleCopyDescription = () => {
+    const text = [task.title, task.description, task.share_url].filter(Boolean).join('\n\n');
+    navigator.clipboard.writeText(text);
+    setCopiedText(true);
+    toast.success('📋 Task copy text copied to clipboard!');
+    setTimeout(() => setCopiedText(false), 2500);
+  };
+
   return (
-    <Card className="border border-green-500/30 shadow-sm overflow-hidden rounded-xl">
+    <Card
+      className={`shadow-sm overflow-hidden rounded-xl border ${
+        completed
+          ? 'border-emerald-500/35'
+          : isRejected
+          ? 'border-red-500/40'
+          : isInProgress || isPendingReview
+          ? 'border-amber-500/40'
+          : isYouTubeTask
+          ? 'border-red-500/30'
+          : 'border-orange-500/30'
+      }`}
+    >
       <CardContent className="p-0">
-        <div className="px-3 pt-3 pb-2 flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-green-500 to-emerald-600 flex items-center justify-center">
-            {isYouTube ? <Youtube className="h-4 w-4 text-white" /> : <Gift className="h-4 w-4 text-white" />}
+        {/* Header with Task Page status indicator */}
+        <div className="px-3.5 pt-3.5 pb-2 flex items-start gap-2.5">
+          <div
+            className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${
+              completed
+                ? 'bg-emerald-500/15 text-emerald-500'
+                : isRejected
+                ? 'bg-red-500/15 text-red-500'
+                : isInProgress || isPendingReview
+                ? 'bg-amber-500/15 text-amber-500'
+                : isYouTubeTask
+                ? 'bg-red-500/15 text-red-500'
+                : 'bg-gradient-to-br from-orange-500 to-amber-600 text-white'
+            }`}
+          >
+            {completed ? (
+              <CheckCircle className="h-4 w-4" />
+            ) : isRejected ? (
+              <AlertCircle className="h-4 w-4" />
+            ) : isInProgress || isPendingReview ? (
+              <Briefcase className="h-4 w-4" />
+            ) : isYouTubeTask ? (
+              <Youtube className="h-4 w-4" />
+            ) : (
+              <Gift className="h-4 w-4" />
+            )}
           </div>
+
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5">
-              <p className="font-bold text-[13px] truncate">{task.title}</p>
-              <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-green-500/15 text-green-600 shrink-0">EARN CREDITS</span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <p className="font-bold text-[13px] text-foreground leading-tight break-words">
+                {task.title}
+              </p>
+              <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-green-500/15 text-green-600 dark:text-green-400 shrink-0">
+                EARN CREDITS
+              </span>
             </div>
-            <p className="text-[11px] text-muted-foreground">
-              {timeAgo(task.created_at)} · +{task.reward_credits} credits{goal ? ` · ${goal.label}` : ''}
-            </p>
+            <div className="flex items-center flex-wrap gap-2 mt-1 text-[11px] text-muted-foreground tabular-nums">
+              <span>{timeAgo(task.created_at)}</span>
+              <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                +{rewardCredits} cr (₦{rewardNaira.toLocaleString()})
+              </span>
+              {goal && <span>· {goal.label}</span>}
+              {spotsLeft !== null && !completed && !isPendingReview && (
+                <span className="text-[10px] bg-muted/60 px-2 py-0.5 rounded-full">
+                  {spotsLeft} spot{spotsLeft !== 1 ? 's' : ''} left
+                </span>
+              )}
+            </div>
           </div>
+
+          {completed ? (
+            <Badge className="bg-emerald-500/15 text-emerald-500 border-emerald-500/30 shrink-0 text-[11px] font-semibold">
+              Done ✓
+            </Badge>
+          ) : isPendingReview ? (
+            <Badge className="bg-amber-500/15 text-amber-500 border-amber-500/30 shrink-0 text-[11px] font-semibold">
+              Under review ⏳
+            </Badge>
+          ) : isInProgress ? (
+            <Badge className="bg-amber-500/15 text-amber-500 border-amber-500/30 shrink-0 text-[11px] font-semibold">
+              ⏳ In Progress
+            </Badge>
+          ) : null}
         </div>
+
+        {/* Description / Ad Copy */}
         {task.description && (
-          <p className="px-3 pb-2 text-[14px] whitespace-pre-wrap break-words leading-snug">{task.description}</p>
+          <div className="mx-3.5 mb-2.5 bg-muted/40 rounded-xl p-2.5 border border-border/40 space-y-1.5">
+            <p className="text-[12.5px] whitespace-pre-wrap break-words leading-snug text-foreground">
+              {task.description}
+            </p>
+            <div className="flex items-center justify-between pt-1 border-t border-border/30">
+              <span className="text-[9.5px] text-muted-foreground">Promotion text copy</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-6 text-[10px] px-2 text-purple-600 hover:text-purple-700 bg-purple-500/10 hover:bg-purple-500/20 rounded-md font-semibold"
+                onClick={handleCopyDescription}
+              >
+                {copiedText ? <Check className="h-3 w-3 mr-1 text-green-600" /> : <Copy className="h-3 w-3 mr-1" />}
+                {copiedText ? 'Copied!' : 'Copy Text'}
+              </Button>
+            </div>
+          </div>
         )}
-        {isYouTube && vid ? (
+
+        {/* Media: inline YouTube player when video ID exists, else flyer image */}
+        {isYouTubeTask && vid ? (
           <YouTubeTaskPlayer
             videoId={vid}
             requiredSeconds={needSecs}
@@ -1229,22 +1759,192 @@ const TaskFeedCard: React.FC<TaskFeedCardProps> = ({ task, completed, verifying,
             onEligible={() => setEligible(true)}
           />
         ) : task.flyer_url ? (
-          <img loading="lazy" src={task.flyer_url} alt={task.title} className="w-full max-h-[420px] object-cover" />
+          <img
+            loading="lazy"
+            src={task.flyer_url}
+            alt={task.title}
+            className="w-full max-h-[420px] object-cover"
+          />
         ) : null}
-        <div className="p-3">
-          <Button
-            className="w-full h-11 rounded-xl bg-gradient-to-r from-green-500 to-emerald-600 font-bold"
-            disabled={completed || verifying || (isYouTube && !eligible)}
-            onClick={() => (isYouTube ? onNativeComplete?.(task) : onStart(task))}
-          >
-            {completed
-              ? '✅ Completed'
-              : verifying
-                ? <><Loader2 className="h-4 w-4 mr-1 animate-spin" />Verifying…</>
-                : isYouTube && !eligible
-                  ? <><Youtube className="h-4 w-4 mr-1.5" />Watch {needSecs}s to unlock reward</>
-                  : <><Coins className="h-4 w-4 mr-1.5" />Claim {task.reward_credits} credits</>}
-          </Button>
+
+        {/* Task Page Exact Workflow Actions */}
+        <div className="p-3.5 space-y-2.5">
+          {completed ? (
+            <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.08] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex items-center gap-1.5 text-emerald-500 font-semibold tabular-nums">
+                <CheckCircle className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  +{rewardCredits} cr (₦{rewardNaira.toLocaleString()}) credited
+                  {proofInfo?.autoApproved ? ' · Auto-approved (48h)' : ' · Verified'}
+                </span>
+              </div>
+              {completedAtIso && (
+                <span className="text-[10px] text-muted-foreground tabular-nums">
+                  {new Date(completedAtIso).toLocaleDateString()}
+                </span>
+              )}
+            </div>
+          ) : isPendingReview ? (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.08] p-2.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-1.5 text-amber-500 font-semibold min-w-0">
+                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">
+                    {hoursUntilAutoApprove !== null
+                      ? `Awaiting review · Auto-approves in ${hoursUntilAutoApprove}h`
+                      : 'Proof submitted — awaiting creator or 48h auto-approval'}
+                  </span>
+                </div>
+                <span className="text-[10.5px] font-bold text-amber-500 tabular-nums shrink-0">
+                  +{rewardCredits} cr (₦{rewardNaira.toLocaleString()}) clearing
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1 border-t border-amber-500/20">
+                <div className="flex items-center gap-2 min-w-0">
+                  {proofInfo?.proofUrl && (
+                    <a
+                      href={proofInfo.proofUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-600 dark:text-amber-300 hover:underline shrink-0"
+                    >
+                      <Eye className="h-3 w-3" />
+                      View Screenshot
+                    </a>
+                  )}
+                  {proofInfo?.createdAt && (
+                    <span className="text-[10px] text-muted-foreground tabular-nums truncate">
+                      Sent {new Date(proofInfo.createdAt).toLocaleDateString()}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenWorkstation(task)}
+                  className="text-[11px] text-orange-500 hover:underline font-semibold shrink-0"
+                >
+                  View Kit
+                </button>
+              </div>
+            </div>
+          ) : isRejected ? (
+            <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 space-y-2.5">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="h-4 w-4 text-red-500 shrink-0 mt-0.5" />
+                <div className="text-xs text-red-600 dark:text-red-300 leading-relaxed min-w-0">
+                  <p className="font-bold text-red-500">Proof Rejected</p>
+                  <p className="mt-0.5 break-words">
+                    {proofInfo?.reason || 'Not valid. Please share again and submit a clearer screenshot.'}
+                  </p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => onOpenSubmitProof(task)}
+                  className="w-full min-h-[42px] rounded-xl bg-gradient-to-r from-red-500 to-orange-600 hover:from-red-600 hover:to-orange-700 text-white font-bold text-xs shadow-md"
+                >
+                  🔄 Re-submit Proof
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onOpenWorkstation(task)}
+                  className="w-full min-h-[42px] rounded-xl border-border text-xs font-semibold"
+                >
+                  <Briefcase className="h-3.5 w-3.5 mr-1.5 text-orange-500 shrink-0" />
+                  Open Workstation
+                </Button>
+              </div>
+            </div>
+          ) : isInProgress ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => onOpenSubmitProof(task)}
+                className="w-full min-h-[44px] rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 text-white font-bold text-xs shadow-md shadow-orange-500/20"
+              >
+                📸 Submit Proof
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => onOpenWorkstation(task)}
+                className="w-full min-h-[44px] rounded-xl border-border bg-muted/30 hover:bg-muted text-foreground font-semibold text-xs"
+              >
+                <Briefcase className="h-3.5 w-3.5 mr-1.5 text-orange-500 shrink-0" />
+                Open Workstation
+              </Button>
+            </div>
+          ) : isYouTubeTask && vid ? (
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Button
+                type="button"
+                className="flex-1 h-11 rounded-xl bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white font-bold text-xs"
+                disabled={claimingYt || !eligible || (spotsLeft !== null && spotsLeft <= 0)}
+                onClick={() => onNativeYouTubeComplete(task)}
+              >
+                {claimingYt ? (
+                  <><Loader2 className="h-4 w-4 mr-1.5 animate-spin" />Claiming...</>
+                ) : !eligible ? (
+                  <><Youtube className="h-4 w-4 mr-1.5" />Watch {needSecs}s to unlock reward</>
+                ) : (
+                  <><Coins className="h-4 w-4 mr-1.5" />Claim +{rewardCredits} Credits</>
+                )}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 rounded-xl text-xs font-semibold shrink-0"
+                disabled={spotsLeft !== null && spotsLeft <= 0}
+                onClick={() => onAccept(task)}
+              >
+                <YouTubeLogo className="h-3.5 w-3.5 mr-1.5" />
+                Watch & Subscribe
+              </Button>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              disabled={spotsLeft !== null && spotsLeft <= 0}
+              onClick={() => onAccept(task)}
+              className={`w-full min-h-[44px] rounded-xl text-white font-bold text-xs shadow-md transition ${
+                isYouTubeTask
+                  ? 'bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 shadow-red-500/20'
+                  : 'bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 shadow-orange-500/20'
+              }`}
+            >
+              {spotsLeft !== null && spotsLeft <= 0 ? (
+                'All Spots Filled'
+              ) : isYouTubeTask ? (
+                <span className="flex items-center gap-1.5">
+                  <YouTubeLogo className="h-3.5 w-3.5" />
+                  Watch & Subscribe
+                </span>
+              ) : (
+                <>👉 Accept Task</>
+              )}
+            </Button>
+          )}
+
+          {task.share_url && !isYouTubeTask && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="w-full h-7 text-[10px] rounded-full"
+              onClick={async () => {
+                const u = await getOrCreateTaskShareUrl(task.id);
+                if (u) window.open(`/s/${u.split('/').pop()?.split('?')[0]}`, '_blank');
+              }}
+            >
+              <Eye className="h-3 w-3 mr-1" />Preview Share Page
+            </Button>
+          )}
         </div>
       </CardContent>
     </Card>

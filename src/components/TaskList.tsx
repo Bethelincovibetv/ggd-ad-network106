@@ -28,6 +28,23 @@ import { useActivationStatus } from "@/hooks/useActivationStatus";
 import flyerYtBoost from '@/assets/images/flyer_yt_boost_1789298427901.jpg';
 import { CREDIT_TASK_GOALS, findGoal, isYouTubeGoal } from '@/components/feed/creditTaskGoals';
 import { parseDailyTaskRewardResult } from '@/lib/dailyTaskRewards';
+import {
+  MyProofInfo,
+  TASK_WORKFLOW_UPDATED_EVENT,
+  computeSafeCreditDeduction,
+  extractYouTubeVideoId,
+  getHoursUntilAutoApprove,
+  getTaskSpotsRemaining,
+  getYouTubeSubscribeUrl,
+  isYouTubeCreditTask,
+  loadAcceptedTasksFromStorage,
+  mergeAcceptedTaskRecord,
+  notifyTaskWorkflowUpdated,
+  performWorkstationShare,
+  reconcileAcceptedTasks,
+  safeNonNegativeInt,
+  saveAcceptedTasksToStorage,
+} from '@/lib/taskWorkflow';
 
 interface TaskListProps {
   onCreditsUpdate: (newCredits: number) => void;
@@ -36,17 +53,6 @@ interface TaskListProps {
 }
 
 type TaskType = 'flyer_link' | 'description' | 'share' | 'youtube' | 'social';
-
-type MyProofInfo = {
-  status: string;
-  reason?: string | null;
-  proofUrl?: string | null;
-  proofText?: string | null;
-  createdAt?: string;
-  expiresAt?: string;
-  reviewedAt?: string | null;
-  autoApproved?: boolean;
-};
 
 const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
   const { isEnabled } = useFeatureToggles();
@@ -105,16 +111,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     return () => clearInterval(interval);
   }, [ytActiveTask]);
 
-  const extractYouTubeId = (url?: string): string | null => {
-    if (!url) return null;
-    const match = url.match(/(?:youtu\.be\/|v=|\/embed\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})/);
-    return match ? match[1] : null;
-  };
-
-  const getYouTubeSubscribeUrl = (url?: string, channelUrl?: string): string => {
-    const target = channelUrl?.trim() || url?.trim() || 'https://www.youtube.com';
-    return target.includes('?') ? `${target}&sub_confirmation=1` : `${target}?sub_confirmation=1`;
-  };
+  const extractYouTubeId = extractYouTubeVideoId;
 
   const handleYouTubeSubscribeClick = (task: any) => {
     const subUrl = getYouTubeSubscribeUrl(task.share_url, task.channel_url);
@@ -155,13 +152,14 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
         return;
       }
 
-      const updatedCredits = result.newBalance ?? credits + result.creditsAwarded;
+      const updatedCredits = safeNonNegativeInt(result.newBalance, safeNonNegativeInt(credits, 0) + result.creditsAwarded);
       onCreditsUpdate(updatedCredits);
       setCompletions(prev => Array.from(new Set([...prev, task.id])));
       playRewardSound();
       try { confetti({ particleCount: 75, spread: 65, origin: { y: 0.6 } }); } catch {}
       toast.success(`🎉 +${result.creditsAwarded} Credits added to your balance for YouTube engagement!`);
       setYtActiveTask(null);
+      notifyTaskWorkflowUpdated(task.id);
       fetchTasks();
     } catch (err: any) {
       toast.error(err.message || "Could not claim reward");
@@ -170,34 +168,10 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     }
   };
 
-  const getAcceptedStorageKey = (userId: string) => `ggd_accepted_tasks_${userId}`;
-
-  const loadAcceptedTasks = (userId: string): Record<string, AcceptedTaskRecord> => {
-    try {
-      const raw = localStorage.getItem(getAcceptedStorageKey(userId));
-      if (!raw) return {};
-      const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? (parsed as Record<string, AcceptedTaskRecord>) : {};
-    } catch {
-      return {};
-    }
-  };
-
   const persistAcceptedTask = (userId: string, taskId: string, patch: Partial<AcceptedTaskRecord>) => {
     setAcceptedTasks(prev => {
-      const existing = prev[taskId];
-      const nextRecord: AcceptedTaskRecord = {
-        status: existing?.status || 'in_progress',
-        acceptedAt: existing?.acceptedAt || new Date().toISOString(),
-        ...existing,
-        ...patch,
-      };
-      const next = { ...prev, [taskId]: nextRecord };
-      try {
-        localStorage.setItem(getAcceptedStorageKey(userId), JSON.stringify(next));
-      } catch (err) {
-        console.warn('Failed to save accepted task state:', err);
-      }
+      const next = mergeAcceptedTaskRecord(prev, taskId, patch);
+      saveAcceptedTasksToStorage(userId, next);
       return next;
     });
   };
@@ -207,6 +181,11 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     checkBusinessStatus();
     fetchMyShortLinks();
     fetchExchangeRate();
+    const onWorkflowUpdated = () => {
+      fetchTasks();
+    };
+    window.addEventListener(TASK_WORKFLOW_UPDATED_EVENT, onWorkflowUpdated);
+    return () => window.removeEventListener(TASK_WORKFLOW_UPDATED_EVENT, onWorkflowUpdated);
   }, []);
 
   const fetchExchangeRate = async () => {
@@ -237,7 +216,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
     setUid(user.id);
-    const localAccepted = loadAcceptedTasks(user.id);
+    const localAccepted = loadAcceptedTasksFromStorage(user.id);
 
     // Run 48h auto-approval before reading completion & submission records
     await callRpc('auto_approve_expired_task_proofs', {});
@@ -326,36 +305,9 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     setMyProofs(pm);
 
     // Sync database completion and submission status with localStorage accepted state
-    const synced: Record<string, AcceptedTaskRecord> = { ...localAccepted };
-    let changed = false;
-    completedIds.forEach((cid) => {
-      if (synced[cid]?.status !== 'completed') {
-        synced[cid] = { ...(synced[cid] || { acceptedAt: new Date().toISOString() }), status: 'completed' };
-        changed = true;
-      }
-    });
-    Object.entries(pm).forEach(([tid, info]) => {
-      if (info.status === 'approved' && synced[tid]?.status !== 'completed') {
-        synced[tid] = { ...(synced[tid] || { acceptedAt: new Date().toISOString() }), status: 'completed' };
-        changed = true;
-      } else if (info.status === 'pending' && synced[tid]?.status !== 'submitted') {
-        synced[tid] = { ...(synced[tid] || { acceptedAt: new Date().toISOString() }), status: 'submitted' };
-        changed = true;
-      } else if (info.status === 'rejected' && (synced[tid]?.status !== 'rejected' || synced[tid]?.rejectionReason !== info.reason)) {
-        synced[tid] = {
-          ...(synced[tid] || { acceptedAt: new Date().toISOString() }),
-          status: 'rejected',
-          rejectionReason: info.reason || undefined,
-        };
-        changed = true;
-      }
-    });
+    const { synced, changed } = reconcileAcceptedTasks(localAccepted, completedIds, pm);
     if (changed) {
-      try {
-        localStorage.setItem(getAcceptedStorageKey(user.id), JSON.stringify(synced));
-      } catch {
-        // Ignore storage quota errors
-      }
+      saveAcceptedTasksToStorage(user.id, synced);
     }
     setAcceptedTasks(synced);
   };
@@ -409,12 +361,13 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       if (!newTask.share_url.trim()) { toast.error("YouTube URL required"); return; }
     }
 
-    const rewardPerPerson = parseInt(newTask.reward_credits) || 5;
-    const maxPeople = parseInt(newTask.max_completions) || 1;
+    const rewardPerPerson = Math.max(1, safeNonNegativeInt(newTask.reward_credits, 5));
+    const maxPeople = Math.max(1, safeNonNegativeInt(newTask.max_completions, 1));
     const totalCost = rewardPerPerson * maxPeople;
+    const deduction = computeSafeCreditDeduction(credits, totalCost);
 
-    if (credits < totalCost) {
-      toast.error(`Insufficient credits! You need ${totalCost} credits (${rewardPerPerson} × ${maxPeople} people) but have ${credits}.`);
+    if (!deduction.ok) {
+      toast.error(deduction.reason);
       return;
     }
 
@@ -425,11 +378,13 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     const { url: flyerUrl, failed } = await uploadFlyer(user.id);
     if (failed) return; // do not deduct credits if image upload failed
 
-    const newCredits = credits - totalCost;
-    const { error: creditError } = await supabase.from('profiles').update({ credits: newCredits }).eq('user_id', user.id);
+    const { error: creditError } = await supabase
+      .from('profiles')
+      .update({ credits: deduction.nextCredits })
+      .eq('user_id', user.id);
     if (creditError) { toast.error("Failed to deduct credits"); return; }
 
-    const secs = goalMeta?.timed ? Math.max(5, parseInt(newTask.watch_seconds || '30') || 30) : 0;
+    const secs = goalMeta?.timed ? Math.max(5, safeNonNegativeInt(newTask.watch_seconds, 30)) : 0;
     const fullDescription = [newTask.description?.trim(), secs ? `⏱ Watch at least ${secs} seconds to earn.` : '']
       .filter(Boolean).join('\n');
 
@@ -445,18 +400,19 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       flyer_url: goalMeta?.youtube || selectedTaskType === 'youtube' ? (flyerUrl || flyerYtBoost) : (flyerUrl || null),
     }]);
     if (error) {
-      await supabase.from('profiles').update({ credits }).eq('user_id', user.id);
+      await supabase.from('profiles').update({ credits: deduction.current }).eq('user_id', user.id);
       toast.error("Failed to create task");
       return;
     }
 
-    onCreditsUpdate(newCredits);
+    onCreditsUpdate(deduction.nextCredits);
     toast.success(`Task created! ${totalCost} credits deducted (${rewardPerPerson} × ${maxPeople} people).`);
     setNewTask({ title: '', description: '', reward_credits: '5', share_url: '', max_completions: '10', watch_seconds: '30' });
     setFlyerFile(null);
     setFlyerPreview(null);
     setShowCreate(false);
     setSelectedTaskType(null);
+    notifyTaskWorkflowUpdated();
     fetchTasks();
   };
 
@@ -521,8 +477,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     }
 
     // Intercept YouTube Tasks: Launch dedicated interactive Watch & Subscribe player
-    const isYouTubeTask = task.task_type === 'youtube' || task.task_type?.startsWith('youtube') || (task.share_url && (task.share_url.includes('youtube.com') || task.share_url.includes('youtu.be')));
-    if (isYouTubeTask) {
+    if (isYouTubeCreditTask(task)) {
       setYtActiveTask(task);
       setYtElapsed(0);
       setYtHasSubscribed(false);
@@ -542,39 +497,17 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       status: existing?.status === 'rejected' ? 'rejected' : 'in_progress',
       acceptedAt: existing?.acceptedAt || new Date().toISOString(),
     });
+    notifyTaskWorkflowUpdated(task.id);
     setWorkstationTask(task);
   };
 
   const handleWorkstationShare = async (task: any, platformKey: string) => {
-    let smartUrl = task.share_url || '';
-    if (task.share_url) {
-      smartUrl = (await getOrCreateTaskShareUrl(task.id)) || task.share_url;
-    }
-    const text = [task.title, task.description].filter(Boolean).join('\n\n');
-    const fullPayload = smartUrl ? `${text}\n\n${smartUrl}` : text;
-
-    if (uid) {
-      persistAcceptedTask(uid, task.id, { platformUsed: platformKey });
-    }
-
-    if (platformKey === 'whatsapp_status' || platformKey === 'whatsapp') {
-      try {
-        await navigator.clipboard.writeText(fullPayload);
-      } catch {
-        // Optional clipboard copy
+    await performWorkstationShare(task, platformKey, (taskId, usedPlatform) => {
+      if (uid) {
+        persistAcceptedTask(uid, taskId, { platformUsed: usedPlatform });
+        notifyTaskWorkflowUpdated(taskId);
       }
-      const waDeepLink = `whatsapp://send?text=${encodeURIComponent(fullPayload)}`;
-      const link = document.createElement('a');
-      link.href = waDeepLink;
-      link.style.display = 'none';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      toast.success("📲 Opening WhatsApp! Caption & link copied to clipboard for your Status.");
-      return;
-    }
-
-    await openShare(task, platformKey);
+    });
   };
 
   const handleOpenProofFromWorkstation = (task: any) => {
@@ -1497,6 +1430,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
               rejectionReason: undefined,
             });
           }
+          notifyTaskWorkflowUpdated(id);
           fetchTasks();
         }}
       />
@@ -1580,11 +1514,9 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
           const isYouTube = task.task_type === 'youtube' || task.task_type?.startsWith('youtube');
           const isPremium = task.task_type === 'social';
           const isVerifying = verifyingTaskId === task.id;
-          const spotsLeft = task.max_completions ? Math.max(0, task.max_completions - (task.completions_count || 0)) : null;
+          const spotsLeft = getTaskSpotsRemaining(task);
           const isOwner = !!uid && task.creator_id === uid;
-          const hoursUntilAutoApprove = proofInfo?.expiresAt
-            ? Math.max(0, Math.round((new Date(proofInfo.expiresAt).getTime() - Date.now()) / 36e5))
-            : null;
+          const hoursUntilAutoApprove = getHoursUntilAutoApprove(proofInfo?.expiresAt);
           const completedDateIso = completedAtMap[task.id] || proofInfo?.reviewedAt || null;
 
           return (

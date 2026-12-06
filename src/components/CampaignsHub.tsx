@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useMemo, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { safeNonNegativeInt } from "@/lib/taskWorkflow";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -334,7 +335,10 @@ const CampaignsHub: React.FC<CampaignsHubProps> = ({
         setCredits(result.credits);
         onCreditsUpdated?.(result.credits);
       } else if (!isAdmin && !result.alreadyExists) {
-        const nextCredits = Math.max(0, credits - adCostCredits);
+        const nextCredits = safeNonNegativeInt(
+          safeNonNegativeInt(credits, 0) - safeNonNegativeInt(adCostCredits, 0),
+          0,
+        );
         await supabase.from("profiles").update({ credits: nextCredits }).eq("user_id", user.id);
         setCredits(nextCredits);
         onCreditsUpdated?.(nextCredits);

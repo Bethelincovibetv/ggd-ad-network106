@@ -9,6 +9,7 @@ import { Coins, Loader2, Image as ImageIcon, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { CREDIT_TASK_GOALS, findGoal } from './creditTaskGoals';
 import { useActivationStatus } from '@/hooks/useActivationStatus';
+import { computeSafeCreditDeduction, safeNonNegativeInt } from '@/lib/taskWorkflow';
 
 export interface CreditTaskPrefill {
   title?: string;
@@ -59,8 +60,8 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
   }, [open, prefill]);
 
   const active = findGoal(goal);
-  const rewardPerPerson = parseInt(reward) || 5;
-  const maxPeople = parseInt(people) || 1;
+  const rewardPerPerson = Math.max(1, safeNonNegativeInt(reward, 5));
+  const maxPeople = Math.max(1, safeNonNegativeInt(people, 1));
   const totalCost = rewardPerPerson * maxPeople;
 
   const handleFlyerChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -100,8 +101,9 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
     if (goal === 'flyer_link' && !url.trim()) { toast.error('Destination link is required'); return; }
     if (goal === 'description' && !description.trim()) { toast.error('Description / copy text is required'); return; }
     if (goal.startsWith('youtube') && !url.trim()) { toast.error('YouTube URL is required'); return; }
-    if (credits < totalCost) {
-      toast.error(`Insufficient credits! You need ${totalCost} but have ${credits}.`);
+    const deduction = computeSafeCreditDeduction(credits, totalCost);
+    if (!deduction.ok) {
+      toast.error(deduction.reason);
       return;
     }
     const { data: { user } } = await supabase.auth.getUser();
@@ -117,11 +119,13 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
       }
     }
 
-    const newCredits = credits - totalCost;
-    const { error: creditError } = await supabase.from('profiles').update({ credits: newCredits }).eq('user_id', user.id);
+    const { error: creditError } = await supabase
+      .from('profiles')
+      .update({ credits: deduction.nextCredits })
+      .eq('user_id', user.id);
     if (creditError) { setSaving(false); toast.error('Failed to deduct credits'); return; }
 
-    const secs = active?.timed ? Math.max(5, parseInt(watchSeconds) || 30) : 0;
+    const secs = active?.timed ? Math.max(5, safeNonNegativeInt(watchSeconds, 30)) : 0;
     const fullDescription = [description.trim(), secs ? `⏱ Watch at least ${secs} seconds to earn.` : '']
       .filter(Boolean).join('\n');
 
@@ -139,11 +143,11 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
     setSaving(false);
 
     if (error) {
-      await supabase.from('profiles').update({ credits }).eq('user_id', user.id);
+      await supabase.from('profiles').update({ credits: deduction.current }).eq('user_id', user.id);
       toast.error('Failed to create task');
       return;
     }
-    onCreated(newCredits);
+    onCreated(deduction.nextCredits);
     toast.success(`Credit Task published! ${totalCost} credits reserved.`);
     onClose();
   };

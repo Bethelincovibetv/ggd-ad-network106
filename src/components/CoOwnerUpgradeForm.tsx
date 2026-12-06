@@ -10,6 +10,7 @@ import coOwnerBanner from '@/assets/co-owner-banner.jpg';
 import { POPULAR_NIGERIAN_BANKS, findBankCode } from '@/utils/nigerianBanks';
 import { resolveBankAccountPaystack } from '@/utils/paystackBank';
 import { notifyAdminsSystemUpdate } from '@/services/adminNotificationHelper';
+import { computeSafeCreditDeduction } from '@/lib/taskWorkflow';
 
 interface CoOwnerUpgradeFormProps {
   onUpgraded: () => void;
@@ -70,9 +71,18 @@ const CoOwnerUpgradeForm = ({ onUpgraded, credits }: CoOwnerUpgradeFormProps) =>
         }));
       }
       settings?.forEach((s: any) => {
-        if (s.key === 'vendor_upgrade_credits') setCost(parseInt(s.value));
-        if (s.key === 'co_owner_percentage') setPercentage(parseFloat(s.value));
-        if (s.key === 'credit_exchange_rate') setExchangeRate(parseFloat(s.value) || 0.48);
+        if (s.key === 'vendor_upgrade_credits') {
+          const parsed = parseInt(s.value, 10);
+          if (Number.isFinite(parsed) && parsed > 0) setCost(parsed);
+        }
+        if (s.key === 'co_owner_percentage') {
+          const parsed = parseFloat(s.value);
+          if (Number.isFinite(parsed) && parsed > 0) setPercentage(parsed);
+        }
+        if (s.key === 'credit_exchange_rate') {
+          const parsed = parseFloat(s.value);
+          if (Number.isFinite(parsed) && parsed > 0) setExchangeRate(parsed);
+        }
       });
       setLoading(false);
     };
@@ -84,8 +94,9 @@ const CoOwnerUpgradeForm = ({ onUpgraded, credits }: CoOwnerUpgradeFormProps) =>
       toast.error("All bank details are required");
       return;
     }
-    if (credits < cost) {
-      toast.error(`You need ${cost} credits. You have ${credits}.`);
+    const deduction = computeSafeCreditDeduction(credits, cost);
+    if (!deduction.ok) {
+      toast.error(deduction.reason);
       return;
     }
 
@@ -94,17 +105,25 @@ const CoOwnerUpgradeForm = ({ onUpgraded, credits }: CoOwnerUpgradeFormProps) =>
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Not logged in');
 
-      // Deduct credits
-      await supabase.from('profiles').update({ credits: credits - cost }).eq('user_id', user.id);
+      // Deduct credits safely
+      const { error: creditErr } = await supabase
+        .from('profiles')
+        .update({ credits: deduction.nextCredits })
+        .eq('user_id', user.id);
+      if (creditErr) throw creditErr;
 
       // Create application
-      await (supabase.from('co_owner_applications' as any) as any).insert({
+      const { error: appErr } = await (supabase.from('co_owner_applications' as any) as any).insert({
         user_id: user.id,
         bank_name: form.bank_name,
         account_number: form.account_number,
         account_name: form.account_name,
         earning_percentage: percentage,
       });
+      if (appErr) {
+        await supabase.from('profiles').update({ credits: deduction.current }).eq('user_id', user.id);
+        throw appErr;
+      }
 
       // Notify admins across Portal Bell, Firestore & Supabase
       await notifyAdminsSystemUpdate({

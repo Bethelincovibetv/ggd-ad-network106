@@ -27,6 +27,7 @@ import { MarketingLinkGeneratorModal } from "@/components/MarketingLinkGenerator
 import { ProductPhotoViewerModal } from "@/components/ProductPhotoViewerModal";
 import { generateBannerIdempotencyKey } from "@/lib/bannerAds";
 import { createBannerAdIdempotent } from "@/services/bannerAdService";
+import { safeNonNegativeInt } from "@/lib/taskWorkflow";
 
 const DEFAULT_PLATFORMS = [
   { platform_key: 'whatsapp', platform_name: 'WhatsApp Status', price_per_task: 50, is_active: true },
@@ -356,7 +357,10 @@ const BusinessTaskCreator = () => {
         setCredits(result.credits);
       } else if (!result.alreadyExists) {
         const { data: profile } = await supabase.from('profiles').select('credits').eq('user_id', user.id).maybeSingle();
-        const nextCredits = Math.max(0, Number(profile?.credits || 0) - cost);
+        const nextCredits = safeNonNegativeInt(
+          safeNonNegativeInt(profile?.credits, 0) - safeNonNegativeInt(cost, 0),
+          0,
+        );
         await supabase.from('profiles').update({ credits: nextCredits }).eq('user_id', user.id);
         setCredits(nextCredits);
       }

@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { Check, Plus, Trash2, Package, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { computeSafeCreditDeduction } from "@/lib/taskWorkflow";
 
 interface BusinessAddonsProps {
   isAdmin?: boolean;
@@ -62,12 +63,19 @@ const BusinessAddons = ({ isAdmin = false }: BusinessAddonsProps) => {
 
     if (!addon.is_free) {
       const { data: profile } = await supabase.from('profiles').select('credits').eq('user_id', user.id).single();
-      const credits = profile?.credits || 0;
-      if (credits < addon.price) {
-        toast.error(`Not enough credits. Need ₦${addon.price}, have ₦${credits}`);
+      const deduction = computeSafeCreditDeduction(profile?.credits ?? 0, addon.price);
+      if (!deduction.ok) {
+        toast.error(deduction.reason);
         return;
       }
-      await supabase.from('profiles').update({ credits: credits - addon.price }).eq('user_id', user.id);
+      const { error: debitErr } = await supabase
+        .from('profiles')
+        .update({ credits: deduction.nextCredits })
+        .eq('user_id', user.id);
+      if (debitErr) {
+        toast.error("Failed to deduct credits");
+        return;
+      }
     }
 
     const { error } = await supabase.from('user_addon_purchases').insert({ user_id: user.id, addon_id: addon.id });

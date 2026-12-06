@@ -43,18 +43,21 @@ Deno.serve(async (req) => {
       return json({ error: claimErr.message }, 500)
     }
 
-    // Credit user
+    // Credit user safely with integer coercion
     const { data: prof } = await admin.from('profiles').select('credits').eq('user_id', userId).maybeSingle()
-    const newCredits = (prof?.credits || 0) + (ad.reward_credits || 0)
+    const currentCredits = Number.isFinite(Number(prof?.credits)) ? Math.max(0, Math.trunc(Number(prof?.credits))) : 0
+    const rewardCredits = Number.isFinite(Number(ad.reward_credits)) ? Math.max(0, Math.trunc(Number(ad.reward_credits))) : 0
+    const newCredits = currentCredits + rewardCredits
     await admin.from('profiles').update({ credits: newCredits }).eq('user_id', userId)
 
     // Decrement budget
-    const newBudget = (ad.budget_credits || 0) - (ad.reward_credits || 0)
+    const currentBudget = Number.isFinite(Number(ad.budget_credits)) ? Math.max(0, Math.trunc(Number(ad.budget_credits))) : 0
+    const newBudget = Math.max(0, currentBudget - rewardCredits)
     const updates: any = { budget_credits: newBudget }
-    if (newBudget < (ad.reward_credits || 0)) updates.is_active = false
+    if (newBudget < rewardCredits) updates.is_active = false
     await admin.from('ads').update(updates).eq('id', adId)
 
-    return json({ success: true, credits_earned: ad.reward_credits, new_balance: newCredits })
+    return json({ success: true, credits_earned: rewardCredits, new_balance: newCredits })
   } catch (e) {
     return json({ error: (e as Error).message }, 500)
   }

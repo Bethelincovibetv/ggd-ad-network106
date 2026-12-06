@@ -9,6 +9,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { playRewardSound } from '@/lib/soundEffects';
 import confetti from 'canvas-confetti';
+import { computeSafeCreditAddition, safeNonNegativeInt } from '@/lib/taskWorkflow';
 
 interface WatchAd {
   id: string;
@@ -87,27 +88,30 @@ const WatchVideoAdItem: React.FC<{
       }
 
       if (!awarded) {
+        const rewardAmount = safeNonNegativeInt(ad.reward_credits, 0);
         // Direct database claim insertion with unique constraint protection
         const { error: claimErr } = await (supabase.from('ad_watch_claims') as any).insert({
           ad_id: ad.id,
           user_id: user.id,
-          credits_awarded: ad.reward_credits,
+          credits_awarded: rewardAmount,
         });
 
         if (claimErr) {
           if ((claimErr as any).code === '23505') {
             toast.info("Reward already claimed!");
-            onClaimed(ad.reward_credits);
+            onClaimed(rewardAmount);
             setClaiming(false);
             return;
           }
           throw new Error(claimErr.message || "Could not record claim.");
         }
 
-        // Increment user's profile credits
+        // Increment user's profile credits safely
         const { data: prof } = await supabase.from('profiles').select('credits').eq('user_id', user.id).maybeSingle();
-        const currentCredits = Number(prof?.credits || 0);
-        await supabase.from('profiles').update({ credits: currentCredits + ad.reward_credits }).eq('user_id', user.id);
+        const addition = computeSafeCreditAddition(prof?.credits ?? 0, rewardAmount);
+        if (addition.ok) {
+          await supabase.from('profiles').update({ credits: addition.nextCredits }).eq('user_id', user.id);
+        }
       }
 
       // Trigger reward sound and celebration feedback

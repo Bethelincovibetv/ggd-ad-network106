@@ -246,7 +246,13 @@ const AdminActivationManager: React.FC = () => {
         }
       );
 
-      let newCredits = targetUser.credits + bonusToCredit;
+      const safeCurrent = Number.isFinite(Number(targetUser.credits))
+        ? Math.max(0, Math.trunc(Number(targetUser.credits)))
+        : 0;
+      const safeBonus = Number.isFinite(Number(bonusToCredit))
+        ? Math.max(0, Math.trunc(Number(bonusToCredit)))
+        : 0;
+      let newCredits = safeCurrent + safeBonus;
 
       if (rpcErr || !rpcData?.success) {
         // Fallback direct update if RPC isn't present yet

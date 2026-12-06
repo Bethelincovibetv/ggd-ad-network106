@@ -5,6 +5,7 @@ import { Crown, Check, Zap, Loader2, Star, Rocket, Gem, CreditCard, Lock, Gift, 
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { usePremiumSettings } from "@/hooks/usePremiumSettings";
+import { computeSafeCreditDeduction } from "@/lib/taskWorkflow";
 
 interface PremiumUpgradeProps {
   onUpgraded: () => void;
@@ -63,8 +64,9 @@ const PremiumUpgrade: React.FC<PremiumUpgradeProps> = ({ onUpgraded, credits, is
 
   const upgradeWithCredits = async (tier: 1 | 2 | 3) => {
     const tierData = settings.tiers.find(t => t.tier === tier)!;
-    if (credits < tierData.credits) {
-      toast.error(`You need ${tierData.credits} credits but have ${credits}.`);
+    const deduction = computeSafeCreditDeduction(credits, tierData.credits);
+    if (!deduction.ok) {
+      toast.error(deduction.reason);
       return;
     }
     setLoading(`tier${tier}`);
@@ -73,14 +75,17 @@ const PremiumUpgrade: React.FC<PremiumUpgradeProps> = ({ onUpgraded, credits, is
       if (!user) throw new Error('Not signed in');
 
       // Deduct credits first
-      const { error: debitErr } = await supabase.from('profiles').update({ credits: credits - tierData.credits }).eq('user_id', user.id);
+      const { error: debitErr } = await supabase
+        .from('profiles')
+        .update({ credits: deduction.nextCredits })
+        .eq('user_id', user.id);
       if (debitErr) throw debitErr;
 
       // Use SECURITY DEFINER RPC so the user can grant themselves premium
       const { error: rpcErr } = await supabase.rpc('self_upgrade_premium', { _tier: tier });
       if (rpcErr) {
         // Refund on failure
-        await supabase.from('profiles').update({ credits }).eq('user_id', user.id);
+        await supabase.from('profiles').update({ credits: deduction.current }).eq('user_id', user.id);
         throw rpcErr;
       }
 

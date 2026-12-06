@@ -71,6 +71,13 @@
       "when": 1796450974153,
       "tag": "0009_daily_task_credit_withdrawals_system",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796537374153,
+      "tag": "0010_harden_profile_credits_non_null",
+      "breakpoints": true
     }
   ]
 }
