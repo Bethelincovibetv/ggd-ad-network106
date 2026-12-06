@@ -416,22 +416,21 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#e67e22]"></span>
                 </span>
                 <span className="text-xs md:text-sm font-semibold text-gray-200">
-                  Nigeria&apos;s Local Ad Network &amp; Earning Ecosystem
+                  Nigeria&apos;s Local Advertising Network
                 </span>
               </div>
 
               {/* Master Headline */}
               <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-[3.25rem] font-black text-white leading-[1.14] tracking-tight animate-fade-in">
-                The Local Ad Network Powered by{" "}
+                Everyone Has Influence. Every{" "}
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#e67e22] via-[#f39c12] to-[#e74c3c]">
-                  WhatsApp Trust
-                </span>{" "}
-                &amp; Targeted Digital Ads in Naira
+                  Business Deserves Visibility.
+                </span>
               </h1>
 
               {/* Sub-headline Paragraph */}
               <p className="text-base md:text-lg text-gray-300 leading-relaxed max-w-2xl animate-fade-in">
-                Reach real customers across Nigerian states through verified WhatsApp Status promoters and high-visibility banner ads. Fund campaigns in Naira via Paystack, or turn your daily screen time into Airtime, Mobile Data, and Cash.
+                GGD connects businesses with people, communities and local promotional networks across Nigeria. Advertise through targeted digital campaigns, while everyday people can take part in available promotional tasks and earn eligible rewards.
               </p>
 
               {/* 4 Key Checkpoint Badges (2x2 Grid) */}
@@ -440,25 +439,25 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   <div className="h-5 w-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center flex-shrink-0">
                     <Check className="h-3.5 w-3.5" />
                   </div>
-                  <span>Target by Nigerian State (Lagos, Abuja, Rivers &amp; more)</span>
+                  <span>Reach audiences by state and local market</span>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <div className="h-5 w-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center flex-shrink-0">
                     <Check className="h-3.5 w-3.5" />
                   </div>
-                  <span>Convert Screen Time to Airtime, Data &amp; Cash</span>
+                  <span>Take part in tasks and earn eligible rewards</span>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <div className="h-5 w-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center flex-shrink-0">
                     <Check className="h-3.5 w-3.5" />
                   </div>
-                  <span>Fund in Naira — No Dollar Card Limits</span>
+                  <span>Advertising options for Nigerian businesses</span>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <div className="h-5 w-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center flex-shrink-0">
                     <Check className="h-3.5 w-3.5" />
                   </div>
-                  <span>100% Verified Screenshot &amp; Delivery Proof</span>
+                  <span>Campaign reporting and proof where applicable</span>
                 </div>
               </div>
 
@@ -469,7 +468,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   size="lg"
                   className="bg-gradient-to-r from-[#e67e22] to-[#e74c3c] hover:from-[#d35400] hover:to-[#c0392b] text-white px-8 py-6 text-base font-bold shadow-xl shadow-[#e67e22]/25 rounded-xl hover:scale-105 transition-all cursor-pointer"
                 >
-                  Start Advertising in Naira <ArrowRight className="ml-2 h-5 w-5" />
+                  Advertise Your Business <ArrowRight className="ml-2 h-5 w-5" />
                 </Button>
                 <Button
                   variant="outline"
@@ -481,7 +480,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   }
                   className="border-[#444] text-gray-200 hover:bg-[#282828] hover:text-white px-7 py-6 text-base font-semibold rounded-xl bg-[#222] hover:scale-105 transition-all cursor-pointer"
                 >
-                  <Coins className="mr-2 h-5 w-5 text-[#f39c12]" /> Earn with GGD
+                  <Coins className="mr-2 h-5 w-5 text-[#f39c12]" /> Explore Ways to Participate
                 </Button>
               </div>
             </div>
@@ -503,8 +502,8 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                       <MessageCircle className="h-5 w-5" />
                     </div>
                     <div>
-                      <p className="text-xs font-bold text-white">Active Nigerian Business Promotion</p>
-                      <p className="text-[11px] text-gray-300">Direct status posts, group shares &amp; verified delivery report</p>
+                      <p className="text-xs font-bold text-white">Every Connection Counts</p>
+                      <p className="text-[11px] text-gray-300">Local people, trusted connections and digital reach</p>
                     </div>
                   </div>
                 </div>
@@ -525,11 +524,11 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 The Problem We Are Solving
               </p>
               <h2 className="text-3xl sm:text-4xl md:text-[2.6rem] font-black text-white leading-[1.12] tracking-tight [text-wrap:balance]">
-                Built to Fix What Holds Nigerian Businesses &amp; Earners Back
+                Making Business Visibility More Accessible
               </h2>
             </div>
             <p className="text-sm md:text-base text-gray-300 max-w-md leading-relaxed">
-              Foreign ad tools drain Naira budgets, daily online time rarely pays, and growth tools are scattered across disconnected apps. GGD replaces all three bottlenecks with one local network.
+              Many small businesses struggle to get noticed, while everyday people have connections and influence that often go unrecognised. GGD brings businesses, local audiences and promotional opportunities together in one network.
             </p>
           </div>
 
@@ -538,38 +537,38 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
             {[
               {
                 num: "01",
-                problemTitle: "High Dollar Ad Costs",
+                problemTitle: "Hard to Reach the Right Local Audience",
                 problemDesc:
-                  "Foreign ad platforms bill in USD with volatile exchange rates, bank card rejections, and inflated click costs that price out small and growing Nigerian businesses.",
+                  "Small and growing businesses need practical ways to introduce their products and services to people in the places they serve.",
                 problemIcon: DollarSign,
-                solutionTitle: "Peer-to-Peer Advertising in Naira",
+                solutionTitle: "Local Advertising Opportunities",
                 solutionDesc:
-                  "Fund campaigns directly in Naira or earned GGG credits. Real Nigerian promoters share your offer across WhatsApp Status, groups, and geo-targeted state feeds—backed by verified screenshot proof.",
-                solutionHighlight: "Pay locally for real human views",
+                  "Use GGD advertising channels and location targeting to put your business in front of relevant audiences across selected Nigerian markets.",
+                solutionHighlight: "Reach people in the markets you choose",
                 solutionIcon: Users,
               },
               {
                 num: "02",
-                problemTitle: "Lack of Easy Daily Online Income",
+                problemTitle: "Everyday Influence Goes Unrecognised",
                 problemDesc:
-                  "Millions of Nigerians spend hours every day on WhatsApp and social media without a straightforward, reliable way to turn their active reach into consistent daily cash or credits.",
+                  "People do not need huge follower counts to have influence. Their everyday contacts, communities and local connections can help useful businesses get discovered.",
                 problemIcon: Smartphone,
-                solutionTitle: "Verified Credit Tasks & Daily Payouts",
+                solutionTitle: "Opportunities to Participate and Earn",
                 solutionDesc:
-                  "Accept clear promotional tasks, share business flyers and captions with your audience, upload proof, and earn GGG credits and Naira payouts directly in your wallet.",
-                solutionHighlight: "Turn daily social reach into steady income",
+                  "Explore available community tasks and verified promotional campaigns. Complete the stated requirements and receive eligible credits or rewards after approval.",
+                solutionHighlight: "Every connection can create an opportunity",
                 solutionIcon: Coins,
               },
               {
                 num: "03",
-                problemTitle: "Painful App Fragmentation",
+                problemTitle: "Disconnected Business Growth Tools",
                 problemDesc:
-                  "Business owners waste hours bouncing between separate apps for product storefronts, banner ads, AI copywriting, link tracking, community marketing, and promoter payments.",
+                  "Managing business visibility can mean juggling different tools for promotion, discovery, content and campaign tracking.",
                 problemIcon: AlertTriangle,
-                solutionTitle: "One Unified Growth Ecosystem",
+                solutionTitle: "One Connected Advertising Network",
                 solutionDesc:
-                  "GGD brings Business Directory storefronts, Commercial Banner Ads, Credit Tasks, Syndicate Promoters, AI Content Assistant, Smart Links, and dual Naira/Credit wallets together in one connected platform.",
-                solutionHighlight: "Promote, track, and earn in one workspace",
+                  "GGD brings business discovery, advertising channels, local targeting, community tasks and promotional networks together in one connected platform.",
+                solutionHighlight: "Connect businesses, audiences and opportunities",
                 solutionIcon: Layers,
               },
             ].map((item) => {
@@ -632,10 +631,10 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-2xl border border-[#e67e22]/30 bg-gradient-to-r from-[#221912] via-[#1c1a18] to-[#191919] p-6">
             <div className="text-center sm:text-left space-y-1">
               <p className="text-base sm:text-lg font-bold text-white">
-                Ready to advertise in Naira or earn daily on GGD?
+                Ready to make your business visible or take part in GGD?
               </p>
               <p className="text-xs sm:text-sm text-gray-400">
-                Create your free account to launch peer-powered campaigns or start completing verified credit tasks.
+                Join the network to explore business advertising, local promotion and available participation opportunities.
               </p>
             </div>
             <Button
@@ -720,7 +719,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
             <div className="text-center space-y-2">
               <h2 className="text-3xl md:text-4xl font-black text-white">What GGD Helps You Do</h2>
               <p className="text-gray-400 max-w-xl mx-auto text-sm md:text-base">
-                Everything your business needs to establish a presence, attract audiences, and drive real outcomes.
+                Build your business presence, reach relevant local audiences and make it easier for people to discover what you offer.
               </p>
             </div>
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 pt-2">
@@ -739,7 +738,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 },
                 {
                   title: "Banner Ads & Visibility",
-                  desc: "Run high-visibility commercial banner ad campaigns across GGD and partner sites for instant customer reach.",
+                  desc: "Promote your business through banner advertising placements across GGD and supported partner sites.",
                   img: bannerAdsFlyerImg,
                   badge: "Ads"
                 },
@@ -757,7 +756,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 },
                 {
                   title: "Syndicate Promoter Network",
-                  desc: "Partner with verified professional promoters to amplify your brand across high-intent WhatsApp audiences.",
+                  desc: "Work with verified promoters to introduce your business to audiences through supported social and messaging channels.",
                   img: promoterTeamImg,
                   badge: "Syndicate"
                 }
@@ -796,8 +795,8 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
             {howItWorksTab === 'business'
               ? (whatsappPositioning
                   ? "Select your target location, deploy vetted promoters, verify proof, and review campaign metrics."
-                  : "From initial business discovery to expanding revenue in four clear steps.")
-              : "Turn your daily screen time and WhatsApp Status reach into GGG Credits, Airtime, Mobile Data, and real Naira payouts."}
+                  : "Introduce your business, choose how to promote it, reach relevant audiences and build visibility over time.")
+              : "Explore available tasks and promotional opportunities, complete their requirements and earn eligible GGG Credits or campaign rewards."}
           </p>
 
           {/* Dual-Sided Audience Toggle */}
@@ -833,7 +832,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 }`}
               >
                 <Coins className="h-4 w-4" />
-                <span>For Promoters &amp; Earners (Make Money)</span>
+                <span>For Everyday Participants</span>
               </button>
             </div>
           </div>
@@ -945,7 +944,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 size="lg"
                 className="bg-gradient-to-r from-[#e67e22] to-[#e74c3c] hover:from-[#d35400] hover:to-[#c0392b] text-white px-8 py-6 text-base font-bold shadow-xl shadow-[#e67e22]/25 rounded-xl hover:scale-105 transition-all cursor-pointer"
               >
-                {whatsappPositioning ? "Launch WhatsApp Campaign" : "Start Advertising in Naira"} <ArrowRight className="ml-2 h-5 w-5" />
+                {whatsappPositioning ? "Launch WhatsApp Campaign" : "Advertise Your Business"} <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
             </div>
           </div>
@@ -958,7 +957,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   step: "01",
                   badge: "Get Started",
                   title: "Sign Up & Choose Your Channel",
-                  desc: "Create a free GGD account to start daily Community Credit Tasks immediately, or apply to join our verified WhatsApp Syndicate promoter network.",
+                  desc: "Create an account to explore available community tasks or apply to join the verified promoter network.",
                   icon: Users,
                   accent: "text-emerald-400 bg-emerald-500/15 border-emerald-500/30"
                 },
@@ -966,7 +965,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   step: "02",
                   badge: "Tasks & Campaigns",
                   title: "Complete Tasks or Share Flyers",
-                  desc: "Watch videos, visit websites, and engage on Credit Tasks for GGG Credits—or share paid business flyers to your WhatsApp Status, Groups & Channels via Syndicate.",
+                  desc: "Complete available tasks such as video views and link visits, or take part in approved paid campaigns by sharing business promotions through supported channels.",
                   icon: Share2,
                   accent: "text-amber-400 bg-amber-500/15 border-amber-500/30"
                 },
@@ -982,7 +981,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   step: "04",
                   badge: "Payouts & Rewards",
                   title: "Withdraw Cash, Airtime & Data",
-                  desc: "Cash out verified Syndicate earnings in Naira (₦) straight to any CBN-licensed Nigerian bank, or redeem GGG Credits for Airtime, Data, ECO rewards & free ads.",
+                  desc: "Receive eligible campaign rewards or use GGG Credits through the redemption options available on the platform. Rewards depend on approved activity and applicable terms.",
                   icon: Coins,
                   accent: "text-orange-400 bg-orange-500/15 border-orange-500/30"
                 }
@@ -1154,10 +1153,10 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   <Building2 className="h-3.5 w-3.5" /> For Growing Businesses
                 </div>
                 <h2 className="text-2xl md:text-4xl font-black text-white">
-                  Establish, Promote, and Grow Your Business
+                  Your Business Deserves to Be Seen
                 </h2>
                 <p className="text-gray-300 max-w-2xl mx-auto text-sm md:text-base leading-relaxed">
-                  Businesses can use GGD to establish their presence, showcase products and services, promote their business, reach customers and grow.
+                  Create a business presence, showcase what you offer and choose from GGD advertising and promotional channels to reach relevant audiences.
                 </p>
               </div>
 
@@ -1228,10 +1227,10 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
               <Coins className="h-3.5 w-3.5 text-[#e67e22]" />
               {isEnabled('credit_tasks') ? 'Two Distinct Channels' : 'Verified Syndicate Network'}
             </div>
-            <h2 className="text-3xl md:text-4xl font-black text-white">Promote & Earn on GGD</h2>
+            <h2 className="text-3xl md:text-4xl font-black text-white">Your Influence Has Value</h2>
             <p className="text-gray-400 max-w-2xl mx-auto text-sm md:text-base">
               {isEnabled('credit_tasks')
-                ? 'GGD offers two separate pathways: community-driven Credit Tasks and verified Syndicate paid campaigns.'
+                ? 'Everyday people can participate through available community tasks or apply for verified paid promotional campaigns. Each pathway has its own requirements and rewards.'
                 : 'Partner with verified Syndicate promoters to amplify your message across targeted WhatsApp audiences with proof of delivery.'}
             </p>
           </div>
@@ -1254,7 +1253,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                     </div>
                     <h3 className="text-xl font-bold text-white">Credit Tasks</h3>
                     <p className="text-xs md:text-sm text-gray-300 leading-relaxed">
-                      Community members complete real engagement tasks—watching videos, sharing flyers, and visiting web links—to accumulate valuable GGG Credits.
+                      Take part in available engagement tasks such as watching videos, sharing promotional content and visiting links to earn GGG Credits when requirements are met.
                     </p>
                   </div>
 
@@ -1293,15 +1292,15 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   <h3 className="text-xl font-bold text-white">Syndicate Promoters</h3>
                   <p className="text-xs md:text-sm text-gray-300 leading-relaxed">
                     {allowNonWhatsapp
-                      ? 'Verified professional promoters take on paid promotional campaigns, sharing business offers across WhatsApp, Facebook, Instagram, and TikTok with verified proof.'
-                      : 'Verified professional promoters take on paid promotional campaigns, sharing business offers across WhatsApp Status, Groups, and Channels with verified proof.'}
+                      ? 'Verified promoters take on eligible paid campaigns and share business offers through the channels supported for each campaign, submitting proof as required.'
+                      : 'Verified promoters take on eligible paid campaigns and share business offers through WhatsApp Status, Groups or Channels, submitting proof as required.'}
                   </p>
                 </div>
 
                 <div className="space-y-2 bg-[#0e0714]/60 rounded-xl p-4 border border-purple-500/20 text-xs text-gray-300">
                   <p className="font-semibold text-purple-400">How the Syndicate Economy Works:</p>
                   <ul className="space-y-1.5 list-disc list-inside text-gray-400">
-                    <li>Businesses fund paid campaigns to reach <strong className="text-white">targeted social audiences</strong>.</li>
+                    <li>Businesses create campaigns to reach <strong className="text-white">selected audiences</strong> through supported promotional channels.</li>
                     <li>Verified Syndicate promoters share content and upload <strong className="text-white">proof of posting</strong>.</li>
                     <li>Promoters earn cash rewards into their <strong className="text-white">separate Syndicate wallet</strong>.</li>
                   </ul>
@@ -1372,10 +1371,10 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
               PLATFORM IN ACTION
             </p>
             <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-white leading-tight [text-wrap:balance]">
-              Watch How Nigerian Businesses Grow &amp; Everyday Promoters Earn on GGD
+              See How Businesses Get Seen and People Take Part on GGD
             </h2>
             <p className="text-sm md:text-base text-gray-300 max-w-2xl mx-auto leading-relaxed">
-              See how businesses get verified local customer reach in Naira and how community members earn daily rewards in one connected ecosystem.
+              Discover how businesses can promote their offers to local audiences and how everyday people can participate in available tasks and promotional opportunities.
             </p>
           </div>
           <div className="max-w-2xl mx-auto relative group">
@@ -1485,7 +1484,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
             <p className="text-gray-200 text-base md:text-lg leading-relaxed">
               {whatsappPositioning
                 ? "Pick your target state, set your campaign budget, and our managed promoter team will handle the posting."
-                : "Join businesses, creators, and promoters on GGD Ad Network to expand your reach and boost visibility."}
+                : "Connect with a network that helps businesses reach people and gives everyday influence room to count. 10 contacts. 100 contacts. Every connection counts."}
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center pt-2">
               <Button onClick={onGetStarted} size="lg" className="bg-[#e67e22] hover:bg-[#d35400] text-white px-9 py-6 text-lg font-bold rounded-xl shadow-xl hover:scale-105 transition-all cursor-pointer">
@@ -1510,7 +1509,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 <span className="font-bold text-gray-200">GGD Ad Network</span>
               </div>
               <p className="text-xs text-gray-400 leading-relaxed">
-                Nigeria's premier social distribution, advertising, and digital growth ecosystem.
+                Nigeria's local advertising network — connecting businesses with people, communities and local promotional opportunities.
               </p>
             </div>
 
