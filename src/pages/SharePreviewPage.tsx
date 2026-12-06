@@ -1,18 +1,31 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { supabase } from "@/integrations/supabase/client";
-import { Loader2, ExternalLink, AlertTriangle, Download, Megaphone, Sparkles } from "lucide-react";
+import { callRpc } from "@/lib/supabaseRpc";
+import { Loader2, ExternalLink, AlertTriangle, Download, Megaphone } from "lucide-react";
 import ggdLogo from '@/assets/ggd-logo.png';
 import MetaTags from '@/components/MetaTags';
+import {
+  fetchPublicTaskActors,
+  getOrCreateVisitorToken,
+  isLikelyBotUserAgent,
+  isPreviewNavigation,
+  isSafeHttpUrl,
+  shouldDebounceClick,
+  type PublicTaskActor,
+} from '@/lib/taskAnalytics';
+import { TaskCreatorIdentityChip } from '@/components/tasks/TaskCreatorIdentityChip';
 
 const SharePreviewPage = () => {
   const { slug } = useParams<{ slug: string }>();
   const [task, setTask] = useState<any>(null);
-  const [linkRow, setLinkRow] = useState<any>(null);
+  const [creatorActor, setCreatorActor] = useState<PublicTaskActor | null>(null);
   const [countdown, setCountdown] = useState(5);
   const [error, setError] = useState<string | null>(null);
   const [sponsoredAd, setSponsoredAd] = useState<any>(null);
   const adImpressionLogged = useRef(false);
+  const isPreviewMode =
+    typeof window !== 'undefined' ? isPreviewNavigation(window.location.search) : false;
 
   useEffect(() => {
     const load = async () => {
@@ -22,27 +35,26 @@ const SharePreviewPage = () => {
         .select('*')
         .eq('slug', slug)
         .maybeSingle();
-      if (!link) { setError('Link not found'); return; }
-      setLinkRow(link);
+      if (!link) {
+        setError('Link not found');
+        return;
+      }
 
       const { data: t } = await supabase
         .from('tasks')
         .select('id,title,description,share_url,flyer_url,creator_id')
         .eq('id', link.task_id)
         .maybeSingle();
-      if (!t) { setError('Campaign no longer available'); return; }
-
-      // Fetch creator/business attribution
-      let creator: any = null;
-      if (t.creator_id) {
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('user_id, display_name, business_name, business_logo_url, avatar_url, business_slug')
-          .eq('user_id', t.creator_id)
-          .maybeSingle();
-        creator = profile;
+      if (!t) {
+        setError('Campaign no longer available');
+        return;
       }
-      setTask({ ...t, creator });
+
+      if (t.creator_id) {
+        const actorMap = await fetchPublicTaskActors([t.creator_id]).catch(() => ({}));
+        setCreatorActor(actorMap[t.creator_id] || null);
+      }
+      setTask(t);
 
       // Fetch active sponsored banner ad
       try {
@@ -63,7 +75,6 @@ const SharePreviewPage = () => {
             supabase.from('ad_events').insert({ ad_id: randomAd.id, event_type: 'impression' }).then(() => {});
           }
         } else {
-          // Default Network Sponsored Banner if no custom ad exists yet
           setSponsoredAd({
             id: 'network-banner',
             title: 'Boost Your Brand on GGD Ad Network',
@@ -72,34 +83,56 @@ const SharePreviewPage = () => {
             target_url: 'https://ggdadnetwork.com',
           });
         }
-      } catch (err) {
+      } catch {
         // graceful ad loading
       }
 
-      // Log click + increment counter
-      await supabase.from('task_share_clicks').insert({
-        share_link_id: link.id,
-        referrer: document.referrer || null,
-        user_agent: navigator.userAgent,
+      // Log non-bot, non-preview, non-creator, debounced human click
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+      const isBot = isLikelyBotUserAgent(ua);
+      const debounced = shouldDebounceClick(slug, 'share');
+      const visitorToken = getOrCreateVisitorToken();
+
+      const { error: rpcErr } = await callRpc('record_task_share_click', {
+        p_slug: slug,
+        p_visitor_token: visitorToken,
+        p_referrer: document.referrer || null,
+        p_user_agent: ua,
+        p_is_preview: isPreviewMode || isBot || debounced,
       });
-      await supabase
-        .from('task_share_links')
-        .update({ clicks: (link.clicks || 0) + 1 })
-        .eq('id', link.id);
+
+      if (rpcErr && !isPreviewMode && !isBot && !debounced) {
+        const { data: authData } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+        const uid = authData?.user?.id;
+        if (uid !== link.sharer_user_id && uid !== t.creator_id) {
+          await supabase.from('task_share_clicks').insert({
+            share_link_id: link.id,
+            referrer: document.referrer || null,
+            user_agent: ua,
+            visitor_token: visitorToken,
+            is_bot: false,
+          });
+          await supabase
+            .from('task_share_links')
+            .update({ clicks: (link.clicks || 0) + 1 })
+            .eq('id', link.id);
+        }
+      }
     };
     load();
-  }, [slug]);
+  }, [slug, isPreviewMode]);
 
   useEffect(() => {
+    if (isPreviewMode) return;
     const destination = typeof task?.share_url === 'string' ? task.share_url.trim() : '';
-    if (!/^https?:\/\//i.test(destination)) return;
+    if (!isSafeHttpUrl(destination)) return;
     if (countdown <= 0) {
       window.location.assign(destination);
       return;
     }
     const t = setTimeout(() => setCountdown(c => c - 1), 1000);
     return () => clearTimeout(t);
-  }, [countdown, task]);
+  }, [countdown, task, isPreviewMode]);
 
   const handleSponsoredAdClick = async () => {
     if (!sponsoredAd || sponsoredAd.id === 'network-banner') return;
@@ -132,7 +165,7 @@ const SharePreviewPage = () => {
   }
 
   const safeShareUrl = typeof task.share_url === 'string' ? task.share_url.trim() : '';
-  const canRedirect = /^https?:\/\//i.test(safeShareUrl);
+  const canRedirect = isSafeHttpUrl(safeShareUrl);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-950 to-black flex flex-col items-center justify-center p-3 sm:p-5">
@@ -140,7 +173,7 @@ const SharePreviewPage = () => {
         title={`${task.title} | GGD AD NETWORK`}
         description={task.description || 'Promoted campaign on GGD AD NETWORK.'}
         imageUrl={task.flyer_url}
-        badge="SYNDICATE CAMPAIGN"
+        badge="DAILY TASK PROMO"
       />
       <div className="w-full max-w-lg">
         <div className="flex items-center justify-center gap-2 mb-4">
@@ -149,7 +182,6 @@ const SharePreviewPage = () => {
         </div>
 
         <div className="bg-white dark:bg-card rounded-3xl overflow-hidden shadow-2xl border border-white/10">
-          {/* Main Campaign Flyer Banner — Full Flyer without cropping */}
           {task.flyer_url && (
             <div className="w-full bg-black/5 dark:bg-black/30 border-b border-border/40 flex items-center justify-center overflow-hidden">
               <img
@@ -162,30 +194,10 @@ const SharePreviewPage = () => {
           )}
 
           <div className="p-4 sm:p-6 space-y-4">
-            {task.creator && (
-              <a
-                href={task.creator.business_slug ? `/business/${task.creator.business_slug}` : `/user/${task.creator.user_id}`}
-                className="flex items-center gap-2.5 pb-3 border-b border-border/40 hover:opacity-80 transition-opacity"
-              >
-                {(task.creator.business_logo_url || task.creator.avatar_url) ? (
-                  <img
-                    loading="lazy"
-                    src={task.creator.business_logo_url || task.creator.avatar_url}
-                    alt={task.creator.business_name || task.creator.display_name || 'Creator'}
-                    className="h-10 w-10 rounded-full object-cover border border-border"
-                  />
-                ) : (
-                  <div className="h-10 w-10 rounded-full bg-gradient-to-br from-orange-500 to-red-600 grid place-items-center text-white font-bold text-sm shadow-sm">
-                    {(task.creator.business_name || task.creator.display_name || 'G')[0]?.toUpperCase()}
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <p className="text-[11px] text-muted-foreground leading-none">Promoted by</p>
-                  <p className="text-sm font-bold text-foreground truncate mt-0.5">
-                    {task.creator.business_name || task.creator.display_name || 'GGD User'}
-                  </p>
-                </div>
-              </a>
+            {creatorActor && (
+              <div className="pb-3 border-b border-border/40">
+                <TaskCreatorIdentityChip actor={creatorActor} prefix="Promoted by" />
+              </div>
             )}
 
             <div>
@@ -198,6 +210,7 @@ const SharePreviewPage = () => {
             {canRedirect ? (
               <a
                 href={safeShareUrl}
+                rel="noopener noreferrer"
                 className="block w-full text-center bg-gradient-to-r from-orange-500 via-orange-600 to-red-600 hover:from-orange-600 hover:to-red-700 text-white font-bold py-3.5 rounded-2xl shadow-lg shadow-orange-500/25 active:scale-98 transition-all text-sm sm:text-base"
               >
                 <ExternalLink className="h-4 w-4 inline mr-2" />Continue to Destination
@@ -221,16 +234,22 @@ const SharePreviewPage = () => {
               </a>
             )}
 
-            {/* Countdown Counter Reader */}
-            {canRedirect && (
+            {canRedirect && !isPreviewMode && (
               <div className="text-center py-1">
-                <p className="text-xs text-muted-foreground bg-muted/40 rounded-full py-1.5 px-3 inline-block">
+                <p className="text-xs text-muted-foreground bg-muted/40 rounded-full py-1.5 px-3 inline-block tabular-nums">
                   Auto-redirecting in <span className="font-bold text-orange-600 dark:text-orange-400">{countdown}</span>s…
                 </p>
               </div>
             )}
 
-            {/* Sponsored Banner Ad — Under the Counter Reader, Full Banner Not Cropped */}
+            {isPreviewMode && (
+              <div className="text-center py-1">
+                <p className="text-xs text-muted-foreground bg-muted/40 rounded-full py-1.5 px-3 inline-block">
+                  Preview mode — auto-redirect and click counting paused
+                </p>
+              </div>
+            )}
+
             {sponsoredAd && (
               <div className="pt-4 border-t border-border/50 space-y-2.5">
                 <div className="flex items-center justify-between">
@@ -240,7 +259,7 @@ const SharePreviewPage = () => {
                       SPONSORED BANNER AD
                     </span>
                   </div>
-                  {sponsoredAd.target_url && (
+                  {sponsoredAd.target_url && isSafeHttpUrl(sponsoredAd.target_url) && (
                     <a
                       href={sponsoredAd.target_url}
                       target="_blank"
@@ -254,13 +273,12 @@ const SharePreviewPage = () => {
                 </div>
 
                 <a
-                  href={sponsoredAd.target_url || '#'}
+                  href={isSafeHttpUrl(sponsoredAd.target_url) ? sponsoredAd.target_url : '#'}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={handleSponsoredAdClick}
                   className="group block bg-muted/30 hover:bg-orange-500/5 transition-all rounded-2xl border border-border/70 hover:border-orange-500/40 p-2.5 overflow-hidden shadow-sm hover:shadow-md"
                 >
-                  {/* Full Banner Ad — not cropped */}
                   {sponsoredAd.image_url && (
                     <div className="w-full rounded-xl overflow-hidden bg-black/5 dark:bg-black/20 flex items-center justify-center">
                       <img
@@ -293,7 +311,7 @@ const SharePreviewPage = () => {
 
           <div className="bg-muted/40 px-4 py-2.5 text-center border-t border-border/40">
             <p className="text-[10px] text-muted-foreground">
-              Sponsored Campaign · Powered by <span className="font-semibold text-foreground">GGD AD NETWORK</span>
+              Promoted Campaign · Powered by <span className="font-semibold text-foreground">GGD AD NETWORK</span>
             </p>
           </div>
         </div>

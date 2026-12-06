@@ -151,24 +151,17 @@ const UserProfilePublicPage: React.FC = () => {
         if (bySlug?.user_id) {
           resolvedId = bySlug.user_id;
         } else {
-          // 2. Try business_profiles slug
-          const { data: bpBySlug } = await (supabase.from('business_profiles') as any)
-            .select('user_id').eq('slug', slug).maybeSingle();
-          if (bpBySlug?.user_id) {
-            resolvedId = bpBySlug.user_id;
+          // 2. Try profiles user_id directly or referral_code
+          const { data: byUid } = await supabase
+            .from('profiles').select('user_id').or(`user_id.eq.${slug},referral_code.eq.${slug}`).maybeSingle();
+          if (byUid?.user_id) {
+            resolvedId = byUid.user_id;
           } else {
-            // 3. Try profiles user_id directly or referral_code
-            const { data: byUid } = await supabase
-              .from('profiles').select('user_id').or(`user_id.eq.${slug},referral_code.eq.${slug}`).maybeSingle();
-            if (byUid?.user_id) {
-              resolvedId = byUid.user_id;
-            } else {
-              // 4. Try business_profiles id
-              const { data: bpById } = await (supabase.from('business_profiles') as any)
-                .select('user_id').eq('id', slug).maybeSingle();
-              if (bpById?.user_id) {
-                resolvedId = bpById.user_id;
-              }
+            // 3. Try business_profiles id
+            const { data: bpById } = await (supabase.from('business_profiles') as any)
+              .select('user_id').eq('id', slug).maybeSingle();
+            if (bpById?.user_id) {
+              resolvedId = bpById.user_id;
             }
           }
         }
@@ -267,16 +260,16 @@ const UserProfilePublicPage: React.FC = () => {
         verification_status: b.data.is_verified ? 'VERIFIED' : 'UNVERIFIED'
       } : {
         user_id: resolvedId,
-        display_name: `GGD User (${resolvedId.slice(0, 6)})`,
-        business_name: 'GGD Network Member',
+        display_name: `GGD Member`,
+        business_name: null,
         avatar_url: null,
         business_logo_url: null,
-        business_description: 'Active GGD Ad Network member profile.',
-        business_category: 'Member',
-        business_location: 'Nigeria',
+        business_description: 'Active GGD Ad Network community member.',
+        business_category: null,
+        business_location: null,
         business_phone: '',
         business_website: '',
-        business_slug: resolvedId,
+        business_slug: null,
         created_at: new Date().toISOString(),
         is_verified: false,
         verification_status: 'UNVERIFIED'
@@ -341,7 +334,7 @@ const UserProfilePublicPage: React.FC = () => {
     <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-800">
       <div className="text-center space-y-3">
         <Loader2 className="h-10 w-10 animate-spin text-orange-500 mx-auto" />
-        <p className="text-sm font-semibold text-slate-500">Loading business site...</p>
+        <p className="text-sm font-semibold text-slate-500">Loading public profile...</p>
       </div>
     </div>
   );
@@ -356,16 +349,26 @@ const UserProfilePublicPage: React.FC = () => {
     </div>
   );
 
-  const name = business?.business_name || profile.business_name || profile.display_name || 'Enterprise Business';
+  const isBusinessAccount = Boolean(
+    business ||
+    (profile.business_name && profile.business_name.trim() && profile.business_name !== 'GGD Network Member')
+  );
+  const name = isBusinessAccount
+    ? (business?.business_name || profile.business_name || profile.display_name || 'GGD Business')
+    : (profile.display_name || 'GGD Member');
   const initials = name.slice(0, 2).toUpperCase();
-  const logoImage = business?.logo_url || profile.business_logo_url || profile.avatar_url;
-  const heroBanner = business?.hero_image_url || logoImage;
-  const rawDescription = business?.description || profile.business_description;
-  const phone = business?.phone_number || profile.business_phone;
-  const website = business?.website_link || profile.business_website;
-  const address = business?.address || profile.business_location;
-  const catName = category?.name || profile.business_category;
-  const description = getEffectiveBusinessDescription(rawDescription, name, catName);
+  const logoImage = isBusinessAccount
+    ? (business?.logo_url || profile.business_logo_url || profile.avatar_url)
+    : profile.avatar_url;
+  const heroBanner = isBusinessAccount ? (business?.hero_image_url || logoImage) : logoImage;
+  const rawDescription = isBusinessAccount ? (business?.description || profile.business_description) : profile.business_description;
+  const phone = isBusinessAccount ? (business?.phone_number || profile.business_phone) : '';
+  const website = isBusinessAccount ? (business?.website_link || profile.business_website) : '';
+  const address = isBusinessAccount ? (business?.address || profile.business_location) : '';
+  const catName = isBusinessAccount ? (category?.name || profile.business_category) : 'Individual Creator';
+  const description = isBusinessAccount
+    ? getEffectiveBusinessDescription(rawDescription, name, catName)
+    : (rawDescription || `${name} is an active member and task creator on GGD Ad Network.`);
   const waPhone = normalizePhone(phone);
   const brandedWa = waPhone ? buildWhatsAppLink(waPhone, { message: `Hello ${name}, I saw your official website on GGD Ad Network and would like to inquire about your offers.` }) : null;
 
@@ -605,12 +608,14 @@ const UserProfilePublicPage: React.FC = () => {
                   <h2 className="text-base font-black text-slate-900 leading-tight truncate" title={name}>
                     {name}
                   </h2>
-                  <BusinessVerificationBadge 
-                    status={isVerified ? 'VERIFIED' : (verificationRecord?.status || 'UNVERIFIED')} 
-                    isVerified={isVerified} 
-                    size="sm"
-                    showText={false}
-                  />
+                  {(isBusinessAccount || isVerified) && (
+                    <BusinessVerificationBadge 
+                      status={isVerified ? 'VERIFIED' : (verificationRecord?.status || 'UNVERIFIED')} 
+                      isVerified={isVerified} 
+                      size="sm"
+                      showText={false}
+                    />
+                  )}
                 </div>
                 {catName && (
                   <p className={`text-xs font-bold ${activeTemplate.accentText} mt-0.5 truncate`}>{catName}</p>
@@ -626,18 +631,20 @@ const UserProfilePublicPage: React.FC = () => {
 
             {/* Quick Status Row */}
             <div className={`flex items-center justify-between rounded-xl px-3 py-2 text-xs border ${
-              isVerified ? 'bg-emerald-50 border-emerald-200/80' : 'bg-amber-50/90 border-amber-300/80'
+              isVerified ? 'bg-emerald-50 border-emerald-200/80' : isBusinessAccount ? 'bg-amber-50/90 border-amber-300/80' : 'bg-slate-50 border-slate-200/80'
             }`}>
               <div className="flex items-center gap-2">
-                <ShieldCheck className={`h-3.5 w-3.5 shrink-0 ${isVerified ? 'text-emerald-600' : 'text-amber-600'}`} />
-                <span className={`${isVerified ? 'text-emerald-700' : 'text-amber-900'} font-bold text-[11px]`}>
-                  {isVerified ? 'Open for Inquiries' : 'Ordinary Profile'}
+                <ShieldCheck className={`h-3.5 w-3.5 shrink-0 ${isVerified ? 'text-emerald-600' : isBusinessAccount ? 'text-amber-600' : 'text-slate-500'}`} />
+                <span className={`${isVerified ? 'text-emerald-700' : isBusinessAccount ? 'text-amber-900' : 'text-slate-700'} font-bold text-[11px]`}>
+                  {isVerified ? 'Open for Inquiries' : isBusinessAccount ? 'Business Profile' : 'Individual Creator'}
                 </span>
               </div>
               {isVerified ? (
                 <span className="text-[11px] text-emerald-700 font-semibold">Verified Partner</span>
-              ) : (
+              ) : isBusinessAccount ? (
                 <span className="text-[11px] text-amber-800 font-bold">Not Verified</span>
+              ) : (
+                <span className="text-[11px] text-slate-500 font-semibold">Community Member</span>
               )}
             </div>
           </div>
@@ -779,10 +786,16 @@ const UserProfilePublicPage: React.FC = () => {
                       <CheckCircle className="h-3.5 w-3.5 fill-white text-emerald-600" /> Verified Partner
                     </Badge>
                   </div>
-                ) : (
+                ) : isBusinessAccount ? (
                   <div className="absolute top-4 right-4 z-20 flex items-center gap-2 flex-wrap">
                     <Badge variant="outline" className="bg-amber-500 text-white border-amber-600 gap-1.5 font-bold text-xs py-1 px-3 shadow-md">
                       <ShieldAlert className="h-3.5 w-3.5" /> Not Verified
+                    </Badge>
+                  </div>
+                ) : (
+                  <div className="absolute top-4 right-4 z-20 flex items-center gap-2 flex-wrap">
+                    <Badge variant="outline" className="bg-slate-800/90 text-white border-slate-700 gap-1.5 font-semibold text-xs py-1 px-3 shadow-md">
+                      Individual Creator
                     </Badge>
                   </div>
                 )}
@@ -801,11 +814,13 @@ const UserProfilePublicPage: React.FC = () => {
                     <div className="pb-1 min-w-0">
                       <h1 className={`text-2xl sm:text-4xl font-extrabold ${activeTemplate.headingText} tracking-tight text-balance flex items-center gap-2 flex-wrap`}>
                         <span>{name}</span>
-                        <BusinessVerificationBadge 
-                          status={isVerified ? 'VERIFIED' : (verificationRecord?.status || 'UNVERIFIED')} 
-                          isVerified={isVerified} 
-                          size="md" 
-                        />
+                        {(isBusinessAccount || isVerified) && (
+                          <BusinessVerificationBadge 
+                            status={isVerified ? 'VERIFIED' : (verificationRecord?.status || 'UNVERIFIED')} 
+                            isVerified={isVerified} 
+                            size="md" 
+                          />
+                        )}
                       </h1>
                       <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-600 mt-1.5 flex-wrap font-medium">
                         {catName && <span className={`${activeTemplate.accentText} font-semibold`}>{catName}</span>}
@@ -1545,7 +1560,7 @@ const UserProfilePublicPage: React.FC = () => {
             <footer className="text-center py-6 text-xs text-slate-500 border-t border-slate-100 space-y-1">
               <p>© {new Date().getFullYear()} {name}. All rights reserved.</p>
               <p className="text-[11px]">
-                Hosted on <span className="text-orange-600 font-semibold cursor-pointer" onClick={() => navigate('/')}>GGD Ad Network</span> · Business ID: {profile.user_id.slice(0, 8)}...
+                Hosted on <span className="text-orange-600 font-semibold cursor-pointer" onClick={() => navigate('/')}>GGD Ad Network</span> · {isBusinessAccount ? 'Business ID' : 'Member ID'}: {profile.user_id.slice(0, 8)}...
               </p>
             </footer>
           </div>

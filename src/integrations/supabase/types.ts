@@ -1044,9 +1044,11 @@ export type Database = {
           created_at: string
           device: string | null
           id: string
+          is_bot: boolean
           referrer: string | null
           short_link_id: string
           user_agent: string | null
+          visitor_token: string | null
         }
         ComputedFields: never
         Insert: {
@@ -1054,18 +1056,22 @@ export type Database = {
           created_at?: string
           device?: string | null
           id?: string
+          is_bot?: boolean
           referrer?: string | null
           short_link_id: string
           user_agent?: string | null
+          visitor_token?: string | null
         }
         Update: {
           country?: string | null
           created_at?: string
           device?: string | null
           id?: string
+          is_bot?: boolean
           referrer?: string | null
           short_link_id?: string
           user_agent?: string | null
+          visitor_token?: string | null
         }
         Relationships: [
           {
@@ -1698,6 +1704,7 @@ export type Database = {
           link_type: string
           slug: string
           target_url: string
+          task_id: string | null
           title: string | null
           user_id: string
         }
@@ -1710,6 +1717,7 @@ export type Database = {
           link_type?: string
           slug: string
           target_url: string
+          task_id?: string | null
           title?: string | null
           user_id: string
         }
@@ -1721,6 +1729,7 @@ export type Database = {
           link_type?: string
           slug?: string
           target_url?: string
+          task_id?: string | null
           title?: string | null
           user_id?: string
         }
@@ -2160,31 +2169,76 @@ export type Database = {
           },
         ]
       }
+      task_acceptances: {
+        Row: {
+          accepted_at: string
+          id: string
+          platform_used: string | null
+          status: string
+          task_id: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string
+          id?: string
+          platform_used?: string | null
+          status?: string
+          task_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          accepted_at?: string
+          id?: string
+          platform_used?: string | null
+          status?: string
+          task_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_acceptances_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       task_share_clicks: {
         Row: {
           country: string | null
           created_at: string
           id: string
+          is_bot: boolean
           referrer: string | null
           share_link_id: string
           user_agent: string | null
+          visitor_token: string | null
         }
         ComputedFields: never
         Insert: {
           country?: string | null
           created_at?: string
           id?: string
+          is_bot?: boolean
           referrer?: string | null
           share_link_id: string
           user_agent?: string | null
+          visitor_token?: string | null
         }
         Update: {
           country?: string | null
           created_at?: string
           id?: string
+          is_bot?: boolean
           referrer?: string | null
           share_link_id?: string
           user_agent?: string | null
+          visitor_token?: string | null
         }
         Relationships: [
           {
@@ -2223,6 +2277,42 @@ export type Database = {
           task_id?: string
         }
         Relationships: []
+      }
+      task_views: {
+        Row: {
+          created_at: string
+          id: string
+          task_id: string
+          view_date: string
+          viewer_id: string | null
+          viewer_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          task_id: string
+          view_date?: string
+          viewer_id?: string | null
+          viewer_key: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          task_id?: string
+          view_date?: string
+          viewer_id?: string | null
+          viewer_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_views_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       task_wallets: {
         Row: {
@@ -2801,6 +2891,10 @@ export type Database = {
         Args: { p_auto: boolean; p_id: string; p_reviewer: string }
         Returns: Json
       }
+      accept_credit_task: {
+        Args: { p_platform_used?: string; p_task_id: string }
+        Returns: Json
+      }
       admin_adjust_user_credits: {
         Args: { p_amount: number; p_reason?: string; p_target_id: string }
         Returns: Json
@@ -2883,6 +2977,23 @@ export type Database = {
         Args: { _name: string; _user_id: string }
         Returns: string
       }
+      get_creator_task_analytics: {
+        Args: { p_from?: string; p_task_id?: string; p_to?: string }
+        Returns: Json
+      }
+      get_daily_task_creators_public: {
+        Args: { p_user_ids: string[] }
+        Returns: {
+          avatar_url: string | null
+          business_category: string | null
+          business_slug: string | null
+          creator_type: string
+          display_name: string
+          is_verified: boolean
+          state: string | null
+          user_id: string
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -2891,6 +3002,31 @@ export type Database = {
         Returns: boolean
       }
       is_feature_enabled: { Args: { _key: string }; Returns: boolean }
+      record_short_link_click: {
+        Args: {
+          p_device?: string
+          p_is_preview?: boolean
+          p_referrer?: string
+          p_slug: string
+          p_user_agent?: string
+          p_visitor_token?: string
+        }
+        Returns: Json
+      }
+      record_task_share_click: {
+        Args: {
+          p_is_preview?: boolean
+          p_referrer?: string
+          p_slug: string
+          p_user_agent?: string
+          p_visitor_token?: string
+        }
+        Returns: Json
+      }
+      record_task_view: {
+        Args: { p_task_id: string; p_viewer_key?: string }
+        Returns: Json
+      }
       record_whatsapp_click: {
         Args: { p_referrer?: string; p_slug: string; p_user_agent?: string }
         Returns: Json

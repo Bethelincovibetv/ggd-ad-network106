@@ -9,6 +9,8 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { callRpc } from "@/lib/supabaseRpc";
 import { notifyTaskStatusPush } from "@/services/pushNotificationService";
+import { fetchPublicTaskActors, type PublicTaskActor } from "@/lib/taskAnalytics";
+import TaskCreatorIdentityChip from "@/components/tasks/TaskCreatorIdentityChip";
 
 interface Props {
   /** Limit to one task (creator view). Omit for admin view of all submissions. */
@@ -19,7 +21,7 @@ const hoursLeft = (iso: string) => Math.max(0, Math.round((new Date(iso).getTime
 
 const TaskProofReviewList: React.FC<Props> = ({ taskId }) => {
   const [rows, setRows] = useState<any[]>([]);
-  const [names, setNames] = useState<Record<string, string>>({});
+  const [actors, setActors] = useState<Record<string, PublicTaskActor>>({});
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'pending' | 'approved' | 'rejected'>('pending');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -39,12 +41,12 @@ const TaskProofReviewList: React.FC<Props> = ({ taskId }) => {
     if (error) toast.error(error.message);
     const list = data || [];
     setRows(list);
-    const ids = Array.from(new Set(list.map((r: any) => r.user_id)));
+    const ids = Array.from(new Set(list.map((r: any) => r.user_id).filter(Boolean))) as string[];
     if (ids.length) {
-      const { data: profs } = await supabase.from('profiles').select('user_id, display_name, email').in('user_id', ids as string[]);
-      const m: Record<string, string> = {};
-      (profs || []).forEach((p: any) => { m[p.user_id] = p.display_name || p.email || 'Member'; });
-      setNames(m);
+      const resolved = await fetchPublicTaskActors(ids);
+      setActors(resolved);
+    } else {
+      setActors({});
     }
     setLoading(false);
   }, [filter, taskId]);
@@ -100,10 +102,10 @@ const TaskProofReviewList: React.FC<Props> = ({ taskId }) => {
         <Card key={r.id}>
           <CardContent className="p-3 space-y-2">
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold truncate">{names[r.user_id] || 'Member'}</p>
+              <div className="min-w-0 flex-1 space-y-1">
+                <TaskCreatorIdentityChip actor={actors[r.user_id]} compact />
                 {!taskId && <p className="text-xs text-muted-foreground truncate">{r.tasks?.title}</p>}
-                <p className="text-xs text-muted-foreground">+{r.tasks?.reward_credits ?? 0} credits · {new Date(r.created_at).toLocaleString()}</p>
+                <p className="text-xs text-muted-foreground tabular-nums">+{r.tasks?.reward_credits ?? 0} credits · {new Date(r.created_at).toLocaleString()}</p>
               </div>
               {r.status === 'pending' ? (
                 <Badge variant="secondary" className="shrink-0 gap-1"><Clock className="h-3 w-3" />{hoursLeft(r.expires_at)}h left</Badge>

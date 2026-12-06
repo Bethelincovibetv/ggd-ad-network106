@@ -30,6 +30,8 @@ import {
 import { toast } from "sonner";
 import { getOrCreateTaskShareUrl } from "@/lib/taskShare";
 import { formatTaskTargetBadge } from "@/lib/taskStateTargeting";
+import { recordTaskViewSafe, type PublicTaskActor } from "@/lib/taskAnalytics";
+import { TaskCreatorIdentityChip } from "@/components/tasks/TaskCreatorIdentityChip";
 
 export type AcceptedTaskStatus = "in_progress" | "submitted" | "rejected" | "completed";
 
@@ -51,6 +53,7 @@ export interface TaskWorkstationModalProps {
   onShare: (task: any, platformKey: string) => void;
   exchangeRate?: number;
   taskState?: AcceptedTaskRecord;
+  creatorActor?: PublicTaskActor | null;
 }
 
 const WORKSTATION_STEPS = [
@@ -106,6 +109,7 @@ export const TaskWorkstationModal: React.FC<TaskWorkstationModalProps> = ({
   onShare,
   exchangeRate = 100,
   taskState,
+  creatorActor,
 }) => {
   const [smartShareUrl, setSmartShareUrl] = useState<string>("");
   const [downloadingFlyer, setDownloadingFlyer] = useState(false);
@@ -122,6 +126,10 @@ export const TaskWorkstationModal: React.FC<TaskWorkstationModalProps> = ({
     if (!isOpen || !task) {
       setSmartShareUrl("");
       return;
+    }
+
+    if (task.id) {
+      recordTaskViewSafe(task.id);
     }
 
     const fallbackUrl = task.share_url || "";
@@ -318,6 +326,12 @@ export const TaskWorkstationModal: React.FC<TaskWorkstationModalProps> = ({
               </span>
             </div>
           </div>
+
+          {creatorActor && (
+            <div className="pt-2 mt-1 border-t border-border/60">
+              <TaskCreatorIdentityChip actor={creatorActor} compact prefix="Created by" />
+            </div>
+          )}
         </DialogHeader>
 
         {/* Scrollable Workstation Content */}

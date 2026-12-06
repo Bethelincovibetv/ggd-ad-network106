@@ -92,6 +92,13 @@
       "when": 1796710174153,
       "tag": "0012_daily_tasks_state_targeting",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796796574153,
+      "tag": "0013_daily_tasks_identity_analytics_tracking",
+      "breakpoints": true
     }
   ]
 }

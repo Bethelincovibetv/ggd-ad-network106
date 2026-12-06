@@ -74,6 +74,14 @@ import {
   saveAcceptedTasksToStorage,
 } from '@/lib/taskWorkflow';
 import { formatTaskTargetBadge, isUserEligibleForTaskByState } from '@/lib/taskStateTargeting';
+import TaskCreatorIdentityChip from '@/components/tasks/TaskCreatorIdentityChip';
+import TaskViewBeacon from '@/components/tasks/TaskViewBeacon';
+import {
+  acceptTaskInDatabase,
+  fetchPublicTaskActors,
+  recordTaskViewSafe,
+  type PublicTaskActor,
+} from '@/lib/taskAnalytics';
 
 type FeedFilter = 'all' | 'tasks' | 'featured' | 'products' | 'sponsored' | 'ads' | 'promotions' | 'blogs';
 
@@ -210,6 +218,7 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
   const [completedAtMap, setCompletedAtMap] = useState<Record<string, string>>({});
   const [myProofs, setMyProofs] = useState<Record<string, MyProofInfo>>({});
   const [acceptedTasks, setAcceptedTasks] = useState<Record<string, AcceptedTaskRecord>>({});
+  const [creatorActors, setCreatorActors] = useState<Record<string, PublicTaskActor>>({});
   const [exchangeRate, setExchangeRate] = useState<number>(0.48);
   const [workstationTask, setWorkstationTask] = useState<any | null>(null);
   const [proofTask, setProofTask] = useState<any | null>(null);
@@ -415,6 +424,7 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
       { data: comps },
       { data: proofs },
       { data: rateRow },
+      acceptancesRes,
     ] = await Promise.all([
       supabase
         .from('tasks')
@@ -436,6 +446,10 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
         .select('value')
         .eq('key', 'credit_exchange_rate')
         .maybeSingle(),
+      supabase
+        .from('task_acceptances')
+        .select('task_id, status, accepted_at, platform_used')
+        .eq('user_id', userId),
     ]);
 
     const parsedRate = Number(rateRow?.value);
@@ -470,12 +484,26 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
       if (p.tasks && p.tasks.creator_id !== userId) histMap[p.task_id] = p.tasks;
     });
 
+    const mergedAcceptedBase: Record<string, AcceptedTaskRecord> = { ...localAccepted };
+    if (!acceptancesRes.error && Array.isArray(acceptancesRes.data)) {
+      acceptancesRes.data.forEach((acc: any) => {
+        if (!acc?.task_id || acc.status !== 'in_progress') return;
+        if (!mergedAcceptedBase[acc.task_id]) {
+          mergedAcceptedBase[acc.task_id] = {
+            status: 'in_progress',
+            acceptedAt: acc.accepted_at || new Date().toISOString(),
+            platformUsed: acc.platform_used || undefined,
+          };
+        }
+      });
+    }
+
     const knownIds = new Set([
       ...(activeData || []).map((t: any) => t.id),
       ...Object.keys(histMap),
     ]);
-    const missingAcceptedIds = Object.keys(localAccepted).filter(
-      (tid) => localAccepted[tid]?.status === 'in_progress' && !knownIds.has(tid),
+    const missingAcceptedIds = Object.keys(mergedAcceptedBase).filter(
+      (tid) => mergedAcceptedBase[tid]?.status === 'in_progress' && !knownIds.has(tid),
     );
     if (missingAcceptedIds.length > 0) {
       const { data: extraTasks } = await supabase
@@ -497,17 +525,27 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
       }
     });
 
+    const mergedList = Array.from(mergedMap.values());
     const uniqueCompleted = Array.from(new Set(completedIds));
-    setTaskPosts(Array.from(mergedMap.values()));
+    setTaskPosts(mergedList);
     setCompletedTaskIds(uniqueCompleted);
     setCompletedAtMap(compAtMap);
     setMyProofs(pm);
 
-    const { synced, changed } = reconcileAcceptedTasks(localAccepted, uniqueCompleted, pm);
+    const { synced, changed } = reconcileAcceptedTasks(mergedAcceptedBase, uniqueCompleted, pm);
     if (changed) {
       saveAcceptedTasksToStorage(userId, synced);
     }
     setAcceptedTasks(synced);
+
+    const creatorIds = Array.from(
+      new Set(mergedList.map((t: any) => t?.creator_id).filter(Boolean)),
+    );
+    if (creatorIds.length > 0) {
+      fetchPublicTaskActors(creatorIds)
+        .then((actors) => setCreatorActors((prev) => ({ ...prev, ...actors })))
+        .catch(() => {});
+    }
   };
 
   // Step 1 (Task Page workflow): Accept Task -> validate, prevent duplicates, persist assignment, open Workstation / YouTube modal
@@ -548,6 +586,8 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
     }
 
     if (isYouTubeCreditTask(task)) {
+      recordTaskViewSafe(task.id);
+      acceptTaskInDatabase(task.id, 'youtube');
       setYtActiveTask(task);
       setYtElapsed(0);
       setYtHasSubscribed(false);
@@ -555,6 +595,8 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
       return;
     }
 
+    recordTaskViewSafe(task.id);
+    acceptTaskInDatabase(task.id);
     const existing = acceptedTasks[task.id];
     persistAcceptedTask(user.id, task.id, {
       status: existing?.status === 'rejected' ? 'rejected' : 'in_progress',
@@ -569,6 +611,7 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
     await performWorkstationShare(task, platformKey, (taskId, usedPlatform) => {
       if (me?.id) {
         persistAcceptedTask(me.id, taskId, { platformUsed: usedPlatform });
+        acceptTaskInDatabase(taskId, usedPlatform);
         notifyTaskWorkflowUpdated(taskId);
       }
     });
@@ -1377,6 +1420,7 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
           <TaskFeedCard
             key={`task-${item.data.id}`}
             task={item.data}
+            creatorActor={creatorActors[item.data.creator_id] || null}
             currentUserId={me?.id || null}
             completed={completedTaskIds.includes(item.data.id) || myProofs[item.data.id]?.status === 'approved'}
             completedAtIso={completedAtMap[item.data.id] || myProofs[item.data.id]?.reviewedAt || null}
@@ -1413,6 +1457,7 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
         onShare={handleWorkstationShare}
         exchangeRate={exchangeRate}
         taskState={workstationTask ? acceptedTasks[workstationTask.id] : undefined}
+        creatorActor={workstationTask ? creatorActors[workstationTask.creator_id] || null : null}
       />
 
       {/* Task Page Screenshot Proof Submission Dialog */}
@@ -1620,6 +1665,7 @@ interface PostCardProps {
 
 interface TaskFeedCardProps {
   task: any;
+  creatorActor?: PublicTaskActor | null;
   currentUserId: string | null;
   completed: boolean;
   completedAtIso?: string | null;
@@ -1635,6 +1681,7 @@ interface TaskFeedCardProps {
 
 const TaskFeedCard: React.FC<TaskFeedCardProps> = ({
   task,
+  creatorActor,
   currentUserId,
   completed,
   completedAtIso,
@@ -1692,8 +1739,18 @@ const TaskFeedCard: React.FC<TaskFeedCardProps> = ({
       }`}
     >
       <CardContent className="p-0">
+        <TaskViewBeacon taskId={task.id} disabled={!!currentUserId && currentUserId === task.creator_id} />
+        {!task.is_official && task.creator_id && (
+          <div className="px-3.5 pt-3 pb-2 border-b border-border/50 bg-muted/20">
+            <TaskCreatorIdentityChip
+              actor={creatorActor}
+              compact
+              prefix="Created by"
+            />
+          </div>
+        )}
         {/* Header with Task Page status indicator */}
-        <div className="px-3.5 pt-3.5 pb-2 flex items-start gap-2.5">
+        <div className="px-3.5 pt-3 pb-2 flex items-start gap-2.5">
           <div
             className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${
               completed
@@ -1985,7 +2042,7 @@ const TaskFeedCard: React.FC<TaskFeedCardProps> = ({
               className="w-full h-7 text-[10px] rounded-full"
               onClick={async () => {
                 const u = await getOrCreateTaskShareUrl(task.id);
-                if (u) window.open(`/s/${u.split('/').pop()?.split('?')[0]}`, '_blank');
+                if (u) window.open(`/s/${u.split('/').pop()?.split('?')[0]}?preview=1`, '_blank');
               }}
             >
               <Eye className="h-3 w-3 mr-1" />Preview Share Page

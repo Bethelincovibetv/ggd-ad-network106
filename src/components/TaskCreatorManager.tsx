@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Dialog,
   DialogContent,
@@ -30,6 +29,7 @@ import {
   ExternalLink,
   AlertCircle,
   MapPin,
+  BarChart3,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -37,6 +37,10 @@ import { callRpc } from "@/lib/supabaseRpc";
 import { getOrCreateTaskShareUrl } from "@/lib/taskShare";
 import { notifyTaskStatusPush } from "@/services/pushNotificationService";
 import { formatTaskTargetBadge } from "@/lib/taskStateTargeting";
+import { fetchPublicTaskActors, type PublicTaskActor } from "@/lib/taskAnalytics";
+import TaskCreatorIdentityChip from "@/components/tasks/TaskCreatorIdentityChip";
+import TaskCreatorAnalyticsDashboard from "@/components/tasks/TaskCreatorAnalyticsDashboard";
+import { getTaskSpotsRemaining } from "@/lib/taskWorkflow";
 
 interface TaskCreatorManagerProps {
   createdTasks: any[];
@@ -58,24 +62,16 @@ interface UnifiedPerformerEntry {
   taskReward: number;
   taskType: string;
   userId: string;
-  status: "pending" | "approved" | "rejected";
+  status: "in_progress" | "pending" | "approved" | "rejected";
   autoApproved: boolean;
   proofUrl: string | null;
   proofText: string | null;
   rejectionReason: string | null;
+  platformUsed: string | null;
   createdAt: string;
   reviewedAt: string | null;
   expiresAt: string | null;
-  source: "proof" | "completion";
-}
-
-interface PerformerProfile {
-  user_id: string;
-  display_name: string | null;
-  business_name: string | null;
-  email: string | null;
-  avatar_url: string | null;
-  referral_code: string | null;
+  source: "acceptance" | "proof" | "completion";
 }
 
 const hoursRemaining = (iso?: string | null) => {
@@ -101,9 +97,11 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
   onPendingCountChange,
 }) => {
   const [loading, setLoading] = useState(true);
+  const [viewMode, setViewMode] = useState<"manage" | "analytics">("manage");
+  const [analyticsRefreshSignal, setAnalyticsRefreshSignal] = useState(0);
   const [entries, setEntries] = useState<UnifiedPerformerEntry[]>([]);
-  const [profiles, setProfiles] = useState<Record<string, PerformerProfile>>({});
-  const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "approved" | "rejected">("all");
+  const [performerActors, setPerformerActors] = useState<Record<string, PublicTaskActor>>({});
+  const [statusFilter, setStatusFilter] = useState<"all" | "in_progress" | "pending" | "approved" | "rejected">("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [busyEntryId, setBusyEntryId] = useState<string | null>(null);
   const [rejectingEntryId, setRejectingEntryId] = useState<string | null>(null);
@@ -137,7 +135,7 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
     const taskIds = createdTasks.map((t) => t.id);
 
     try {
-      const [proofsRes, compsRes] = await Promise.all([
+      const [proofsRes, compsRes, acceptancesRes] = await Promise.all([
         (supabase.from as any)("task_proof_submissions")
           .select("*")
           .in("task_id", taskIds)
@@ -149,15 +147,24 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
           .in("task_id", taskIds)
           .order("created_at", { ascending: false })
           .limit(300),
+        supabase
+          .from("task_acceptances")
+          .select("id, task_id, user_id, status, platform_used, accepted_at, updated_at")
+          .in("task_id", taskIds)
+          .order("accepted_at", { ascending: false })
+          .limit(300),
       ]);
 
       const unified: UnifiedPerformerEntry[] = [];
       const seenProofCompletionKeys = new Set<string>();
+      const seenUserTaskKeys = new Set<string>();
 
       (proofsRes.data || []).forEach((p: any) => {
         const task = taskMap.get(p.task_id);
+        const key = `${p.task_id}::${p.user_id}`;
+        seenUserTaskKeys.add(key);
         if (p.status === "approved") {
-          seenProofCompletionKeys.add(`${p.task_id}::${p.user_id}`);
+          seenProofCompletionKeys.add(key);
         }
         unified.push({
           id: `proof-${p.id}`,
@@ -172,6 +179,7 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
           proofUrl: p.proof_url || null,
           proofText: p.proof_text || null,
           rejectionReason: p.rejection_reason || null,
+          platformUsed: null,
           createdAt: p.created_at,
           reviewedAt: p.reviewed_at || null,
           expiresAt: p.expires_at || null,
@@ -183,6 +191,7 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
       if (!compsRes.error && compsRes.data) {
         compsRes.data.forEach((c: any) => {
           const key = `${c.task_id}::${c.user_id}`;
+          seenUserTaskKeys.add(key);
           if (seenProofCompletionKeys.has(key)) return;
           const task = taskMap.get(c.task_id);
           unified.push({
@@ -198,10 +207,39 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
             proofUrl: null,
             proofText: task?.task_type === "youtube" ? "Completed YouTube engagement verification" : "Direct task completion",
             rejectionReason: null,
+            platformUsed: task?.task_type === "youtube" ? "youtube" : null,
             createdAt: c.created_at,
             reviewedAt: c.created_at,
             expiresAt: null,
             source: "completion",
+          });
+        });
+      }
+
+      // Merge accepted "In Progress" performers who have not submitted proof yet
+      if (!acceptancesRes.error && acceptancesRes.data) {
+        acceptancesRes.data.forEach((a: any) => {
+          const key = `${a.task_id}::${a.user_id}`;
+          if (seenUserTaskKeys.has(key)) return;
+          const task = taskMap.get(a.task_id);
+          unified.push({
+            id: `acc-${a.id}`,
+            submissionId: null,
+            taskId: a.task_id,
+            taskTitle: task?.title || "Campaign Task",
+            taskReward: Number(task?.reward_credits || 5),
+            taskType: task?.task_type || "share",
+            userId: a.user_id,
+            status: "in_progress",
+            autoApproved: false,
+            proofUrl: null,
+            proofText: a.platform_used ? `Accepted task · shared via ${a.platform_used}` : "Accepted task · awaiting proof upload",
+            rejectionReason: null,
+            platformUsed: a.platform_used || null,
+            createdAt: a.accepted_at,
+            reviewedAt: null,
+            expiresAt: null,
+            source: "acceptance",
           });
         });
       }
@@ -216,16 +254,12 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
 
       const userIds = Array.from(new Set(unified.map((e) => e.userId).filter(Boolean)));
       if (userIds.length > 0) {
-        const { data: profRows } = await supabase
-          .from("profiles")
-          .select("user_id, display_name, business_name, email, avatar_url, referral_code")
-          .in("user_id", userIds);
-        const profMap: Record<string, PerformerProfile> = {};
-        (profRows || []).forEach((pr: any) => {
-          profMap[pr.user_id] = pr;
-        });
-        setProfiles(profMap);
+        const resolvedActors = await fetchPublicTaskActors(userIds);
+        setPerformerActors(resolvedActors);
+      } else {
+        setPerformerActors({});
       }
+      setAnalyticsRefreshSignal((n) => n + 1);
     } catch (err: any) {
       toast.error(err?.message || "Could not load task performers");
     } finally {
@@ -311,14 +345,14 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
   const perTaskStats = useMemo(() => {
     const map: Record<
       string,
-      { pending: number; approved: number; rejected: number; total: number }
+      { in_progress: number; pending: number; approved: number; rejected: number; total: number }
     > = {};
     createdTasks.forEach((t) => {
-      map[t.id] = { pending: 0, approved: 0, rejected: 0, total: 0 };
+      map[t.id] = { in_progress: 0, pending: 0, approved: 0, rejected: 0, total: 0 };
     });
     entries.forEach((e) => {
       if (!map[e.taskId]) {
-        map[e.taskId] = { pending: 0, approved: 0, rejected: 0, total: 0 };
+        map[e.taskId] = { in_progress: 0, pending: 0, approved: 0, rejected: 0, total: 0 };
       }
       map[e.taskId].total += 1;
       map[e.taskId][e.status] += 1;
@@ -327,6 +361,7 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
   }, [createdTasks, entries]);
 
   const summary = useMemo(() => {
+    const inProgressCount = entries.filter((e) => e.status === "in_progress").length;
     const pendingCount = entries.filter((e) => e.status === "pending").length;
     const approvedEntries = entries.filter((e) => e.status === "approved");
     const activeCampaigns = createdTasks.filter((t) => t.is_active).length;
@@ -339,10 +374,12 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
       0
     );
     const totalPerformers = Math.max(
+      entries.length,
       approvedEntries.length,
       createdTasks.reduce((sum, t) => sum + Number(t.completions_count || 0), 0)
     );
     return {
+      inProgressCount,
       pendingCount,
       approvedCount: approvedEntries.length,
       rejectedCount: entries.filter((e) => e.status === "rejected").length,
@@ -359,13 +396,8 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
       if (statusFilter !== "all" && e.status !== statusFilter) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const prof = profiles[e.userId];
-        const performerName = (
-          prof?.business_name ||
-          prof?.display_name ||
-          prof?.email ||
-          ""
-        ).toLowerCase();
+        const actor = performerActors[e.userId];
+        const performerName = (actor?.displayName || "").toLowerCase();
         const matchesTitle = e.taskTitle.toLowerCase().includes(q);
         const matchesUser = performerName.includes(q);
         const matchesNote = (e.proofText || "").toLowerCase().includes(q);
@@ -373,7 +405,7 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
       }
       return true;
     });
-  }, [entries, selectedTaskId, statusFilter, searchQuery, profiles]);
+  }, [entries, selectedTaskId, statusFilter, searchQuery, performerActors]);
 
   const scopedCounts = useMemo(() => {
     const base = selectedTaskId
@@ -381,13 +413,14 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
       : entries;
     return {
       all: base.length,
+      in_progress: base.filter((e) => e.status === "in_progress").length,
       pending: base.filter((e) => e.status === "pending").length,
       approved: base.filter((e) => e.status === "approved").length,
       rejected: base.filter((e) => e.status === "rejected").length,
     };
   }, [entries, selectedTaskId]);
 
-  const rate = exchangeRate || 100;
+  const rate = exchangeRate || 0.48;
 
   if (createdTasks.length === 0) {
     return (
@@ -424,7 +457,34 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
                 See everyone who performed your campaigns and approve proofs in one workspace
               </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="inline-flex rounded-xl bg-muted/60 p-1 border border-border">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("manage")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 ${
+                    viewMode === "manage"
+                      ? "bg-orange-500 text-white"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  <span>Manage &amp; Performers</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("analytics")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 ${
+                    viewMode === "analytics"
+                      ? "bg-orange-500 text-white"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <BarChart3 className="h-3.5 w-3.5" />
+                  <span>Analytics &amp; Links</span>
+                </button>
+              </div>
+
               <Button
                 type="button"
                 size="sm"
@@ -461,7 +521,10 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
 
             <button
               type="button"
-              onClick={() => setStatusFilter("pending")}
+              onClick={() => {
+                setViewMode("manage");
+                setStatusFilter("pending");
+              }}
               className="p-3.5 text-left hover:bg-muted/30 transition-colors space-y-0.5"
             >
               <p className="text-[11px] font-medium text-amber-400">Pending Proofs</p>
@@ -475,15 +538,18 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
 
             <button
               type="button"
-              onClick={() => setStatusFilter("approved")}
+              onClick={() => {
+                setViewMode("manage");
+                setStatusFilter(summary.inProgressCount > 0 ? "in_progress" : "approved");
+              }}
               className="p-3.5 text-left hover:bg-muted/30 transition-colors space-y-0.5"
             >
-              <p className="text-[11px] font-medium text-emerald-400">Total Performers</p>
+              <p className="text-[11px] font-medium text-emerald-400">Performers Tracked</p>
               <p className="text-xl font-black text-foreground tabular-nums">
                 {summary.totalPerformers}
               </p>
               <p className="text-[11px] text-muted-foreground tabular-nums">
-                {summary.rejectedCount} rejected · {entries.length} logs
+                {summary.inProgressCount} in progress · {summary.approvedCount} paid
               </p>
             </button>
 
@@ -504,7 +570,16 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
         </CardContent>
       </Card>
 
-      {/* Main Split Workspace: Left = My Campaigns List, Right = Selected/All Performers */}
+      {viewMode === "analytics" ? (
+        <TaskCreatorAnalyticsDashboard
+          createdTasks={createdTasks}
+          selectedTaskId={selectedTaskId}
+          onSelectTask={onSelectTask}
+          exchangeRate={rate}
+          refreshSignal={analyticsRefreshSignal}
+        />
+      ) : (
+      /* Main Split Workspace: Left = My Campaigns List, Right = Selected/All Performers */
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Campaigns List Column */}
         <Card className="lg:col-span-5 border border-border bg-card overflow-hidden">
@@ -551,10 +626,11 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
             </button>
 
             {createdTasks.map((task) => {
-              const tStat = perTaskStats[task.id] || { pending: 0, approved: 0, rejected: 0, total: 0 };
+              const tStat = perTaskStats[task.id] || { in_progress: 0, pending: 0, approved: 0, rejected: 0, total: 0 };
               const isSelected = selectedTaskId === task.id;
               const maxComp = Number(task.max_completions || 0);
               const doneCount = Number(task.completions_count || 0);
+              const spotsLeft = getTaskSpotsRemaining(task);
               const pct = maxComp > 0 ? Math.min(100, Math.round((doneCount / maxComp) * 100)) : 0;
 
               return (
@@ -585,6 +661,7 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
                         <span aria-hidden="true">·</span>
                         <span>
                           {doneCount}/{maxComp || "∞"} done
+                          {spotsLeft !== null ? ` (${spotsLeft} left)` : ""}
                         </span>
                         <span aria-hidden="true">·</span>
                         <span className={task.is_active ? "text-emerald-400" : "text-muted-foreground"}>
@@ -725,7 +802,7 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
                     variant="outline"
                     onClick={async () => {
                       const u = await getOrCreateTaskShareUrl(selectedTask.id);
-                      if (u) window.open(`/s/${u.split("/").pop()?.split("?")[0]}`, "_blank");
+                      if (u) window.open(`/s/${u.split("/").pop()?.split("?")[0]}?preview=1`, "_blank");
                     }}
                     className="min-h-[38px] rounded-xl text-xs font-semibold"
                   >
@@ -733,6 +810,16 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
                     Preview
                   </Button>
                 )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setViewMode("analytics")}
+                  className="min-h-[38px] rounded-xl text-xs font-semibold border-orange-500/40 text-orange-400 hover:bg-orange-500/10"
+                >
+                  <BarChart3 className="h-3.5 w-3.5 mr-1.5" />
+                  Task Analytics
+                </Button>
 
                 {confirmDeleteId === selectedTask.id ? (
                   <div className="flex items-center gap-1.5 ml-auto">
@@ -786,12 +873,13 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
 
           {/* Filter Tabs + Search Input */}
           <div className="p-3.5 border-b border-border space-y-2.5">
-            <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-muted/50">
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1 p-1 rounded-xl bg-muted/50">
               {(
                 [
                   { id: "all", label: "All", count: scopedCounts.all },
+                  { id: "in_progress", label: "Active", count: scopedCounts.in_progress },
                   { id: "pending", label: "Pending", count: scopedCounts.pending },
-                  { id: "approved", label: "Approved", count: scopedCounts.approved },
+                  { id: "approved", label: "Paid", count: scopedCounts.approved },
                   { id: "rejected", label: "Rejected", count: scopedCounts.rejected },
                 ] as const
               ).map((tab) => {
@@ -801,7 +889,7 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setStatusFilter(tab.id)}
-                    className={`min-h-[38px] px-2 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1 whitespace-nowrap ${
+                    className={`min-h-[36px] px-2 rounded-lg text-[11px] font-bold transition-colors flex items-center justify-center gap-1 whitespace-nowrap ${
                       active
                         ? "bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-xs"
                         : "text-muted-foreground hover:text-foreground"
@@ -843,7 +931,7 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
                 <p className="text-xs text-muted-foreground max-w-xs mx-auto">
                   {statusFilter !== "all"
                     ? "Switch to All or share your task link so earners can perform your campaign."
-                    : "When members share your task and upload screenshots or watch your video, they appear here."}
+                    : "When members accept your task, share it, or upload proof screenshots, they appear here."}
                 </p>
                 {statusFilter !== "all" && (
                   <Button
@@ -859,13 +947,8 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
               </div>
             ) : (
               scopedEntries.map((entry) => {
-                const prof = profiles[entry.userId];
-                const performerName =
-                  prof?.business_name ||
-                  prof?.display_name ||
-                  prof?.email?.split("@")[0] ||
-                  "GGD Member";
-                const initial = performerName.trim().charAt(0).toUpperCase();
+                const actor = performerActors[entry.userId];
+                const performerName = actor?.displayName || "GGD Member";
                 const hoursLeft = hoursRemaining(entry.expiresAt);
                 const isRejectOpen = rejectingEntryId === entry.id;
                 const isBusy = busyEntryId === entry.id;
@@ -874,54 +957,39 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
                   <div key={entry.id} className="p-4 space-y-3">
                     {/* Performer & Task Header Row */}
                     <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3 min-w-0">
-                        <Avatar className="h-9 w-9 shrink-0">
-                          {prof?.avatar_url ? (
-                            <AvatarImage src={prof.avatar_url} alt={performerName} />
-                          ) : null}
-                          <AvatarFallback className="bg-orange-500/20 text-orange-300 text-xs font-bold">
-                            {initial}
-                          </AvatarFallback>
-                        </Avatar>
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <TaskCreatorIdentityChip actor={actor} compact />
 
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <p className="text-xs sm:text-sm font-bold text-foreground truncate">
-                              {performerName}
-                            </p>
-                            {prof?.referral_code && (
-                              <span className="text-[11px] text-muted-foreground font-mono">
-                                @{prof.referral_code}
-                              </span>
-                            )}
-                          </div>
+                        {!selectedTaskId && (
+                          <button
+                            type="button"
+                            onClick={() => onSelectTask(entry.taskId)}
+                            className="text-xs font-medium text-orange-400 hover:underline text-left block truncate max-w-full"
+                          >
+                            {entry.taskTitle}
+                          </button>
+                        )}
 
-                          {!selectedTaskId && (
-                            <button
-                              type="button"
-                              onClick={() => onSelectTask(entry.taskId)}
-                              className="text-xs font-medium text-orange-400 hover:underline text-left block truncate max-w-full"
-                            >
-                              {entry.taskTitle}
-                            </button>
-                          )}
-
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground tabular-nums">
-                            <span>
-                              +{entry.taskReward} cr (₦{(entry.taskReward * rate).toLocaleString()})
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>{new Date(entry.createdAt).toLocaleString()}</span>
-                          </div>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground tabular-nums">
+                          <span>
+                            +{entry.taskReward} cr (₦{(entry.taskReward * rate).toLocaleString()})
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{new Date(entry.createdAt).toLocaleString()}</span>
                         </div>
                       </div>
 
                       {/* Semantic Status Indicator with Label */}
                       <div className="shrink-0 text-right">
-                        {entry.status === "pending" ? (
+                        {entry.status === "in_progress" ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-400">
+                            <Briefcase className="h-3.5 w-3.5" />
+                            In Progress
+                          </span>
+                        ) : entry.status === "pending" ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-400 tabular-nums">
                             <Clock className="h-3.5 w-3.5" />
-                            {hoursLeft !== null ? `${hoursLeft}h left` : "Pending"}
+                            {hoursLeft !== null ? `${hoursLeft}h left` : "Pending Review"}
                           </span>
                         ) : entry.status === "approved" ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-400">
@@ -1097,6 +1165,7 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
           </div>
         </Card>
       </div>
+      )}
 
       {/* Full Screenshot Lightbox Modal */}
       <Dialog open={!!previewImage} onOpenChange={(o) => { if (!o) setPreviewImage(null); }}>

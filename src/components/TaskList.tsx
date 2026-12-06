@@ -29,6 +29,15 @@ import flyerYtBoost from '@/assets/images/flyer_yt_boost_1789298427901.jpg';
 import { CREDIT_TASK_GOALS, findGoal, isYouTubeGoal } from '@/components/feed/creditTaskGoals';
 import { parseDailyTaskRewardResult } from '@/lib/dailyTaskRewards';
 import DailyTaskStateTargetSelector from '@/components/tasks/DailyTaskStateTargetSelector';
+import TaskCreatorIdentityChip from '@/components/tasks/TaskCreatorIdentityChip';
+import TaskViewBeacon from '@/components/tasks/TaskViewBeacon';
+import {
+  acceptTaskInDatabase,
+  createOrBindTaskShortLink,
+  fetchPublicTaskActors,
+  recordTaskViewSafe,
+  type PublicTaskActor,
+} from '@/lib/taskAnalytics';
 import {
   formatTaskTargetBadge,
   isUserEligibleForTaskByState,
@@ -95,6 +104,8 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
   const [profileStateLoaded, setProfileStateLoaded] = useState<boolean>(false);
   const [targetScope, setTargetScope] = useState<TaskTargetScope>('all');
   const [targetStates, setTargetStates] = useState<string[]>([]);
+  const [creatorActors, setCreatorActors] = useState<Record<string, PublicTaskActor>>({});
+  const [trackWithSmartLink, setTrackWithSmartLink] = useState<boolean>(true);
 
   // YouTube Dedicated Engagement State
   const [ytActiveTask, setYtActiveTask] = useState<any | null>(null);
@@ -251,6 +262,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       { data: mineData },
       { data: comps },
       { data: proofs },
+      acceptancesRes,
     ] = await Promise.all([
       supabase.from('profiles').select('business_name, state').eq('user_id', user.id).maybeSingle(),
       supabase.from('tasks').select('*').eq('is_active', true).neq('creator_id', user.id).order('created_at', { ascending: false }),
@@ -260,6 +272,10 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
         .select('id, task_id, status, rejection_reason, proof_url, proof_text, auto_approved, created_at, reviewed_at, expires_at, tasks(*)')
         .eq('user_id', user.id)
         .order('created_at', { ascending: true }),
+      supabase
+        .from('task_acceptances')
+        .select('task_id, status, accepted_at, platform_used')
+        .eq('user_id', user.id),
     ]);
 
     setIsBusiness(!!profileRow?.business_name);
@@ -307,13 +323,29 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       if (p.tasks) histMap[p.task_id] = p.tasks;
     });
 
+    // Merge Postgres task_acceptances so accepted drafts persist across devices
+    const mergedAcceptedBase: Record<string, AcceptedTaskRecord> = { ...localAccepted };
+    if (!acceptancesRes.error && Array.isArray(acceptancesRes.data)) {
+      acceptancesRes.data.forEach((acc: any) => {
+        if (!acc?.task_id || acc.status !== 'in_progress') return;
+        const existing = mergedAcceptedBase[acc.task_id];
+        if (!existing) {
+          mergedAcceptedBase[acc.task_id] = {
+            status: 'in_progress',
+            acceptedAt: acc.accepted_at || new Date().toISOString(),
+            platformUsed: acc.platform_used || undefined,
+          };
+        }
+      });
+    }
+
     // Preserve task metadata for accepted drafts whose campaign may have paused/filled
     const knownIds = new Set([
       ...currentTasks.map((t: any) => t.id),
       ...Object.keys(histMap),
     ]);
-    const missingAcceptedIds = Object.keys(localAccepted).filter(
-      (tid) => localAccepted[tid]?.status === 'in_progress' && !knownIds.has(tid)
+    const missingAcceptedIds = Object.keys(mergedAcceptedBase).filter(
+      (tid) => mergedAcceptedBase[tid]?.status === 'in_progress' && !knownIds.has(tid)
     );
     if (missingAcceptedIds.length > 0) {
       const { data: extraTasks } = await supabase
@@ -331,11 +363,24 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     setMyProofs(pm);
 
     // Sync database completion and submission status with localStorage accepted state
-    const { synced, changed } = reconcileAcceptedTasks(localAccepted, completedIds, pm);
+    const { synced, changed } = reconcileAcceptedTasks(mergedAcceptedBase, completedIds, pm);
     if (changed) {
       saveAcceptedTasksToStorage(user.id, synced);
     }
     setAcceptedTasks(synced);
+
+    const creatorIds = Array.from(
+      new Set(
+        [...currentTasks, ...Object.values(histMap)]
+          .map((t: any) => t?.creator_id)
+          .filter(Boolean),
+      ),
+    );
+    if (creatorIds.length > 0) {
+      fetchPublicTaskActors(creatorIds)
+        .then((actors) => setCreatorActors((prev) => ({ ...prev, ...actors })))
+        .catch(() => {});
+    }
   };
 
   const toggleTaskActive = async (task: any) => {
@@ -428,7 +473,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     const fullDescription = [newTask.description?.trim(), secs ? `⏱ Watch at least ${secs} seconds to earn.` : '']
       .filter(Boolean).join('\n');
 
-    const { error } = await supabase.from('tasks').insert([{
+    const { data: createdTask, error } = await supabase.from('tasks').insert([{
       title: newTask.title.trim(),
       description: fullDescription || null,
       reward_credits: rewardPerPerson,
@@ -440,7 +485,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       flyer_url: isYtGoalType ? (flyerUrl || flyerYtBoost) : (flyerUrl || null),
       target_state_scope: targetConfig.target_state_scope,
       target_states: targetConfig.target_states,
-    }]);
+    }]).select('id').single();
     if (error) {
       await supabase.from('profiles').update({ credits: deduction.current }).eq('user_id', user.id);
       const errMsg = error.message || '';
@@ -450,6 +495,16 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
         toast.error(errMsg || "Failed to create task");
       }
       return;
+    }
+
+    if (createdTask?.id && newTask.share_url.trim() && (shareLinkMode === 'smart' || (trackWithSmartLink && !isYtGoalType))) {
+      await createOrBindTaskShortLink({
+        userId: user.id,
+        taskId: createdTask.id,
+        rawUrl: newTask.share_url,
+        taskTitle: newTask.title.trim(),
+      });
+      fetchMyShortLinks();
     }
 
     onCreditsUpdate(deduction.nextCredits);
@@ -533,6 +588,8 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
 
     // Intercept YouTube Tasks: Launch dedicated interactive Watch & Subscribe player
     if (isYouTubeCreditTask(task)) {
+      recordTaskViewSafe(task.id);
+      acceptTaskInDatabase(task.id, 'youtube');
       setYtActiveTask(task);
       setYtElapsed(0);
       setYtHasSubscribed(false);
@@ -547,6 +604,8 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     }
 
     // Community/advertiser tasks: persist accepted "In Progress" state and launch Job Workstation
+    recordTaskViewSafe(task.id);
+    acceptTaskInDatabase(task.id);
     const existing = acceptedTasks[task.id];
     persistAcceptedTask(user.id, task.id, {
       status: existing?.status === 'rejected' ? 'rejected' : 'in_progress',
@@ -560,6 +619,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     await performWorkstationShare(task, platformKey, (taskId, usedPlatform) => {
       if (uid) {
         persistAcceptedTask(uid, taskId, { platformUsed: usedPlatform });
+        acceptTaskInDatabase(taskId, usedPlatform);
         notifyTaskWorkflowUpdated(taskId);
       }
     });
@@ -1248,6 +1308,25 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
               </div>
             </div>
 
+            {selectedTaskType !== 'youtube' && shareLinkMode === 'manual' && (
+              <label className="flex items-start gap-2.5 rounded-xl border border-border/60 bg-muted/30 px-3 py-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={trackWithSmartLink}
+                  onChange={(e) => setTrackWithSmartLink(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded accent-orange-500"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-foreground">
+                    Track website clicks with GGD Smart Link
+                  </p>
+                  <p className="text-[11px] text-muted-foreground leading-snug">
+                    Automatically wraps your website URL in a dedicated /r/ short link so you can measure total clicks, unique visitors, and repeat clicks separately from task completions.
+                  </p>
+                </div>
+              </label>
+            )}
+
             {/* State-based Targeting */}
             <DailyTaskStateTargetSelector
               scope={targetScope}
@@ -1514,6 +1593,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
         onShare={handleWorkstationShare}
         exchangeRate={exchangeRate}
         taskState={workstationTask ? acceptedTasks[workstationTask.id] : undefined}
+        creatorActor={workstationTask ? creatorActors[workstationTask.creator_id] : null}
       />
 
       <TaskProofSubmitDialog
@@ -1641,6 +1721,16 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
               isPremium ? 'border-purple-500/20' : ''
             }`}>
               <CardContent className="p-3.5 space-y-3">
+                <TaskViewBeacon taskId={task.id} disabled={isOwner} />
+                {!task.is_official && task.creator_id && (
+                  <div className="pb-2 border-b border-border/50">
+                    <TaskCreatorIdentityChip
+                      actor={creatorActors[task.creator_id]}
+                      compact
+                      prefix="Created by"
+                    />
+                  </div>
+                )}
                 <div className="flex items-start gap-3">
                   <div className={`p-2.5 rounded-2xl shrink-0 ${
                     completed
@@ -1926,7 +2016,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
                     </Button>
                     <Button size="sm" variant="outline" className="h-8 text-[11px] rounded-xl" onClick={async () => {
                       const u = await getOrCreateTaskShareUrl(task.id);
-                      if (u) window.open(`/s/${u.split('/').pop()?.split('?')[0]}`, '_blank');
+                      if (u) window.open(`/s/${u.split('/').pop()?.split('?')[0]}?preview=1`, '_blank');
                     }}>
                       <Eye className="h-3 w-3 mr-1" />View
                     </Button>
@@ -1941,7 +2031,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
                     className="w-full h-7 text-[10px] rounded-full"
                     onClick={async () => {
                       const u = await getOrCreateTaskShareUrl(task.id);
-                      if (u) window.open(`/s/${u.split('/').pop()?.split('?')[0]}`, '_blank');
+                      if (u) window.open(`/s/${u.split('/').pop()?.split('?')[0]}?preview=1`, '_blank');
                     }}
                   >
                     <Eye className="h-3 w-3 mr-1" />Preview Share Page

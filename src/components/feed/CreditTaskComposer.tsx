@@ -5,13 +5,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Coins, Loader2, Image as ImageIcon, X } from 'lucide-react';
+import { Coins, Loader2, Image as ImageIcon, X, Link2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { CREDIT_TASK_GOALS, findGoal } from './creditTaskGoals';
 import { useActivationStatus } from '@/hooks/useActivationStatus';
 import { computeSafeCreditDeduction, safeNonNegativeInt } from '@/lib/taskWorkflow';
 import DailyTaskStateTargetSelector from '@/components/tasks/DailyTaskStateTargetSelector';
 import { resolveTaskTargetConfig, type TaskTargetScope } from '@/lib/taskStateTargeting';
+import { createOrBindTaskShortLink } from '@/lib/taskAnalytics';
 
 export interface CreditTaskPrefill {
   title?: string;
@@ -48,6 +49,7 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
   const [uploadingImage, setUploadingImage] = useState(false);
   const [targetScope, setTargetScope] = useState<TaskTargetScope>('all');
   const [targetStates, setTargetStates] = useState<string[]>([]);
+  const [trackWithSmartLink, setTrackWithSmartLink] = useState(true);
 
   useEffect(() => {
     if (!open) return;
@@ -63,6 +65,7 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
     setWatchSeconds('30');
     setTargetScope('all');
     setTargetStates([]);
+    setTrackWithSmartLink(true);
   }, [open, prefill]);
 
   const active = findGoal(goal);
@@ -144,7 +147,7 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
     const fullDescription = [description.trim(), secs ? `⏱ Watch at least ${secs} seconds to earn.` : '']
       .filter(Boolean).join('\n');
 
-    const { error } = await supabase.from('tasks').insert([{
+    const { data: createdTask, error } = await supabase.from('tasks').insert([{
       title: title.trim(),
       description: fullDescription || null,
       reward_credits: rewardPerPerson,
@@ -156,10 +159,10 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
       flyer_url: finalFlyerUrl || null,
       target_state_scope: targetConfig.target_state_scope,
       target_states: targetConfig.target_states,
-    }]);
-    setSaving(false);
+    }]).select('id').single();
 
     if (error) {
+      setSaving(false);
       await supabase.from('profiles').update({ credits: deduction.current }).eq('user_id', user.id);
       const errMsg = error.message || '';
       if (/target_state/i.test(errMsg)) {
@@ -169,6 +172,17 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
       }
       return;
     }
+
+    if (createdTask?.id && url.trim() && !goal.startsWith('youtube') && trackWithSmartLink) {
+      await createOrBindTaskShortLink({
+        userId: user.id,
+        taskId: createdTask.id,
+        rawUrl: url.trim(),
+        taskTitle: title.trim(),
+      }).catch(() => {});
+    }
+
+    setSaving(false);
     onCreated(deduction.nextCredits);
     toast.success(`Credit Task published! ${totalCost} credits reserved.`);
     onClose();
@@ -264,6 +278,25 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
               {active?.urlLabel || 'Destination Link'} {goal === 'description' ? '(optional)' : ''}
             </Label>
             <Input id="ct-url" className="h-11 mt-1" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://…" />
+            {url.trim() && !goal.startsWith('youtube') && (
+              <label className="mt-2 flex items-start gap-2 rounded-xl border border-border/60 bg-muted/30 px-3 py-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={trackWithSmartLink}
+                  onChange={(e) => setTrackWithSmartLink(e.target.checked)}
+                  className="mt-0.5 rounded border-border accent-orange-500"
+                />
+                <span className="text-[11px] leading-snug text-muted-foreground">
+                  <span className="font-semibold text-foreground inline-flex items-center gap-1">
+                    <Link2 className="h-3 w-3 text-orange-400" />
+                    Track website clicks with GGD Smart Link
+                  </span>
+                  <span className="block text-[10px]">
+                    Measures total, unique, and repeat human clicks on your destination URL inside Task Analytics.
+                  </span>
+                </span>
+              </label>
+            )}
           </div>
 
           {active?.timed && (

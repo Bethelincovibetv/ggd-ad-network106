@@ -64,13 +64,13 @@ export const MarketingLinkGeneratorModal: React.FC<MarketingLinkGeneratorModalPr
     const [linksRes, profRes, bizRes, listingsRes] = await Promise.all([
       supabase.from('short_links').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(10),
       supabase.from('profiles').select('business_slug, business_phone, business_name').eq('user_id', user.id).maybeSingle(),
-      (supabase.from('business_profiles') as any).select('whatsapp_link, website_link, business_name, slug').eq('user_id', user.id).maybeSingle(),
+      (supabase.from('business_profiles') as any).select('whatsapp_link, website_link, business_name').eq('user_id', user.id).maybeSingle(),
       (supabase.from('business_listings') as any).select('id, title, price, listing_type').eq('user_id', user.id).limit(10),
     ]);
 
     setExistingLinks(linksRes.data || []);
 
-    const slug = bizRes.data?.slug || profRes.data?.business_slug || '';
+    const slug = profRes.data?.business_slug || '';
     setMyBusinessSlug(slug);
 
     const phone = bizRes.data?.whatsapp_link || profRes.data?.business_phone || '';
