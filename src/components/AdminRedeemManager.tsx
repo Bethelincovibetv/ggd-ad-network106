@@ -36,7 +36,7 @@ import {
 import { NetworkLogo, GGDRewardBrandBadge } from "@/components/telecom/TelecomLogos";
 import { supabase } from "@/integrations/supabase/client";
 import { getSupabaseAuthHeaders } from "@/lib/supabaseAuthHeaders";
-import { setFeatureToggleLocally } from "@/hooks/useFeatureToggles";
+import { setBatchFeatureTogglesLocally, setFeatureToggleLocally } from "@/hooks/useFeatureToggles";
 import { RedeemFallingAnimation } from "@/components/RedeemFallingAnimation";
 import { playRedeemSound } from "@/utils/redeemSound";
 import ggdLogo from '@/assets/ggd-logo.png';
@@ -47,6 +47,8 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
   const [globalRewardLogo, setGlobalRewardLogoState] = useState<string | null>(null);
   const [isFeatureEnabled, setIsFeatureEnabled] = useState<boolean>(true);
   const [togglingMaster, setTogglingMaster] = useState<boolean>(false);
+  const [isEcoEnabled, setIsEcoEnabled] = useState<boolean>(true);
+  const [togglingEco, setTogglingEco] = useState<boolean>(false);
   
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -103,7 +105,7 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
       const { data } = await supabase
         .from('feature_toggles')
         .select('feature_key, is_enabled')
-        .in('feature_key', ['credit_airtime_redeem', 'airtime_redeem']);
+        .in('feature_key', ['credit_airtime_redeem', 'airtime_redeem', 'eco_reward_redeem', 'eco_rewards', 'eco_redeem']);
 
       if (data && data.length > 0) {
         const canonical = data.find(d => d.feature_key === 'credit_airtime_redeem');
@@ -111,6 +113,13 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
         const resolved = canonical?.is_enabled ?? legacy?.is_enabled;
         if (typeof resolved === 'boolean') {
           setIsFeatureEnabled(resolved);
+        }
+
+        const ecoCanonical = data.find(d => d.feature_key === 'eco_reward_redeem');
+        const ecoLegacy = data.find(d => d.feature_key === 'eco_rewards' || d.feature_key === 'eco_redeem');
+        const ecoResolved = ecoCanonical?.is_enabled ?? ecoLegacy?.is_enabled;
+        if (typeof ecoResolved === 'boolean') {
+          setIsEcoEnabled(ecoResolved);
         }
       }
     } catch (err) {
@@ -168,6 +177,65 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
       toast.error('Failed to update feature toggle in database: ' + (err.message || 'Permission denied'));
     } finally {
       setTogglingMaster(false);
+    }
+  };
+
+  const handleToggleEcoFeature = async () => {
+    setTogglingEco(true);
+    const prevState = isEcoEnabled;
+    const nextState = !isEcoEnabled;
+    setIsEcoEnabled(nextState);
+    setBatchFeatureTogglesLocally({
+      eco_reward_redeem: nextState,
+      eco_rewards: nextState,
+      eco_redeem: nextState,
+    });
+
+    try {
+      const { error } = await supabase.from('feature_toggles').upsert([
+        {
+          feature_key: 'eco_reward_redeem',
+          feature_name: 'ECO Reward Redeem',
+          is_enabled: nextState,
+          description: 'Show or hide the ECO Rewards (GGG-to-ECO) redemption tab inside the Redeem Hub.',
+        },
+        {
+          feature_key: 'eco_rewards',
+          feature_name: 'ECO Rewards',
+          is_enabled: nextState,
+          description: 'Legacy alias for ECO Reward Redeem visibility.',
+        },
+        {
+          feature_key: 'eco_redeem',
+          feature_name: 'ECO Redeem',
+          is_enabled: nextState,
+          description: 'Legacy alias for ECO Reward Redeem visibility.',
+        },
+      ], { onConflict: 'feature_key' });
+
+      if (error) {
+        throw error;
+      }
+
+      void getSupabaseAuthHeaders().then(headers =>
+        fetch('/api/admin/invalidate-feature-cache', { method: 'POST', headers })
+      ).catch(() => {});
+
+      toast.success(
+        nextState
+          ? '✅ ECO Reward Redeem is now VISIBLE to users'
+          : '🙈 ECO Reward Redeem is now HIDDEN from users'
+      );
+    } catch (err: any) {
+      setIsEcoEnabled(prevState);
+      setBatchFeatureTogglesLocally({
+        eco_reward_redeem: prevState,
+        eco_rewards: prevState,
+        eco_redeem: prevState,
+      });
+      toast.error('Failed to update ECO Reward Redeem toggle: ' + (err.message || 'Permission denied'));
+    } finally {
+      setTogglingEco(false);
     }
   };
 
@@ -444,6 +512,35 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
             <p className="text-[10px] text-zinc-400">
               When switched off, the feature toggle hides the menu links and pauses user redemptions.
             </p>
+
+            {/* Sub-control: ECO Reward Redeem Visibility */}
+            <div className="mt-1 pt-3 border-t border-white/10 space-y-1.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <div className={`h-2.5 w-2.5 rounded-full ${isEcoEnabled ? 'bg-emerald-400' : 'bg-zinc-500'}`} />
+                  <span className="text-xs font-black text-white">
+                    ECO Reward Redeem
+                  </span>
+                </div>
+                <Switch
+                  checked={isEcoEnabled}
+                  onCheckedChange={handleToggleEcoFeature}
+                  disabled={togglingEco}
+                  aria-label="Toggle ECO Reward Redeem visibility"
+                />
+              </div>
+              <p className="text-[11px] text-zinc-300">
+                {isEcoEnabled ? (
+                  <span className="text-emerald-400 font-bold flex items-center gap-1">
+                    <CheckCircle2 className="h-3 w-3" /> ECO Rewards tab visible to users
+                  </span>
+                ) : (
+                  <span className="text-amber-400 font-bold flex items-center gap-1">
+                    <PowerOff className="h-3 w-3" /> ECO Rewards tab hidden from users
+                  </span>
+                )}
+              </p>
+            </div>
           </div>
         </div>
 
@@ -489,6 +586,31 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
               Users cannot browse or redeem airtime & data packages right now. Use the toggle switch above or go to the <strong>Feature Toggles</strong> module to turn it back on at any time.
             </p>
           </div>
+        </div>
+      )}
+
+      {isFeatureEnabled && !isEcoEnabled && (
+        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-start gap-3">
+            <PowerOff className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <p className="text-xs font-black text-amber-900 dark:text-amber-200">
+                ECO Reward Redeem Is Hidden From Users
+              </p>
+              <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                The ECO Rewards tab is hidden and ECO redemptions are paused while Airtime & Data offers remain open.
+              </p>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleToggleEcoFeature}
+            disabled={togglingEco}
+            className="h-8 text-xs font-bold rounded-xl border-amber-500/40"
+          >
+            Show ECO Rewards
+          </Button>
         </div>
       )}
 

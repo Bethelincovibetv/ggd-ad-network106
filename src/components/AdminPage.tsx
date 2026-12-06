@@ -6,7 +6,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { 
   BookOpen, TrendingUp, Users, Settings, Settings2, Briefcase, 
   Image, ClipboardList, Key, Megaphone, Video, ArrowLeft, Shield,
-  Menu, X, Bell, MessageSquare, Crown, Mail, Smartphone, Sparkles, ShieldCheck, WalletCards, Wallet
+  Menu, X, Bell, MessageSquare, Crown, Mail, Smartphone, Sparkles, ShieldCheck, WalletCards, Wallet, Music
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import AdminAnalytics from "@/components/AdminAnalytics";
@@ -35,6 +35,7 @@ import AdminBusinessAgentManager from "@/components/AdminBusinessAgentManager";
 import AdminDigitalProductsManager from "@/components/admin/AdminDigitalProductsManager";
 import AdminActivationManager from "@/components/admin/AdminActivationManager";
 import AdminTaskWithdrawals from "@/components/admin/AdminTaskWithdrawals";
+import BrandJingleStudio from "@/components/BrandJingleStudio";
 import VixoraBusinessAiAgentModal from "@/components/business/VixoraBusinessAiAgentModal";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { AdminRealtimeSearchBar } from "@/components/admin/AdminRealtimeSearchBar";
@@ -92,6 +93,7 @@ const navGroups: NavGroup[] = [
       { id: 'business-agent', icon: Sparkles, label: 'Vixora Business AI Agent', sublabel: 'Storefront copilot & permissions', color: 'text-white', gradient: 'from-violet-600 via-purple-600 to-fuchsia-600' },
       { id: 'ads', icon: Megaphone, label: 'Banner Ad Manager', sublabel: 'Banner ad approvals & placements', color: 'text-white', gradient: 'from-amber-500 to-orange-600' },
       { id: 'email-studio', icon: Mail, label: 'Email & Ad Studio', sublabel: 'Modern templates & sponsor ads', color: 'text-white', gradient: 'from-orange-500 to-amber-600' },
+      { id: 'brand-jingle', icon: Music, label: 'Brand Jingle Studio', sublabel: 'Nigerian brand audio jingles & toggle', color: 'text-white', gradient: 'from-orange-600 to-red-600' },
       { id: 'apps', icon: Megaphone, label: 'Marketing Apps', sublabel: 'Promotional apps & showcase', color: 'text-white', gradient: 'from-fuchsia-500 to-pink-600' },
       { id: 'videos', icon: Video, label: 'Video Manager', sublabel: 'Watch-to-earn media', color: 'text-white', gradient: 'from-red-500 to-rose-600' },
       { id: 'tasks', icon: ClipboardList, label: 'Task Manager', sublabel: 'Daily tasks, types & categories', color: 'text-white', gradient: 'from-green-500 to-emerald-600' },
@@ -459,6 +461,9 @@ const AdminPage = () => {
       case 'vixora':
         return <AdminVixoraManager />;
       case 'email-studio': return <AdminEmailStudio />;
+      case 'brand-jingle':
+      case 'jingle-studio':
+        return <BrandJingleStudio isAdminView={true} />;
       case 'contact-gain':
         return <AdminContactGainManager initialTab={contactGainProps.initialTab} />;
       case 'notifications': return <AdminNotificationSender />;

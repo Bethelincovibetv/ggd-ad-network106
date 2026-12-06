@@ -4,7 +4,7 @@ import {
   Video, Sparkles, Megaphone, Mail, ClipboardList, Image, Shield, Users, 
   MessageSquare, Bell, Crown, Smartphone, Settings, Settings2, Key, 
   ExternalLink, CheckCircle2, User, Flame, Package, Store, Menu, Layers, ShieldCheck,
-  Wallet, PieChart
+  Wallet, PieChart, Music
 } from 'lucide-react';
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
@@ -161,6 +161,16 @@ const STATIC_ADMIN_ENTRIES: SearchEntry[] = [
     keywords: ['apps', 'marketing apps', 'tools', 'showcase'],
     icon: Megaphone,
     color: 'from-fuchsia-500 to-pink-600'
+  },
+  {
+    id: 'brand-jingle-studio',
+    sectionId: 'brand-jingle',
+    title: 'Nigerian Brand Jingle Studio',
+    category: 'ADVERTISING & CAMPAIGNS',
+    description: 'Produce Afrobeats, Amapiano, Highlife & Pidgin brand jingles from business profiles & toggle user rollout',
+    keywords: ['jingle', 'brand jingle', 'audio', 'radio ad', 'afrobeats', 'amapiano', 'pidgin', 'studio', 'voiceover'],
+    icon: Music,
+    color: 'from-emerald-600 to-orange-600'
   },
   {
     id: 'video-manager',

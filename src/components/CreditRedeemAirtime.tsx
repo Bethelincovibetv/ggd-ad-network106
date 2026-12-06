@@ -47,6 +47,7 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
 }) => {
   const { isEnabled } = useFeatureToggles();
   const isRedeemEnabled = isEnabled('credit_airtime_redeem');
+  const isEcoRedeemEnabled = isEnabled('eco_reward_redeem');
 
   const [user, setUser] = useState<any>(null);
   const [credits, setCredits] = useState<number>(propCredits ?? 0);
@@ -86,6 +87,12 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
   useEffect(() => {
     fetchMarketplaceData();
   }, []);
+
+  useEffect(() => {
+    if (!isEcoRedeemEnabled && activeTab === 'eco') {
+      setActiveTab('store');
+    }
+  }, [isEcoRedeemEnabled, activeTab]);
 
   const fetchMarketplaceData = async () => {
     setLoading(true);
@@ -136,6 +143,10 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
 
   const handleEcoRedeem = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isEcoRedeemEnabled) {
+      toast.error('ECO Reward Redeem is currently hidden by platform administration.');
+      return;
+    }
     if (!user) {
       toast.error('Please sign in to redeem GGG credits to ECO rewards.');
       return;
@@ -465,19 +476,21 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
             <span>My Redeemed Offers ({redeemedIds.length})</span>
           </Button>
 
-          <Button
-            variant={activeTab === 'eco' ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => setActiveTab('eco')}
-            className={`h-9 px-4 rounded-xl font-bold text-xs gap-1.5 transition-all ${
-              activeTab === 'eco'
-                ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-sm'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <Sparkles className="h-4 w-4" />
-            <span>ECO Rewards</span>
-          </Button>
+          {isEcoRedeemEnabled && (
+            <Button
+              variant={activeTab === 'eco' ? 'default' : 'ghost'}
+              size="sm"
+              onClick={() => setActiveTab('eco')}
+              className={`h-9 px-4 rounded-xl font-bold text-xs gap-1.5 transition-all ${
+                activeTab === 'eco'
+                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Sparkles className="h-4 w-4" />
+              <span>ECO Rewards</span>
+            </Button>
+          )}
         </div>
 
         {/* Search & Category Filter */}
@@ -820,7 +833,7 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
       )}
 
       {/* TAB 3: ECO NETWORK REWARDS (Wired to eco-redeem Edge Function & eco_redemptions) */}
-      {activeTab === 'eco' && (
+      {isEcoRedeemEnabled && activeTab === 'eco' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <Card className="rounded-2xl border border-emerald-500/30 shadow-xs">
             <CardHeader className="pb-3">

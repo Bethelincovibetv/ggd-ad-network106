@@ -14,7 +14,8 @@ import {
   Sparkles,
   ShieldCheck,
   Wallet,
-  PieChart
+  PieChart,
+  Music
 } from "lucide-react";
 import AdminAnalytics from "@/components/AdminAnalytics";
 import SlideManager from "@/components/SlideManager";
@@ -41,6 +42,7 @@ import AdminContactGainManager from "@/components/AdminContactGainManager";
 import { AdminVerificationManager } from "@/components/admin/AdminVerificationManager";
 import AdminActivationManager from "@/components/admin/AdminActivationManager";
 import AdminCampaignFinancials from "@/components/admin/AdminCampaignFinancials";
+import BrandJingleStudio from "@/components/BrandJingleStudio";
 import { AdminRealtimeSearchBar } from "@/components/admin/AdminRealtimeSearchBar";
 import { MessageSquare, LayoutGrid, Package, Smartphone } from "lucide-react";
 
@@ -52,6 +54,7 @@ const ADMIN_MODULES = [
   { id: 'withdrawals', label: 'Withdrawals & Payouts', icon: Wallet, color: 'from-cyan-600 to-blue-700', badge: 'Fri/Sat' },
   { id: 'financials', label: 'Campaign Financials', icon: PieChart, color: 'from-emerald-600 to-teal-700', badge: '80/20' },
   { id: 'ads', label: 'Full Ad Manager', icon: Megaphone, color: 'from-amber-600 to-orange-600', badge: 'Ads' },
+  { id: 'brand-jingle', label: 'Jingle Studio', icon: Music, color: 'from-orange-600 to-red-600', badge: 'Naija Audio' },
   { id: 'chat', label: 'Support & Chat', icon: MessageSquare, color: 'from-blue-600 to-indigo-600', badge: 'Live' },
   { id: 'analytics', label: 'Analytics', icon: TrendingUp, color: 'from-blue-600 to-cyan-600' },
   { id: 'users', label: 'Users & KYC', icon: Users, color: 'from-orange-600 to-red-600' },
@@ -156,6 +159,9 @@ const AdminPanel = () => {
         {activeModule === 'verification' && <AdminVerificationManager />}
         {activeModule === 'contact-gain' && <AdminContactGainManager />}
         {activeModule === 'email-studio' && <AdminEmailStudio />}
+        {(activeModule === 'brand-jingle' || activeModule === 'jingle-studio') && (
+          <BrandJingleStudio isAdminView={true} />
+        )}
         {activeModule === 'notifications' && <AdminNotificationSender />}
         {activeModule === 'coowners' && <AdminCoOwnerManager />}
         {(activeModule === 'airtime' || activeModule === 'redeem') && <AdminRedeemManager />}

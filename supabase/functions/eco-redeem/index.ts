@@ -25,6 +25,25 @@ Deno.serve(async (req) => {
     if (!parsed.success) return json({ error: parsed.error.flatten().fieldErrors }, 400)
 
     const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+    const { data: toggleRows } = await admin
+      .from('feature_toggles')
+      .select('feature_key, is_enabled')
+      .in('feature_key', ['eco_reward_redeem', 'eco_rewards', 'eco_redeem', 'credit_airtime_redeem', 'airtime_redeem'])
+
+    if (Array.isArray(toggleRows) && toggleRows.length > 0) {
+      const toggleMap: Record<string, boolean> = {}
+      for (const row of toggleRows) {
+        if (row?.feature_key && typeof row.is_enabled === 'boolean') {
+          toggleMap[row.feature_key] = row.is_enabled
+        }
+      }
+      const ecoEnabled = toggleMap.eco_reward_redeem ?? toggleMap.eco_rewards ?? toggleMap.eco_redeem ?? true
+      const hubEnabled = toggleMap.credit_airtime_redeem ?? toggleMap.airtime_redeem ?? true
+      if (!ecoEnabled || !hubEnabled) {
+        return json({ success: false, error: 'ECO rewards redemption is currently disabled by administration.' }, 403)
+      }
+    }
+
     const { data: envRow } = await admin.from('app_settings').select('value').eq('key', 'eco_environment').maybeSingle()
     const environment = envRow?.value === 'live' ? 'live' : 'sandbox'
     const apiKey = Deno.env.get(environment === 'live' ? 'ECO_LIVE_API_KEY' : 'ECO_SANDBOX_API_KEY')

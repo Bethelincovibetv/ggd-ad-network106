@@ -26,6 +26,7 @@ import { registerAirtimeRoutes } from './src/server/airtimeRoutes';
 import { registerWebPushRoutes, sendWebPushNotification } from './src/server/webPushRoutes';
 import { registerTaskBankRoutes } from './src/server/taskBankRoutes';
 import { registerLocationRoutes } from './src/server/locationRoutes';
+import { registerJingleRoutes } from './src/server/jingleRoutes';
 import { handleVixoraApiRequest } from './src/lib/vixoraServerHandler';
 import { normalizeAdAnimationType, normalizeAdCreativeMeta } from './src/lib/adAnimation';
 
@@ -179,7 +180,10 @@ function isServerFeatureEnabled(key: string, toggles: Record<string, boolean>): 
     credit_wallet: ['task_wallet'],
     save_favorite: ['favorites'],
     storefronts: ['business_sites'],
+    brand_jingle_studio: ['nigerian_jingle', 'jingle_studio', 'brand_jingle'],
   };
+
+  const DEFAULT_FALSE_FEATURES = new Set(['brand_jingle_studio']);
 
   let canonical = key;
   for (const [canon, aliases] of Object.entries(canonicalToAliases)) {
@@ -196,7 +200,7 @@ function isServerFeatureEnabled(key: string, toggles: Record<string, boolean>): 
     if (toggles[alias] !== undefined) return toggles[alias] === true;
   }
 
-  return true;
+  return !DEFAULT_FALSE_FEATURES.has(canonical);
 }
 
 // Public non-sensitive endpoint returning current cached feature toggles
@@ -4514,6 +4518,19 @@ async function startServer() {
     console.log('[Location Engine] Reverse-geocode proxy & profile location routes registered successfully');
   } catch (locationErr) {
     console.warn('[Location Engine] Route registration notice:', locationErr);
+  }
+
+  // Register Nigerian Brand Jingle Studio Routes
+  try {
+    registerJingleRoutes(app, {
+      getCandidateGeminiKeys,
+      refreshServerFeatureToggles,
+      isServerFeatureEnabled,
+      getServerSupabaseConfig,
+    });
+    console.log('[Jingle Studio] Nigerian Brand Jingle routes registered successfully');
+  } catch (jingleErr) {
+    console.warn('[Jingle Studio] Route registration notice:', jingleErr);
   }
 
   const { distPath, indexHtmlPath, exists } = getDistPaths();

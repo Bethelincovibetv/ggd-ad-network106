@@ -12,7 +12,8 @@ import { useFeatureToggles } from "@/hooks/useFeatureToggles";
 import { VIXORA_TOOLS_REGISTRY, VixoraToolEntry } from "@/vixora/services/vixoraToolsRegistry";
 import { DigitalProduct, fetchDigitalProducts } from "@/services/digitalProductsService";
 import { DigitalProductCheckoutModal } from "@/components/orders/DigitalProductCheckoutModal";
-import { Package, Wallet, CreditCard } from "lucide-react";
+import { Package, Wallet, CreditCard, Music } from "lucide-react";
+import BrandJingleStudio from "@/components/BrandJingleStudio";
 
 interface MarketingAppsMarketplaceProps {
   pagePlacement?: 'marketplace' | 'landing' | 'dashboard' | 'directory';
@@ -31,7 +32,7 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
 }) => {
   const navigate = useNavigate();
   const { isEnabled, aiChatEnabled, loading: togglesLoading } = useFeatureToggles();
-  const [activeMarketTab, setActiveMarketTab] = useState<'apps' | 'digital_products' | 'naija_script' | 'vixora_tools' | 'link_shortener'>('apps');
+  const [activeMarketTab, setActiveMarketTab] = useState<'apps' | 'digital_products' | 'naija_script' | 'brand_jingle' | 'vixora_tools' | 'link_shortener'>('apps');
   const [digitalProducts, setDigitalProducts] = useState<DigitalProduct[]>([]);
   const [selectedDigitalProduct, setSelectedDigitalProduct] = useState<DigitalProduct | null>(null);
   const [isDigitalCheckoutOpen, setIsDigitalCheckoutOpen] = useState(false);
@@ -44,12 +45,16 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
   const [loading, setLoading] = useState(true);
 
   const showVixoraToolsTab = !togglesLoading && aiChatEnabled && isEnabled('vixora_tools');
+  const showJingleStudioTab = !togglesLoading && isEnabled('brand_jingle_studio');
 
   useEffect(() => {
     if (!showVixoraToolsTab && activeMarketTab === 'vixora_tools') {
       setActiveMarketTab('apps');
     }
-  }, [showVixoraToolsTab, activeMarketTab]);
+    if (!showJingleStudioTab && activeMarketTab === 'brand_jingle') {
+      setActiveMarketTab('apps');
+    }
+  }, [showVixoraToolsTab, showJingleStudioTab, activeMarketTab]);
 
   useEffect(() => {
     fetchData();
@@ -223,6 +228,19 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
             <span>Naija Script & Copy Genius</span>
             <Badge className="bg-amber-400 text-neutral-950 text-[9px] font-black px-1.5 py-0">🇳🇬 AI</Badge>
           </button>
+          {showJingleStudioTab && (
+            <button
+              onClick={() => setActiveMarketTab('brand_jingle')}
+              className={`flex-1 min-w-[160px] flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                activeMarketTab === 'brand_jingle'
+                  ? 'bg-orange-600 text-white shadow-md'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Music className="h-3.5 w-3.5" />
+              <span>Nigerian Jingle Studio</span>
+            </button>
+          )}
           {showVixoraToolsTab && (
             <button
               onClick={() => setActiveMarketTab('vixora_tools')}
@@ -358,6 +376,13 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
       {pagePlacement === 'marketplace' && activeMarketTab === 'link_shortener' && (
         <div className="pt-1">
           <LinkShortener />
+        </div>
+      )}
+
+      {/* When Nigerian Brand Jingle Studio tab is active */}
+      {pagePlacement === 'marketplace' && activeMarketTab === 'brand_jingle' && showJingleStudioTab && (
+        <div className="pt-1">
+          <BrandJingleStudio />
         </div>
       )}
 
