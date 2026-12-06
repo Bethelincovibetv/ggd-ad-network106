@@ -32,6 +32,16 @@ import { CallButton } from "@/components/call/CallButton";
 import { CallHistoryList } from "@/components/call/CallHistoryList";
 import { getCurrentUser } from "@/services/authService";
 import GGDInbox from "@/components/GGDInbox";
+import {
+  canCopyChatMessage,
+  canEditChatMessage,
+  isMessageEdited,
+  updateP2PMessageText,
+} from "@/lib/chatMessageActions";
+import {
+  InlineMessageEditor,
+  MessageActionButtons,
+} from "@/components/chat/MessageEditAndCopyControls";
 
 interface PromoterProfile {
   user_id: string;
@@ -77,6 +87,8 @@ export const PromoterNetworkChat: React.FC = () => {
   const [messages, setMessages] = useState<P2PMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [activeChatUserIds, setActiveChatUserIds] = useState<Set<string>>(new Set());
 
   const chatEndRef = useRef<HTMLDivElement>(null);
@@ -168,6 +180,7 @@ export const PromoterNetworkChat: React.FC = () => {
   // Open Direct Chat with a Promoter
   const openChatWithPromoter = async (promoter: PromoterProfile) => {
     setActivePromoter(promoter);
+    setEditingMsgId(null);
     setMessages([]);
 
     try {
@@ -197,20 +210,41 @@ export const PromoterNetworkChat: React.FC = () => {
 
     const channel = supabase
       .channel(`promoter-p2p-${me}-${activePromoter.user_id}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'p2p_messages' }, (payload) => {
-        const newMsg = payload.new as P2PMessage;
-        if (
-          (newMsg.sender_id === me && newMsg.receiver_id === activePromoter.user_id) ||
-          (newMsg.sender_id === activePromoter.user_id && newMsg.receiver_id === me)
-        ) {
-          setMessages(prev => {
-            if (prev.some(m => m.id === newMsg.id)) return prev;
-            return [...prev, newMsg];
-          });
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'p2p_messages' }, (payload) => {
+        if (payload.eventType === 'INSERT') {
+          const newMsg = payload.new as P2PMessage;
+          if (
+            (newMsg.sender_id === me && newMsg.receiver_id === activePromoter.user_id) ||
+            (newMsg.sender_id === activePromoter.user_id && newMsg.receiver_id === me)
+          ) {
+            setMessages(prev => {
+              if (prev.some(m => m.id === newMsg.id)) return prev;
+              return [...prev, newMsg];
+            });
 
-          if (newMsg.receiver_id === me) {
-            playMessageReceivedSound();
-            supabase.from('p2p_messages').update({ is_read: true }).eq('id', newMsg.id);
+            if (newMsg.receiver_id === me) {
+              playMessageReceivedSound();
+              supabase.from('p2p_messages').update({ is_read: true }).eq('id', newMsg.id);
+            }
+          }
+        } else if (payload.eventType === 'UPDATE') {
+          const updated = payload.new as P2PMessage;
+          if (
+            (updated.sender_id === me && updated.receiver_id === activePromoter.user_id) ||
+            (updated.sender_id === activePromoter.user_id && updated.receiver_id === me)
+          ) {
+            setMessages(prev =>
+              prev.map(m =>
+                m.id === updated.id
+                  ? {
+                      ...m,
+                      message: updated.message,
+                      action_payload: updated.action_payload,
+                      is_read: updated.is_read,
+                    }
+                  : m
+              )
+            );
           }
         }
       })
@@ -220,6 +254,38 @@ export const PromoterNetworkChat: React.FC = () => {
       supabase.removeChannel(channel);
     };
   }, [activePromoter, me]);
+
+  const handleSaveEditedMessage = async (msg: P2PMessage, nextText: string): Promise<boolean> => {
+    if (!me) return false;
+    setSavingEdit(true);
+    try {
+      const result = await updateP2PMessageText({
+        messageId: msg.id,
+        senderId: me,
+        nextText,
+        existingPayload: msg.action_payload,
+      });
+      if (!result.success) {
+        toast.error(result.error || "Failed to update message");
+        return false;
+      }
+      setMessages(prev =>
+        prev.map(item =>
+          item.id === msg.id
+            ? {
+                ...item,
+                message: result.message ?? nextText,
+                action_payload: result.action_payload ?? item.action_payload,
+              }
+            : item
+        )
+      );
+      toast.success("Message updated");
+      return true;
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -472,6 +538,10 @@ export const PromoterNetworkChat: React.FC = () => {
                 ) : (
                   messages.map(m => {
                     const isMine = m.sender_id === me;
+                    const allowCopy = canCopyChatMessage(m);
+                    const allowEdit = canEditChatMessage(m, me);
+                    const isEditing = editingMsgId === m.id;
+                    const edited = isMessageEdited(m);
                     return (
                       <div key={m.id} className={`flex min-w-0 ${isMine ? 'justify-end' : 'justify-start'}`}>
                         <div className={`max-w-[88%] sm:max-w-[70%] min-w-0 space-y-1 flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
@@ -486,6 +556,13 @@ export const PromoterNetworkChat: React.FC = () => {
                                 duration={m.action_payload?.duration || 0}
                                 isMine={isMine}
                               />
+                            ) : isEditing ? (
+                              <InlineMessageEditor
+                                initialText={m.message || ''}
+                                saving={savingEdit}
+                                onSave={(nextText) => handleSaveEditedMessage(m, nextText)}
+                                onCancel={() => setEditingMsgId(null)}
+                              />
                             ) : m.kind === 'image' && m.image_url ? (
                               <div className="space-y-1">
                                 <img src={m.image_url} alt="Shared asset" className="rounded-xl max-h-52 object-cover w-full border border-white/20" />
@@ -495,7 +572,16 @@ export const PromoterNetworkChat: React.FC = () => {
                               <p className="whitespace-pre-wrap font-medium">{m.message}</p>
                             )}
                           </div>
-                          <div className={`flex items-center gap-1 text-[9px] text-muted-foreground px-1 ${isMine ? 'justify-end' : 'justify-start'}`}>
+                          <div className={`flex items-center gap-1.5 text-[9px] text-muted-foreground px-1 ${isMine ? 'justify-end' : 'justify-start'}`}>
+                            <MessageActionButtons
+                              messageText={m.message}
+                              canCopy={allowCopy}
+                              canEdit={allowEdit}
+                              isEdited={edited}
+                              isEditing={isEditing}
+                              onStartEdit={() => setEditingMsgId(m.id)}
+                              tone="on-light"
+                            />
                             <span>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                             {isMine && (
                               <CheckCheck className={`h-3 w-3 ${m.is_read ? 'text-purple-600' : 'text-muted-foreground'}`} />

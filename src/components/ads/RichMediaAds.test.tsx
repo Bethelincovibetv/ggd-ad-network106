@@ -1,20 +1,57 @@
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import AnimatedBannerCreative from "@/components/AnimatedBannerCreative";
 import RichMediaFormatConfigurator from "@/components/ads/RichMediaFormatConfigurator";
-import { AD_ANIMATION_TYPES, AdAnimationType } from "@/lib/adAnimation";
+import AdminAdManager from "@/components/AdminAdManager";
+import { resetEnabledAdFormatsCacheForTests } from "@/hooks/useEnabledAdFormats";
+import {
+  AD_ANIMATION_TYPES,
+  AdAnimationType,
+  WORKING_3_AD_FORMATS,
+} from "@/lib/adAnimation";
 
 const insertSpy = vi.fn().mockResolvedValue({ error: null });
 const updateEqSpy = vi.fn().mockResolvedValue({ error: null });
 const updateSpy = vi.fn(() => ({ eq: updateEqSpy }));
+const upsertSpy = vi.fn().mockResolvedValue({ error: null });
+let mockStoredEnabledFormatsValue: string | null = null;
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
-    from: vi.fn(() => ({
-      insert: insertSpy,
-      update: updateSpy,
-    })),
+    auth: {
+      getUser: vi.fn().mockResolvedValue({ data: { user: { id: "admin-1" } } }),
+    },
+    from: vi.fn((table: string) => {
+      if (table === "app_settings") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn().mockImplementation(async () => ({
+                data: mockStoredEnabledFormatsValue !== null ? { value: mockStoredEnabledFormatsValue } : null,
+                error: null,
+              })),
+            })),
+          })),
+          upsert: upsertSpy,
+        };
+      }
+      if (table === "ads" || table === "api_keys" || table === "profiles") {
+        return {
+          select: vi.fn(() => ({
+            order: vi.fn().mockResolvedValue({ data: [], error: null }),
+            in: vi.fn().mockResolvedValue({ data: [], error: null }),
+          })),
+          update: updateSpy,
+          delete: vi.fn(() => ({ eq: vi.fn().mockResolvedValue({ error: null }) })),
+        };
+      }
+      return {
+        insert: insertSpy,
+        update: updateSpy,
+        upsert: upsertSpy,
+      };
+    }),
   },
 }));
 
@@ -28,6 +65,8 @@ import {
 // Minimal canvas & ResizeObserver shims for jsdom
 beforeEach(() => {
   vi.clearAllMocks();
+  mockStoredEnabledFormatsValue = null;
+  resetEnabledAdFormatsCacheForTests();
   resetAdTrackingSessionForTests();
 
   if (typeof globalThis.ResizeObserver === "undefined") {
@@ -201,6 +240,101 @@ describe("RichMediaFormatConfigurator", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /mobile/i }));
     expect(screen.getByRole("button", { name: /desktop/i })).toBeInTheDocument();
+  });
+
+  it("hides disabled formats and automatically falls back when current format is disabled", async () => {
+    const onChangeType = vi.fn();
+    const onChangeMeta = vi.fn();
+
+    render(
+      <RichMediaFormatConfigurator
+        animationType="spin_wheel"
+        enabledFormats={WORKING_3_AD_FORMATS}
+        creativeMeta={{}}
+        previewAd={{
+          title: "Preview Headline",
+          description: "Preview description",
+          image_url: "https://example.com/ad.jpg",
+        }}
+        onChangeAnimationType={onChangeType}
+        onChangeCreativeMeta={onChangeMeta}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: /spin wheel/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /scratch foil/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /static/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /pulse/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /3d cube/i })).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(onChangeType).toHaveBeenCalledWith("none");
+    });
+  });
+
+  it("falls back to cube_3d when none is disabled and cube_3d is enabled", async () => {
+    const onChangeType = vi.fn();
+
+    render(
+      <RichMediaFormatConfigurator
+        animationType="scratch_reveal"
+        enabledFormats={["cube_3d"]}
+        creativeMeta={{}}
+        previewAd={{
+          title: "Cube Ad",
+          description: "Cube description",
+          image_url: null,
+        }}
+        onChangeAnimationType={onChangeType}
+        onChangeCreativeMeta={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(onChangeType).toHaveBeenCalledWith("cube_3d");
+    });
+  });
+});
+
+describe("AdminAdManager Format Management", () => {
+  it("toggles all 15 formats, applies presets, and persists enabled_ad_formats to app_settings", async () => {
+    render(<AdminAdManager />);
+
+    const formatTab = await screen.findByRole("tab", { name: /format management/i });
+    fireEvent.click(formatTab);
+
+    expect(await screen.findByTestId("admin-format-management")).toBeInTheDocument();
+    expect(screen.getByText(/3 of 15 Active/i)).toBeInTheDocument();
+
+    // Enable All 15 & Save
+    fireEvent.click(screen.getByRole("button", { name: /enable all 15/i }));
+    expect(screen.getByText(/15 of 15 Active/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /save format settings/i }));
+    await waitFor(() => {
+      expect(upsertSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          key: "enabled_ad_formats",
+          value: JSON.stringify([...AD_ANIMATION_TYPES]),
+        }),
+        { onConflict: "key" },
+      );
+    });
+
+    // Enable Working 3 Only & Save
+    fireEvent.click(screen.getByRole("button", { name: /enable working 3 only/i }));
+    expect(screen.getByText(/3 of 15 Active/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /save format settings/i }));
+    await waitFor(() => {
+      expect(upsertSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          key: "enabled_ad_formats",
+          value: JSON.stringify([...WORKING_3_AD_FORMATS]),
+        }),
+        { onConflict: "key" },
+      );
+    });
   });
 });
 

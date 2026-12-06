@@ -15,12 +15,15 @@ import {
   isGemmaModel,
   setStoredVixoraModel,
 } from '@/lib/vixoraModels';
+import { InlineMessageEditor, MessageActionButtons } from '@/components/chat/MessageEditAndCopyControls';
+import { MAX_CHAT_MESSAGE_LENGTH } from '@/lib/chatMessageActions';
 
 export interface ChatMessage {
   id: string;
   sender: 'user' | 'vixora';
   text: string;
   timestamp: string;
+  edited?: boolean;
   actionBadge?: string;
   imageUrl?: string;
   attachedFile?: { name: string; text?: string };
@@ -216,6 +219,7 @@ export const VixoraTextChatPanel: React.FC<VixoraTextChatPanelProps> = ({
   const [isAddMenuOpen, setIsAddMenuOpen] = useState(false);
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
   const [attachedFile, setAttachedFile] = useState<{ name: string; text: string } | null>(null);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -754,11 +758,27 @@ You can answer questions directly, inspect account overview and active campaigns
   };
 
   const confirmClearHistory = () => {
+    setEditingMsgId(null);
     setMessages([DEFAULT_WELCOME_MSG]);
     try {
       localStorage.removeItem('vixora_text_chat_history');
     } catch {}
     setConfirmClearHistoryOpen(false);
+  };
+
+  const handleSaveEditedMessage = (msgId: string, nextText: string): boolean => {
+    const trimmed = nextText.trim().slice(0, MAX_CHAT_MESSAGE_LENGTH);
+    if (!trimmed) return false;
+    setMessages(prev =>
+      prev.map(m =>
+        m.id === msgId && m.sender === 'user'
+          ? { ...m, text: trimmed, edited: true }
+          : m
+      )
+    );
+    setEditingMsgId(null);
+    toast.success('Message updated');
+    return true;
   };
 
   if (!isOpen && !isFullTab) return null;
@@ -1019,6 +1039,17 @@ You can answer questions directly, inspect account overview and active campaigns
                   </span>
                 )}
                 <span className="text-[8px] font-medium text-slate-500">{msg.timestamp}</span>
+                {!msg.isThinking && (
+                  <MessageActionButtons
+                    messageText={msg.text}
+                    canCopy={Boolean(msg.text?.trim())}
+                    canEdit={msg.sender === 'user' && Boolean(msg.text?.trim())}
+                    isEdited={Boolean(msg.edited)}
+                    isEditing={editingMsgId === msg.id}
+                    onStartEdit={() => setEditingMsgId(msg.id)}
+                    tone={themeMode === 'light' ? 'on-light' : 'on-gradient'}
+                  />
+                )}
               </div>
 
               <div 
@@ -1058,6 +1089,12 @@ You can answer questions directly, inspect account overview and active campaigns
                       <span>Stop</span>
                     </button>
                   </div>
+                ) : editingMsgId === msg.id && msg.sender === 'user' ? (
+                  <InlineMessageEditor
+                    initialText={msg.text}
+                    onSave={(nextText) => handleSaveEditedMessage(msg.id, nextText)}
+                    onCancel={() => setEditingMsgId(null)}
+                  />
                 ) : (
                   <FormattedChatText text={msg.text} isUser={msg.sender === 'user'} themeMode={themeMode} />
                 )}

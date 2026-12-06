@@ -24,6 +24,7 @@ import { toast } from "sonner";
 import { callRpc } from "@/lib/supabaseRpc";
 import { notifyWalletCreditPush } from "@/services/pushNotificationService";
 import { isTaskCreditWithdrawalRow, normalizeWithdrawalStatusMeta, isTerminalWithdrawalStatus } from "@/lib/withdrawalSchedule";
+import CopyAccountNumberButton from "@/components/admin/CopyAccountNumberButton";
 
 interface SyndicatePayoutsProps {
   payouts: any[];
@@ -134,8 +135,9 @@ export const SyndicatePayouts: React.FC<SyndicatePayoutsProps> = ({
       const q = searchQuery.toLowerCase();
       const name = (p.account_name || p.profiles?.display_name || p.profiles?.email || '').toLowerCase();
       const bank = (p.bank_name || '').toLowerCase();
+      const acc = String(p.account_number || '').toLowerCase();
       const ref = (p.paystack_reference || p.reference || '').toLowerCase();
-      if (!name.includes(q) && !bank.includes(q) && !ref.includes(q)) return false;
+      if (!name.includes(q) && !bank.includes(q) && !acc.includes(q) && !ref.includes(q)) return false;
     }
     return true;
   });
@@ -255,7 +257,14 @@ export const SyndicatePayouts: React.FC<SyndicatePayoutsProps> = ({
 
                     <td className="py-3.5 px-4">
                       <p className="font-bold text-foreground text-xs">{p.bank_name || 'Bank'}</p>
-                      <p className="font-mono text-[11px] text-muted-foreground">{maskAccountNumber(p.account_number)}</p>
+                      <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                        <span className="font-mono text-[11px] text-muted-foreground">{maskAccountNumber(p.account_number)}</span>
+                        <CopyAccountNumberButton
+                          accountNumber={p.account_number}
+                          recipientLabel={p.account_name || p.profiles?.display_name}
+                          compact
+                        />
+                      </div>
                     </td>
 
                     <td className="py-3.5 px-4">

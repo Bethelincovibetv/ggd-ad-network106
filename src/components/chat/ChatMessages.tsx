@@ -6,9 +6,10 @@ import { Message } from '@/types/chat';
 interface ChatMessagesProps {
   messages: Message[];
   isTyping: boolean;
+  onEditMessage?: (messageId: string, nextText: string) => boolean | void | Promise<boolean | void>;
 }
 
-const ChatMessages = ({ messages, isTyping }: ChatMessagesProps) => {
+const ChatMessages = ({ messages, isTyping, onEditMessage }: ChatMessagesProps) => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -18,7 +19,7 @@ const ChatMessages = ({ messages, isTyping }: ChatMessagesProps) => {
   return (
     <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50 w-full">
       {messages.map((message) => (
-        <ChatMessage key={message.id} message={message} />
+        <ChatMessage key={message.id} message={message} onEditMessage={onEditMessage} />
       ))}
       
       {isTyping && (

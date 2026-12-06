@@ -45,6 +45,16 @@ import { VoiceNoteRecorder } from "@/components/chat/VoiceNoteRecorder";
 import VoiceNotePlayer from "@/components/chat/VoiceNotePlayer";
 import { MessageStatusIndicator } from "@/components/chat/MessageStatusIndicator";
 import { StructuredChatMessage } from "@/components/chat/StructuredChatMessage";
+import {
+  canCopyChatMessage,
+  canEditChatMessage,
+  isMessageEdited,
+  updateP2PMessageText,
+} from "@/lib/chatMessageActions";
+import {
+  InlineMessageEditor,
+  MessageActionButtons,
+} from "@/components/chat/MessageEditAndCopyControls";
 import { playMessageSentSound, playMessageReceivedSound } from "@/utils/audio";
 import { sendQuickMessageNotification } from "@/services/pushNotificationService";
 import { notifyAdminsSystemUpdate } from "@/services/adminNotificationHelper";
@@ -199,6 +209,8 @@ const SupportPage: React.FC<SupportPageProps> = ({ userEmail, onNavigate }) => {
   const [chatMessages, setChatMessages] = useState<SupportMsg[]>([]);
   const [chatInput, setChatInput] = useState<string>('');
   const [isSendingChat, setIsSendingChat] = useState<boolean>(false);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState<boolean>(false);
   const [tickets, setTickets] = useState<SupportTicketTrackerItem[]>([]);
   const [statusFilter, setStatusFilter] = useState<'all' | 'Pending' | 'In Progress' | 'Resolved'>('all');
   const chatEndRef = useRef<HTMLDivElement | null>(null);
@@ -472,6 +484,40 @@ const SupportPage: React.FC<SupportPageProps> = ({ userEmail, onNavigate }) => {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages, activeSubTab]);
+
+  const handleSaveEditedSupportMessage = async (msg: SupportMsg, nextText: string): Promise<boolean> => {
+    if (!currentUserId) return false;
+    setSavingEdit(true);
+    try {
+      const result = await updateP2PMessageText({
+        messageId: msg.id,
+        senderId: currentUserId,
+        nextText,
+        existingPayload: msg.action_payload,
+      });
+      if (!result.success) {
+        toast.error(result.error || 'Failed to update message');
+        return false;
+      }
+      setChatMessages((prev) => {
+        const updated = prev.map((item) =>
+          item.id === msg.id
+            ? {
+                ...item,
+                message: result.message ?? nextText,
+                action_payload: result.action_payload ?? item.action_payload,
+              }
+            : item
+        );
+        deriveTicketsFromMessages(updated, currentUserId, allAdminIds);
+        return updated;
+      });
+      toast.success('Message updated');
+      return true;
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const sendSupportText = async () => {
     const text = chatInput.trim();
@@ -1111,6 +1157,10 @@ const SupportPage: React.FC<SupportPageProps> = ({ userEmail, onNavigate }) => {
                 ) : (
                   chatMessages.map((m) => {
                     const isMine = m.sender_id === currentUserId;
+                    const allowCopy = canCopyChatMessage(m);
+                    const allowEdit = canEditChatMessage(m, currentUserId);
+                    const isEditing = editingMsgId === m.id;
+                    const edited = isMessageEdited(m);
                     return (
                       <div key={m.id} className={`flex gap-2.5 ${isMine ? 'justify-end' : 'justify-start'}`}>
                         {!isMine && (
@@ -1132,15 +1182,31 @@ const SupportPage: React.FC<SupportPageProps> = ({ userEmail, onNavigate }) => {
                                 duration={m.action_payload?.duration}
                                 isMine={isMine}
                               />
+                            ) : isEditing ? (
+                              <InlineMessageEditor
+                                initialText={m.message || ''}
+                                saving={savingEdit}
+                                onSave={(nextText) => handleSaveEditedSupportMessage(m, nextText)}
+                                onCancel={() => setEditingMsgId(null)}
+                              />
                             ) : (
                               <StructuredChatMessage text={m.message} isMine={isMine} />
                             )}
                           </div>
                           <div
-                            className={`flex items-center gap-1 text-[10px] text-muted-foreground px-1 ${
+                            className={`flex items-center gap-1.5 text-[10px] text-muted-foreground px-1 ${
                               isMine ? 'justify-end' : 'justify-start'
                             }`}
                           >
+                            <MessageActionButtons
+                              messageText={m.message}
+                              canCopy={allowCopy}
+                              canEdit={allowEdit}
+                              isEdited={edited}
+                              isEditing={isEditing}
+                              onStartEdit={() => setEditingMsgId(m.id)}
+                              tone="on-light"
+                            />
                             <span>
                               {new Date(m.created_at).toLocaleTimeString([], {
                                 hour: '2-digit',

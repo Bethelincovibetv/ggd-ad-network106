@@ -34,6 +34,17 @@ import { p2pImageTransfer } from "@/services/webrtcDataChannel";
 import { getEphemeralImagesForPeer, EphemeralImageRecord } from "@/utils/ephemeralImageDB";
 import { EphemeralImageBubble } from "@/components/chat/EphemeralImageBubble";
 import { Phone, PhoneCall } from "lucide-react";
+import {
+  canCopyChatMessage,
+  canEditChatMessage,
+  copyTextToClipboard,
+  isMessageEdited,
+  updateP2PMessageText,
+} from "@/lib/chatMessageActions";
+import {
+  InlineMessageEditor,
+  MessageActionButtons,
+} from "@/components/chat/MessageEditAndCopyControls";
 
 type Kind = "text" | "proof" | "system" | "action" | "voice" | "image";
 
@@ -115,6 +126,8 @@ const GGDInbox: React.FC = () => {
   const [isSending, setIsSending] = useState(false);
   const [isUrgentMessage, setIsUrgentMessage] = useState(false);
   const [replyingTo, setReplyingTo] = useState<Msg | null>(null);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const sendingRef = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -292,7 +305,16 @@ const GGDInbox: React.FC = () => {
           const updated = payload.new as Msg;
           if (updated.sender_id === me || updated.receiver_id === me) {
             setMessages((prev) =>
-              prev.map((m) => (m.id === updated.id ? { ...m, is_read: updated.is_read } : m))
+              prev.map((m) =>
+                m.id === updated.id
+                  ? {
+                      ...m,
+                      message: updated.message,
+                      action_payload: updated.action_payload,
+                      is_read: updated.is_read,
+                    }
+                  : m
+              )
             );
             loadThreads(me);
           }
@@ -554,6 +576,40 @@ const GGDInbox: React.FC = () => {
     setMessages([]);
     setAssignment(null);
     setEphemeralImages([]);
+    setEditingMsgId(null);
+  };
+
+  const handleSaveEditedMessage = async (msg: Msg, nextText: string): Promise<boolean> => {
+    if (!me) return false;
+    setSavingEdit(true);
+    try {
+      const result = await updateP2PMessageText({
+        messageId: msg.id,
+        senderId: me,
+        nextText,
+        existingPayload: msg.action_payload,
+      });
+      if (!result.success) {
+        toast.error(result.error || "Failed to update message");
+        return false;
+      }
+      setMessages((prev) =>
+        prev.map((item) =>
+          item.id === msg.id
+            ? {
+                ...item,
+                message: result.message ?? nextText,
+                action_payload: result.action_payload ?? item.action_payload,
+              }
+            : item
+        )
+      );
+      toast.success("Message updated");
+      void loadThreads(me);
+      return true;
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   // Real-time listener for incoming P2P images
@@ -1008,6 +1064,10 @@ const GGDInbox: React.FC = () => {
                     </div>
                   );
                 }
+                const allowCopy = canCopyChatMessage(m);
+                const allowEdit = canEditChatMessage(m, me);
+                const isEditing = editingMsgId === m.id;
+                const edited = isMessageEdited(m);
                 return (
                   <div key={m.id} className={`flex min-w-0 ${mine ? "justify-end" : "justify-start"}`}>
                     <div className={`max-w-[88%] sm:max-w-[78%] min-w-0 flex flex-col ${mine ? "items-end" : "items-start"}`}>
@@ -1016,6 +1076,16 @@ const GGDInbox: React.FC = () => {
                         currentUserId={me}
                         isMine={mine}
                         onReply={() => setReplyingTo(m)}
+                        onCopy={
+                          allowCopy && m.message
+                            ? async () => {
+                                const ok = await copyTextToClipboard(m.message || "");
+                                if (ok) toast.success("Message copied");
+                                else toast.error("Unable to copy message");
+                              }
+                            : undefined
+                        }
+                        onEdit={allowEdit ? () => setEditingMsgId(m.id) : undefined}
                       >
                         <div className={`rounded-2xl px-3 py-2 text-sm min-w-0 [overflow-wrap:anywhere] break-words ${
                           mine
@@ -1096,9 +1166,16 @@ const GGDInbox: React.FC = () => {
                             </a>
                           )}
 
-                          {m.message && m.kind !== "voice" && (
+                          {m.kind !== "voice" && isEditing ? (
+                            <InlineMessageEditor
+                              initialText={m.message || ""}
+                              saving={savingEdit}
+                              onSave={(nextText) => handleSaveEditedMessage(m, nextText)}
+                              onCancel={() => setEditingMsgId(null)}
+                            />
+                          ) : m.message && m.kind !== "voice" ? (
                             <StructuredChatMessage text={m.message} isMine={mine} />
-                          )}
+                          ) : null}
 
                           {/* Approve & Pay action button — only for the receiver (business owner) */}
                           {m.kind === "proof" && m.action_type === "approve_pay" && !mine && (
@@ -1110,7 +1187,16 @@ const GGDInbox: React.FC = () => {
                               <CheckCircle2 className="h-4 w-4 mr-1.5" /> Approve & Pay
                             </Button>
                           )}
-                          <div className={`mt-1 flex items-center justify-end ${mine ? "text-orange-100" : "text-muted-foreground"}`}>
+                          <div className={`mt-1 flex items-center gap-1.5 ${mine ? "justify-end text-orange-100" : "justify-between text-muted-foreground"}`}>
+                            <MessageActionButtons
+                              messageText={m.message}
+                              canCopy={allowCopy}
+                              canEdit={allowEdit}
+                              isEdited={edited}
+                              isEditing={isEditing}
+                              onStartEdit={() => setEditingMsgId(m.id)}
+                              tone={mine ? "on-gradient" : "on-light"}
+                            />
                             {mine ? (
                               <MessageStatusIndicator
                                 status={m.id.startsWith("tmp-") ? "sending" : m.is_read ? "seen" : "sent"}

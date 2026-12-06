@@ -6,6 +6,7 @@ import {
   getStoredVixoraModel,
   normalizeSelectedVixoraModel,
 } from '@/lib/vixoraModels';
+import { MAX_CHAT_MESSAGE_LENGTH } from '@/lib/chatMessageActions';
 
 export const useChatMessages = () => {
   const [messages, setMessages] = useState<Message[]>([
@@ -85,9 +86,32 @@ export const useChatMessages = () => {
     }
   };
 
+  const editMessage = (messageId: string, nextText: string): boolean => {
+    const trimmed = nextText.trim().slice(0, MAX_CHAT_MESSAGE_LENGTH);
+    if (!trimmed || !messageId) return false;
+
+    let updated = false;
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m.id === messageId && m.sender === 'user') {
+          updated = true;
+          return {
+            ...m,
+            text: trimmed,
+            edited: true,
+            editedAt: new Date(),
+          };
+        }
+        return m;
+      })
+    );
+    return updated;
+  };
+
   return {
     messages,
     isTyping,
-    sendMessage
+    sendMessage,
+    editMessage,
   };
 };

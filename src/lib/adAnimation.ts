@@ -306,9 +306,81 @@ export function getAnimationLabel(value: unknown): string {
   return getAdFormatDefinition(value).shortLabel;
 }
 
+export const ENABLED_AD_FORMATS_SETTING_KEY = "enabled_ad_formats";
+
+export const WORKING_3_AD_FORMATS: readonly AdAnimationType[] = [
+  "none",
+  "pulse_glow",
+  "cube_3d",
+];
+
+export const DEFAULT_ENABLED_AD_FORMATS: readonly AdAnimationType[] = WORKING_3_AD_FORMATS;
+
 export function normalizeAdAnimationType(value: unknown): AdAnimationType {
   if (typeof value !== "string" || !animationTypeSet.has(value)) return "none";
   return value as AdAnimationType;
+}
+
+export function normalizeEnabledAdFormats(raw: unknown): AdAnimationType[] {
+  let parsed: unknown = raw;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return [...DEFAULT_ENABLED_AD_FORMATS];
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      return [...DEFAULT_ENABLED_AD_FORMATS];
+    }
+  }
+
+  if (!Array.isArray(parsed)) {
+    return [...DEFAULT_ENABLED_AD_FORMATS];
+  }
+
+  const validSet = new Set<AdAnimationType>();
+  for (const entry of parsed) {
+    if (typeof entry === "string" && animationTypeSet.has(entry)) {
+      validSet.add(entry as AdAnimationType);
+    }
+  }
+
+  if (validSet.size === 0) {
+    return [...DEFAULT_ENABLED_AD_FORMATS];
+  }
+
+  return AD_ANIMATION_TYPES.filter((id) => validSet.has(id));
+}
+
+export function serializeEnabledAdFormats(formats: readonly AdAnimationType[]): string {
+  const validSet = new Set<AdAnimationType>();
+  for (const id of formats) {
+    if (animationTypeSet.has(id)) {
+      validSet.add(id);
+    }
+  }
+  const ordered = validSet.size > 0
+    ? AD_ANIMATION_TYPES.filter((id) => validSet.has(id))
+    : [...DEFAULT_ENABLED_AD_FORMATS];
+  return JSON.stringify(ordered);
+}
+
+export function resolveSafeAdAnimationType(
+  current: unknown,
+  enabledFormats?: readonly AdAnimationType[],
+): AdAnimationType {
+  const candidate = normalizeAdAnimationType(current);
+  if (!enabledFormats) {
+    return candidate;
+  }
+
+  const validPool = AD_ANIMATION_TYPES.filter((id) => enabledFormats.includes(id));
+  const safePool = validPool.length > 0 ? validPool : [...DEFAULT_ENABLED_AD_FORMATS];
+
+  if (safePool.includes(candidate)) return candidate;
+  if (safePool.includes("none")) return "none";
+  if (safePool.includes("cube_3d")) return "cube_3d";
+  if (safePool.includes("pulse_glow")) return "pulse_glow";
+  return safePool[0] || "none";
 }
 
 export function sanitizePlainText(value: unknown, maxLength: number): string {

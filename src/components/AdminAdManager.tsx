@@ -45,21 +45,29 @@ import {
   Loader2,
   Save,
   Sparkles,
+  SlidersHorizontal,
 } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { notifyAdOrBusinessStatusPush } from "@/services/pushNotificationService";
 import { NIGERIAN_STATES } from "@/utils/nigerianStates";
 import RichMediaFormatConfigurator from "@/components/ads/RichMediaFormatConfigurator";
+import { useEnabledAdFormats } from "@/hooks/useEnabledAdFormats";
 import {
+  AD_ANIMATION_TYPES,
+  AD_FORMAT_CATALOG,
   AdAnimationType,
   AdCreativeMeta,
+  WORKING_3_AD_FORMATS,
   getAdFormatDefinition,
   isClickEventType,
   isImpressionEventType,
   isInteractionEventType,
   normalizeAdAnimationType,
   normalizeAdCreativeMeta,
+  resolveSafeAdAnimationType,
+  serializeEnabledAdFormats,
 } from "@/lib/adAnimation";
 import {
   BannerAdRecord,
@@ -129,9 +137,59 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
   const [deleteTarget, setDeleteTarget] = useState<Ad | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
+  const [activeSection, setActiveSection] = useState<'banners' | 'formats'>('banners');
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const duplicatingIdRef = useRef<string | null>(null);
   const duplicateAttemptKeysRef = useRef<Record<string, string>>({});
+
+  // Ad format management state (shared app_settings.enabled_ad_formats)
+  const {
+    enabledFormats,
+    loading: formatsLoading,
+    saving: formatsSaving,
+    hasCustomSetting,
+    saveEnabledFormats,
+  } = useEnabledAdFormats();
+  const [draftFormats, setDraftFormats] = useState<AdAnimationType[]>(enabledFormats);
+
+  useEffect(() => {
+    setDraftFormats(enabledFormats);
+  }, [enabledFormats]);
+
+  const hasUnsavedFormatChanges = useMemo(
+    () => serializeEnabledAdFormats(draftFormats) !== serializeEnabledAdFormats(enabledFormats),
+    [draftFormats, enabledFormats],
+  );
+
+  const handleToggleFormat = (formatId: AdAnimationType) => {
+    setDraftFormats((prev) => {
+      if (prev.includes(formatId)) {
+        if (prev.length <= 1) {
+          toast.error('Keep at least one banner format active.');
+          return prev;
+        }
+        return prev.filter((id) => id !== formatId);
+      }
+      return AD_ANIMATION_TYPES.filter((id) => id === formatId || prev.includes(id));
+    });
+  };
+
+  const handleEnableWorkingThree = () => {
+    setDraftFormats([...WORKING_3_AD_FORMATS]);
+  };
+
+  const handleEnableAllFormats = () => {
+    setDraftFormats([...AD_ANIMATION_TYPES]);
+  };
+
+  const handleSaveFormatSettings = async () => {
+    const result = await saveEnabledFormats(draftFormats);
+    if (!result.success) {
+      toast.error(result.error || 'Failed to save format settings');
+      return;
+    }
+    toast.success(`Saved ${result.formats?.length ?? draftFormats.length} active banner format${(result.formats?.length ?? draftFormats.length) === 1 ? '' : 's'}`);
+  };
 
   const openManageModal = (ad: Ad) => {
     setSelectedAd(ad);
@@ -254,7 +312,7 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
     }
     setSavingEdits(true);
     const nextState = editTargetState === 'all' ? null : editTargetState;
-    const nextAnim = normalizeAdAnimationType(editAnimationType);
+    const nextAnim = resolveSafeAdAnimationType(editAnimationType, enabledFormats);
     const nextMeta = normalizeAdCreativeMeta(editCreativeMeta, nextAnim);
     const { error } = await supabase
       .from('ads')
@@ -592,6 +650,187 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
         </div>
       </div>
 
+      {/* Section Switcher: Banner Adverts vs Format Management */}
+      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Banner Ad Manager Sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === 'banners'}
+          onClick={() => setActiveSection('banners')}
+          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+            activeSection === 'banners'
+              ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+              : 'bg-card border-border text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <Megaphone className="h-3.5 w-3.5" />
+          <span>Banner Adverts</span>
+          <span
+            className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+              activeSection === 'banners' ? 'bg-black/20 text-white' : 'bg-muted text-muted-foreground'
+            }`}
+          >
+            {stats.total}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSection === 'formats'}
+          onClick={() => setActiveSection('formats')}
+          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+            activeSection === 'formats'
+              ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+              : 'bg-card border-border text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          <span>Format Management</span>
+          <span
+            className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+              activeSection === 'formats' ? 'bg-black/20 text-white' : 'bg-muted text-muted-foreground'
+            }`}
+          >
+            {enabledFormats.length}/{AD_FORMAT_CATALOG.length}
+          </span>
+        </button>
+      </div>
+
+      {activeSection === 'formats' ? (
+        <div
+          className="space-y-4 rounded-2xl border border-border/80 bg-card p-4 shadow-sm"
+          data-testid="admin-format-management"
+        >
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-b border-border/70 pb-3.5">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm sm:text-base font-bold text-foreground">
+                  Allowed Banner Ad Formats
+                </h3>
+                <Badge variant="outline" className="text-[10px] font-bold">
+                  {draftFormats.length} of {AD_FORMAT_CATALOG.length} Active
+                </Badge>
+                {hasCustomSetting ? (
+                  <Badge variant="secondary" className="text-[10px] font-semibold">
+                    Custom Saved Config
+                  </Badge>
+                ) : (
+                  <Badge variant="secondary" className="text-[10px] font-semibold">
+                    Default Safe 3 Active
+                  </Badge>
+                )}
+                {hasUnsavedFormatChanges && (
+                  <Badge className="text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                    Unsaved changes
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Control which HTML5 creative formats advertisers can select when creating or editing banner ads. Existing published adverts continue rendering cleanly regardless of toggles here.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={formatsSaving}
+                onClick={handleEnableWorkingThree}
+                className="h-9 text-xs font-semibold rounded-xl"
+              >
+                Enable Working 3 Only
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={formatsSaving}
+                onClick={handleEnableAllFormats}
+                className="h-9 text-xs font-semibold rounded-xl"
+              >
+                Enable All 15
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={formatsSaving || draftFormats.length === 0}
+                onClick={handleSaveFormatSettings}
+                className="h-9 text-xs font-bold rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 text-white hover:from-orange-600 hover:to-amber-700"
+              >
+                {formatsSaving ? (
+                  <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5 mr-1.5" />
+                )}
+                {formatsSaving ? 'Saving...' : 'Save Format Settings'}
+              </Button>
+            </div>
+          </div>
+
+          {formatsLoading ? (
+            <div className="flex items-center justify-center py-10 text-xs text-muted-foreground gap-2">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Loading format settings...</span>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {AD_FORMAT_CATALOG.map((format) => {
+                const isEnabled = draftFormats.includes(format.id);
+                const isWorkingThree = WORKING_3_AD_FORMATS.includes(format.id);
+                return (
+                  <div
+                    key={format.id}
+                    className={`flex items-start justify-between gap-3 rounded-xl border p-3 transition-colors ${
+                      isEnabled
+                        ? 'border-emerald-500/40 bg-emerald-500/5'
+                        : 'border-border/70 bg-muted/20 opacity-85'
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-bold text-foreground">{format.label}</span>
+                        {isWorkingThree && (
+                          <Badge variant="outline" className="text-[9px] px-1.5 py-0 border-orange-500/40 text-orange-600 dark:text-orange-400">
+                            Core 3
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                        <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground/80">
+                          {format.id}
+                        </code>
+                        <span>•</span>
+                        <span>{format.category}</span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground leading-snug line-clamp-2">
+                        {format.description}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-1 shrink-0 pt-0.5">
+                      <Switch
+                        checked={isEnabled}
+                        onCheckedChange={() => handleToggleFormat(format.id)}
+                        aria-label={`Toggle ${format.label}`}
+                      />
+                      <span
+                        className={`text-[10px] font-bold ${
+                          isEnabled ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'
+                        }`}
+                      >
+                        {isEnabled ? 'Active' : 'Inactive'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
       {/* 2. Summary Metrics Strip (Banner Adverts Only) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
         {[
@@ -999,6 +1238,8 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
           </div>
         </>
       )}
+        </>
+      )}
 
       {/* Banner Analytics Dialog */}
       <Dialog open={!!analyticsAd} onOpenChange={(open) => !open && setAnalyticsAd(null)}>
@@ -1099,6 +1340,7 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
             <div className="space-y-4 pt-2 min-w-0">
               <RichMediaFormatConfigurator
                 compact
+                enabledFormats={enabledFormats}
                 animationType={editAnimationType}
                 creativeMeta={editCreativeMeta}
                 previewAd={{

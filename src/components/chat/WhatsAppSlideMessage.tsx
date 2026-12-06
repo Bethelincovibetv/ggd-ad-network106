@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Reply, SmilePlus, Heart, ThumbsUp, Flame, CornerUpLeft } from 'lucide-react';
+import { Reply, SmilePlus, CornerUpLeft, Copy, Pencil } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { playSwipeReplySound } from '@/utils/audio';
@@ -13,6 +13,13 @@ interface WhatsAppSlideMessageProps {
   children: React.ReactNode;
   onReact?: (emoji: string) => void;
   onReply?: () => void;
+  onCopy?: () => void;
+  onEdit?: () => void;
+}
+
+function isInteractiveSlideIgnoreTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  return Boolean(el?.closest?.('button, a, input, textarea, [data-no-slide="true"]'));
 }
 
 export const WhatsAppSlideMessage: React.FC<WhatsAppSlideMessageProps> = ({
@@ -22,6 +29,8 @@ export const WhatsAppSlideMessage: React.FC<WhatsAppSlideMessageProps> = ({
   children,
   onReact,
   onReply,
+  onCopy,
+  onEdit,
 }) => {
   const [dragOffset, setDragOffset] = useState(0);
   const [showReactionBar, setShowReactionBar] = useState(false);
@@ -87,6 +96,7 @@ export const WhatsAppSlideMessage: React.FC<WhatsAppSlideMessageProps> = ({
   const REPLY_THRESHOLD = 45;
 
   const handleTouchStart = (e: React.TouchEvent) => {
+    if (isInteractiveSlideIgnoreTarget(e.target)) return;
     touchStartX.current = e.touches[0].clientX;
     touchStartY.current = e.touches[0].clientY;
     isDragging.current = true;
@@ -138,6 +148,7 @@ export const WhatsAppSlideMessage: React.FC<WhatsAppSlideMessageProps> = ({
 
   // Mouse slide support for desktop testing
   const handleMouseDown = (e: React.MouseEvent) => {
+    if (isInteractiveSlideIgnoreTarget(e.target)) return;
     touchStartX.current = e.clientX;
     isDragging.current = true;
     setHasTriggeredReplySound(false);
@@ -289,10 +300,35 @@ export const WhatsAppSlideMessage: React.FC<WhatsAppSlideMessageProps> = ({
 
         {/* Hover / Quick action tools for desktop */}
         <div
-          className={`absolute top-1 opacity-0 group-hover/msg:opacity-100 transition-opacity flex items-center gap-1 z-20 ${
-            isMine ? '-left-16' : '-right-16'
+          data-no-slide="true"
+          className={`absolute top-1 opacity-0 group-hover/msg:opacity-100 focus-within:opacity-100 transition-opacity flex items-center gap-1 z-20 ${
+            isMine ? '-left-20' : '-right-16'
           }`}
         >
+          {onCopy && (
+            <button
+              type="button"
+              onClick={onCopy}
+              aria-label="Copy message"
+              className="h-6 w-6 rounded-full bg-background shadow-xs border border-border flex items-center justify-center text-muted-foreground hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950/40 transition-colors"
+              title="Copy message"
+            >
+              <Copy className="h-3 w-3" />
+            </button>
+          )}
+
+          {onEdit && (
+            <button
+              type="button"
+              onClick={onEdit}
+              aria-label="Edit message"
+              className="h-6 w-6 rounded-full bg-background shadow-xs border border-border flex items-center justify-center text-muted-foreground hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950/40 transition-colors"
+              title="Edit message"
+            >
+              <Pencil className="h-3 w-3" />
+            </button>
+          )}
+
           {onReply && (
             <button
               type="button"
@@ -300,6 +336,7 @@ export const WhatsAppSlideMessage: React.FC<WhatsAppSlideMessageProps> = ({
                 playSwipeReplySound();
                 onReply();
               }}
+              aria-label="Reply to message"
               className="h-6 w-6 rounded-full bg-background shadow-xs border border-border flex items-center justify-center text-muted-foreground hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950/40 transition-colors"
               title="Reply to message"
             >
@@ -310,6 +347,7 @@ export const WhatsAppSlideMessage: React.FC<WhatsAppSlideMessageProps> = ({
           <button
             type="button"
             onClick={() => setShowReactionBar((p) => !p)}
+            aria-label="React with emoji"
             className="h-6 w-6 rounded-full bg-background shadow-xs border border-border flex items-center justify-center text-muted-foreground hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950/40 transition-colors"
             title="React with emoji"
           >

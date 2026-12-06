@@ -31,6 +31,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { NIGERIAN_STATES } from "@/utils/nigerianStates";
 import { isTaskCreditWithdrawalRow } from "@/lib/withdrawalSchedule";
+import CopyAccountNumberButton from "@/components/admin/CopyAccountNumberButton";
 
 const maskAccountNumber = (acc?: string | null) => {
   if (!acc) return '—';
@@ -422,9 +423,14 @@ export const SyndicateMembers: React.FC<SyndicateMembersProps> = ({
                   <div className="col-span-2">
                     <span className="text-[10px] text-muted-foreground uppercase font-bold block">Bank Info</span>
                     {member.bank_name ? (
-                      <div className="flex items-center gap-2 mt-0.5">
+                      <div className="flex items-center flex-wrap gap-1.5 mt-0.5">
                         <span className="font-bold text-foreground">{member.bank_name}</span>
                         <span className="font-mono text-muted-foreground">({maskAccountNumber(member.account_number)})</span>
+                        <CopyAccountNumberButton
+                          accountNumber={member.account_number}
+                          recipientLabel={displayName}
+                          compact
+                        />
                         {member.is_bank_locked && (
                           <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-bold px-1.5 py-0 border-0">
                             Locked
@@ -551,7 +557,14 @@ export const SyndicateMembers: React.FC<SyndicateMembersProps> = ({
                       {member.bank_name ? (
                         <div className="space-y-0.5">
                           <p className="font-bold text-foreground text-xs">{member.bank_name}</p>
-                          <p className="text-[11px] font-mono text-muted-foreground">{maskAccountNumber(member.account_number)}</p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[11px] font-mono text-muted-foreground">{maskAccountNumber(member.account_number)}</span>
+                            <CopyAccountNumberButton
+                              accountNumber={member.account_number}
+                              recipientLabel={displayName}
+                              compact
+                            />
+                          </div>
                           {member.is_bank_locked && (
                             <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-bold px-1.5 py-0 border-0">
                               <Lock className="h-2.5 w-2.5 mr-0.5" /> Locked
@@ -698,7 +711,14 @@ export const SyndicateMembers: React.FC<SyndicateMembersProps> = ({
                   </div>
                   <div>
                     <span className="text-[10px] text-muted-foreground uppercase font-bold">Account Number</span>
-                    <p className="font-mono font-bold text-foreground mt-0.5">{maskAccountNumber(viewingMember.account_number)}</p>
+                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                      <p className="font-mono font-bold text-foreground">{viewingMember.account_number || '—'}</p>
+                      <CopyAccountNumberButton
+                        accountNumber={viewingMember.account_number}
+                        recipientLabel={viewingMember.account_name || viewingMember.display_name}
+                        compact
+                      />
+                    </div>
                   </div>
                   <div>
                     <span className="text-[10px] text-muted-foreground uppercase font-bold">Verified Account Name</span>

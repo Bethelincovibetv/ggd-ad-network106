@@ -21,6 +21,17 @@ import BusinessConnectMargin from '@/components/chat/BusinessConnectMargin';
 import MessageStatusIndicator from '@/components/chat/MessageStatusIndicator';
 import { StructuredChatMessage } from '@/components/chat/StructuredChatMessage';
 import { CloudSqlImageSenderModal, SharedChatMessageImage } from '@/components/chat/CloudSqlImageSenderModal';
+import {
+  canCopyChatMessage,
+  canEditChatMessage,
+  copyTextToClipboard,
+  isMessageEdited,
+  updateP2PMessageText,
+} from '@/lib/chatMessageActions';
+import {
+  InlineMessageEditor,
+  MessageActionButtons,
+} from '@/components/chat/MessageEditAndCopyControls';
 
 interface BusinessPublicChatModalProps {
 
@@ -39,6 +50,7 @@ interface ChatMsg {
   message: string;
   image_url?: string | null;
   kind?: string;
+  action_payload?: any;
   is_read?: boolean;
   created_at: string;
 }
@@ -57,6 +69,8 @@ export const BusinessPublicChatModal: React.FC<BusinessPublicChatModalProps> = (
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [currentUserName, setCurrentUserName] = useState<string>('Customer');
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const quickPrompts = [
@@ -171,7 +185,16 @@ export const BusinessPublicChatModal: React.FC<BusinessPublicChatModalProps> = (
               (updated.sender_id === businessUserId && updated.receiver_id === currentUserId)
             ) {
               setMessages((prev) =>
-                prev.map((m) => (m.id === updated.id ? { ...m, is_read: updated.is_read } : m))
+                prev.map((m) =>
+                  m.id === updated.id
+                    ? {
+                        ...m,
+                        message: updated.message,
+                        action_payload: updated.action_payload,
+                        is_read: updated.is_read,
+                      }
+                    : m
+                )
               );
             }
           }
@@ -397,12 +420,63 @@ export const BusinessPublicChatModal: React.FC<BusinessPublicChatModalProps> = (
 
               {messages.map((m) => {
                 const isMe = m.sender_id === currentUserId;
+                const allowCopy = canCopyChatMessage(m);
+                const allowEdit = canEditChatMessage(m, currentUserId);
+                const isEditing = editingMsgId === m.id;
+                const edited = isMessageEdited(m);
+
+                const handleSaveEdit = async (nextText: string): Promise<boolean> => {
+                  if (!currentUserId) return false;
+                  setSavingEdit(true);
+                  try {
+                    const result = await updateP2PMessageText({
+                      messageId: m.id,
+                      senderId: currentUserId,
+                      nextText,
+                      existingPayload: m.action_payload,
+                    });
+                    if (!result.success) {
+                      toast.error(result.error || 'Failed to update message');
+                      return false;
+                    }
+                    setMessages((prev) =>
+                      prev.map((item) =>
+                        item.id === m.id
+                          ? {
+                              ...item,
+                              message: result.message ?? nextText,
+                              action_payload: result.action_payload ?? item.action_payload,
+                            }
+                          : item
+                      )
+                    );
+                    toast.success('Message updated');
+                    return true;
+                  } finally {
+                    setSavingEdit(false);
+                  }
+                };
+
                 return (
                   <div
                     key={m.id}
                     className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
                   >
-                    <WhatsAppSlideMessage messageId={m.id} currentUserId={currentUserId} isMine={isMe}>
+                    <WhatsAppSlideMessage
+                      messageId={m.id}
+                      currentUserId={currentUserId}
+                      isMine={isMe}
+                      onCopy={
+                        allowCopy && m.message
+                          ? async () => {
+                              const ok = await copyTextToClipboard(m.message || '');
+                              if (ok) toast.success('Message copied');
+                              else toast.error('Unable to copy message');
+                            }
+                          : undefined
+                      }
+                      onEdit={allowEdit ? () => setEditingMsgId(m.id) : undefined}
+                    >
                       <div
                         className={`max-w-[85%] px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm leading-relaxed shadow-sm ${
                           isMe
@@ -425,12 +499,28 @@ export const BusinessPublicChatModal: React.FC<BusinessPublicChatModalProps> = (
                               isMine={isMe}
                             />
                           </div>
+                        ) : isEditing ? (
+                          <InlineMessageEditor
+                            initialText={m.message || ''}
+                            saving={savingEdit}
+                            onSave={handleSaveEdit}
+                            onCancel={() => setEditingMsgId(null)}
+                          />
                         ) : m.message ? (
                           <StructuredChatMessage text={m.message} isMine={isMe} />
                         ) : null}
                       </div>
                     </WhatsAppSlideMessage>
-                    <div className="flex items-center gap-1 mt-1 px-1">
+                    <div className="flex items-center gap-1.5 mt-1 px-1">
+                      <MessageActionButtons
+                        messageText={m.message}
+                        canCopy={allowCopy}
+                        canEdit={allowEdit}
+                        isEdited={edited}
+                        isEditing={isEditing}
+                        onStartEdit={() => setEditingMsgId(m.id)}
+                        tone="on-light"
+                      />
                       {isMe ? (
                         <MessageStatusIndicator
                           status={m.id.startsWith('tmp-') ? 'sending' : m.is_read ? 'seen' : 'sent'}

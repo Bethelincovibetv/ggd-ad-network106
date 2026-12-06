@@ -42,6 +42,7 @@ import {
   normalizeWithdrawalStatusMeta,
 } from '@/lib/withdrawalSchedule';
 import { notifyWalletCreditPush } from '@/services/pushNotificationService';
+import CopyAccountNumberButton from '@/components/admin/CopyAccountNumberButton';
 
 type StatusFilter = 'pending' | 'processing' | 'completed' | 'rejected' | 'all';
 
@@ -538,9 +539,16 @@ const AdminTaskWithdrawals: React.FC = () => {
                         <span className="text-[10px] uppercase font-bold text-muted-foreground">
                           Account Number
                         </span>
-                        <p className="font-mono font-bold text-foreground mt-0.5">
-                          {w.account_number || '—'}
-                        </p>
+                        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                          <p className="font-mono font-bold text-foreground">
+                            {w.account_number || '—'}
+                          </p>
+                          <CopyAccountNumberButton
+                            accountNumber={w.account_number}
+                            recipientLabel={w.account_name || memberName}
+                            compact
+                          />
+                        </div>
                       </div>
                       <div>
                         <span className="text-[10px] uppercase font-bold text-muted-foreground">
@@ -660,9 +668,16 @@ const AdminTaskWithdrawals: React.FC = () => {
                 </span>
               </p>
               <p className="font-bold text-foreground">{approveTarget.account_name}</p>
-              <p className="font-mono text-muted-foreground">
-                {approveTarget.bank_name} · {approveTarget.account_number}
-              </p>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <p className="font-mono text-muted-foreground">
+                  {approveTarget.bank_name} · {approveTarget.account_number}
+                </p>
+                <CopyAccountNumberButton
+                  accountNumber={approveTarget.account_number}
+                  recipientLabel={approveTarget.account_name}
+                  compact
+                />
+              </div>
             </div>
           )}
 

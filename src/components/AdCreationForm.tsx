@@ -18,8 +18,10 @@ import {
   AdCreativeMeta,
   getAnimationLabel,
   normalizeAdCreativeMeta,
+  resolveSafeAdAnimationType,
 } from "@/lib/adAnimation";
 import RichMediaFormatConfigurator from "@/components/ads/RichMediaFormatConfigurator";
+import { useEnabledAdFormats } from "@/hooks/useEnabledAdFormats";
 
 interface AdCreationFormProps {
   onAdCreated: (adData: any) => Promise<boolean | void> | boolean | void;
@@ -28,6 +30,7 @@ interface AdCreationFormProps {
 }
 
 const AdCreationForm: React.FC<AdCreationFormProps> = ({ onAdCreated, onCancel, submitting = false }) => {
+  const { enabledFormats } = useEnabledAdFormats();
   const attemptKeyRef = useRef<string>(generateBannerIdempotencyKey('rotator_ad'));
   const submitLockRef = useRef<boolean>(false);
   const [localSubmitting, setLocalSubmitting] = useState(false);
@@ -88,15 +91,17 @@ const AdCreationForm: React.FC<AdCreationFormProps> = ({ onAdCreated, onCancel, 
     submitLockRef.current = true;
     setLocalSubmitting(true);
     try {
+      const safeAnimType = resolveSafeAdAnimationType(payload.animationType, enabledFormats);
       const normalizedMeta = normalizeAdCreativeMeta(
         {
           ...(payload.creativeMeta || {}),
           ...(payload.revealMessage ? { reveal_message: payload.revealMessage } : {}),
         },
-        payload.animationType,
+        safeAnimType,
       );
       const outcome = await onAdCreated({
         ...payload,
+        animationType: safeAnimType,
         creativeMeta: normalizedMeta,
         idempotencyKey: attemptKeyRef.current,
       });
@@ -322,6 +327,7 @@ const AdCreationForm: React.FC<AdCreationFormProps> = ({ onAdCreated, onCancel, 
 
             <RichMediaFormatConfigurator
               compact
+              enabledFormats={enabledFormats}
               animationType={newAd.animationType}
               creativeMeta={newAd.creativeMeta}
               previewAd={{

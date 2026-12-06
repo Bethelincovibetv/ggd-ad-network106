@@ -8,5 +8,7 @@ export interface Message {
   timestamp: Date;
   status?: MessageStatus;
   seenAt?: Date;
+  edited?: boolean;
+  editedAt?: Date;
 }
 

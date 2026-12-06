@@ -60,9 +60,11 @@ import {
   getAnimationLabel,
   normalizeAdAnimationType,
   normalizeAdCreativeMeta,
+  resolveSafeAdAnimationType,
 } from "@/lib/adAnimation";
 import { useFeatureToggles } from "@/hooks/useFeatureToggles";
 import { useActivationStatus } from "@/hooks/useActivationStatus";
+import { useEnabledAdFormats } from "@/hooks/useEnabledAdFormats";
 import { NIGERIAN_STATES } from "@/utils/nigerianStates";
 import {
   BannerAdRecord,
@@ -116,6 +118,7 @@ const CampaignsHub: React.FC<CampaignsHubProps> = ({
 }) => {
   const { isEnabled } = useFeatureToggles();
   const { requireActivation } = useActivationStatus();
+  const { enabledFormats } = useEnabledAdFormats();
 
   const [banners, setBanners] = useState<BannerAdRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -320,13 +323,13 @@ const CampaignsHub: React.FC<CampaignsHubProps> = ({
         expires_at: expiresAt.toISOString(),
         deduct_credits: !isAdmin,
         billing_mode: "standard",
-        animation_type: normalizeAdAnimationType(newAd.animation_type),
+        animation_type: resolveSafeAdAnimationType(newAd.animation_type, enabledFormats),
         creative_meta: normalizeAdCreativeMeta(
           {
             ...newAd.creative_meta,
             ...(newAd.reveal_message.trim() ? { reveal_message: newAd.reveal_message.trim() } : {}),
           },
-          normalizeAdAnimationType(newAd.animation_type),
+          resolveSafeAdAnimationType(newAd.animation_type, enabledFormats),
         ),
       });
 
@@ -387,7 +390,7 @@ const CampaignsHub: React.FC<CampaignsHubProps> = ({
     }
     setSavingManage(true);
     try {
-      const nextAnim = normalizeAdAnimationType(managingAd.animation_type);
+      const nextAnim = resolveSafeAdAnimationType(managingAd.animation_type, enabledFormats);
       const nextMeta = normalizeAdCreativeMeta(managingAd.creative_meta, nextAnim);
       const { error } = await supabase
         .from("ads")
@@ -723,6 +726,7 @@ const CampaignsHub: React.FC<CampaignsHubProps> = ({
 
             {/* Rich Media Format Selector & Live Desktop/Mobile Preview */}
             <RichMediaFormatConfigurator
+              enabledFormats={enabledFormats}
               animationType={newAd.animation_type}
               creativeMeta={newAd.creative_meta}
               previewAd={{
@@ -1193,6 +1197,7 @@ const CampaignsHub: React.FC<CampaignsHubProps> = ({
 
               <RichMediaFormatConfigurator
                 compact
+                enabledFormats={enabledFormats}
                 animationType={normalizeAdAnimationType(managingAd.animation_type)}
                 creativeMeta={
                   managingAd.creative_meta && typeof managingAd.creative_meta === "object"

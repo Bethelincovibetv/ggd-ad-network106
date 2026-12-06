@@ -20,6 +20,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { callRpc } from "@/lib/supabaseRpc";
 import { adminDirectVerifyUser } from "@/services/businessVerificationEngine";
 import { notifyWalletCreditPush, triggerRealtimePush } from "@/services/pushNotificationService";
+import CopyAccountNumberButton from "@/components/admin/CopyAccountNumberButton";
 
 const roleStyles: Record<string, string> = {
   admin: 'bg-red-100 text-red-700 border-red-200',
@@ -615,7 +616,16 @@ const AdminUserManager = () => {
                           {sp.state && <div className="bg-purple-50 rounded p-2"><MapPin className="h-3 w-3 inline" /> {sp.state}</div>}
                           <div className="bg-purple-50 rounded p-2"><Award className="h-3 w-3 inline" /> Score: {sp.ranking_score || 0}</div>
                           <div className="bg-purple-50 rounded p-2">Tasks: {sp.tasks_completed || 0}</div>
-                          {sp.bank_name && <div className="bg-purple-50 rounded p-2 col-span-2 text-[10px]">{sp.bank_name} • {sp.account_number} ({sp.account_name})</div>}
+                          {sp.bank_name && (
+                            <div className="bg-purple-50 rounded p-2 col-span-2 text-[10px] flex items-center justify-between gap-2 flex-wrap">
+                              <span>{sp.bank_name} • <span className="font-mono font-semibold">{sp.account_number}</span> ({sp.account_name})</span>
+                              <CopyAccountNumberButton
+                                accountNumber={sp.account_number}
+                                recipientLabel={sp.account_name}
+                                compact
+                              />
+                            </div>
+                          )}
                         </div>
                         {sp.verified_platforms?.length > 0 && (
                           <div className="flex flex-wrap gap-1">

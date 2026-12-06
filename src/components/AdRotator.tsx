@@ -14,10 +14,16 @@ import AdDisplayPreview from "./AdDisplayPreview";
 import { MarketingLinkGeneratorModal } from "./MarketingLinkGeneratorModal";
 import { generateBannerIdempotencyKey } from "@/lib/bannerAds";
 import { createBannerAdIdempotent } from "@/services/bannerAdService";
-import { normalizeAdAnimationType, normalizeAdCreativeMeta } from "@/lib/adAnimation";
+import {
+  normalizeAdAnimationType,
+  normalizeAdCreativeMeta,
+  resolveSafeAdAnimationType,
+} from "@/lib/adAnimation";
 import RichMediaFormatConfigurator from "@/components/ads/RichMediaFormatConfigurator";
+import { useEnabledAdFormats } from "@/hooks/useEnabledAdFormats";
 
 const AdRotator = () => {
+  const { enabledFormats } = useEnabledAdFormats();
   const [ads, setAds] = useState<any[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const [submittingAd, setSubmittingAd] = useState(false);
@@ -79,12 +85,12 @@ const AdRotator = () => {
         ad_type: isWatch ? 'watch' : 'banner',
         target_state: adData.targetState && adData.targetState !== 'all' ? adData.targetState : null,
         expires_at: isWatch ? null : endDate.toISOString(),
-        animation_type: isWatch ? 'none' : normalizeAdAnimationType(adData.animationType),
+        animation_type: isWatch ? 'none' : resolveSafeAdAnimationType(adData.animationType, enabledFormats),
         creative_meta: isWatch
           ? {}
           : normalizeAdCreativeMeta(
               adData.creativeMeta || { reveal_message: adData.revealMessage || '' },
-              normalizeAdAnimationType(adData.animationType),
+              resolveSafeAdAnimationType(adData.animationType, enabledFormats),
             ),
         deduct_credits: false,
         youtube_url: isWatch ? adData.youtubeUrl : null,
@@ -151,7 +157,7 @@ const AdRotator = () => {
       }
     }
 
-    const nextFormat = normalizeAdAnimationType(editingAd.animation_type);
+    const nextFormat = resolveSafeAdAnimationType(editingAd.animation_type, enabledFormats);
     const nextMeta = normalizeAdCreativeMeta(editingAd.creative_meta, nextFormat);
 
     await supabase.from('ads').update({
@@ -1033,6 +1039,7 @@ const AdRotator = () => {
             </div>
             <RichMediaFormatConfigurator
               compact
+              enabledFormats={enabledFormats}
               animationType={normalizeAdAnimationType(editingAd.animation_type)}
               creativeMeta={
                 editingAd.creative_meta && typeof editingAd.creative_meta === 'object'

@@ -12,6 +12,16 @@ import { sendQuickMessageNotification } from "@/services/pushNotificationService
 import { notifyAdminsSystemUpdate, notifyMemberOfStatusUpdate } from "@/services/adminNotificationHelper";
 import MessageStatusIndicator from "@/components/chat/MessageStatusIndicator";
 import { StructuredChatMessage } from "@/components/chat/StructuredChatMessage";
+import {
+  canCopyChatMessage,
+  canEditChatMessage,
+  isMessageEdited,
+  updateP2PMessageText,
+} from "@/lib/chatMessageActions";
+import {
+  InlineMessageEditor,
+  MessageActionButtons,
+} from "@/components/chat/MessageEditAndCopyControls";
 
 interface AdminChatSystemProps {
   initialUserId?: string;
@@ -33,6 +43,8 @@ const AdminChatSystem: React.FC<AdminChatSystemProps> = ({ initialUserId, initia
   const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
   const [ticketUserIds, setTicketUserIds] = useState<Record<string, { count: number; latestStatus?: string }>>({});
   const [highlightedTicketId, setHighlightedTicketId] = useState<string | null>(initialTicketId || null);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messageRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -137,7 +149,16 @@ const AdminChatSystem: React.FC<AdminChatSystemProps> = ({ initialUserId, initia
         } else if (payload.eventType === 'UPDATE') {
           const updated = payload.new as any;
           setMessages(prev =>
-            prev.map(m => (m.id === updated.id ? { ...m, is_read: updated.is_read } : m))
+            prev.map(m =>
+              m.id === updated.id
+                ? {
+                    ...m,
+                    message: updated.message,
+                    action_payload: updated.action_payload,
+                    is_read: updated.is_read,
+                  }
+                : m
+            )
           );
         }
       })
@@ -175,6 +196,7 @@ const AdminChatSystem: React.FC<AdminChatSystemProps> = ({ initialUserId, initia
 
   // Load conversation thread whenever a user is selected
   useEffect(() => {
+    setEditingMsgId(null);
     if (selectedUser && adminId) {
       void fetchMessages();
     }
@@ -322,6 +344,41 @@ const AdminChatSystem: React.FC<AdminChatSystemProps> = ({ initialUserId, initia
     ]);
     
     setUnreadCounts(prev => ({ ...prev, [selectedUser.user_id]: 0 }));
+  };
+
+  const handleSaveEditedMessage = async (msg: any, nextText: string): Promise<boolean> => {
+    const sender = msg.sender_id || adminId;
+    if (!sender) return false;
+    setSavingEdit(true);
+    try {
+      const result = await updateP2PMessageText({
+        messageId: msg.id,
+        senderId: sender,
+        nextText,
+        existingPayload: msg.action_payload,
+      });
+
+      if (!result.success) {
+        toast.error(result.error || 'Failed to update message');
+        return false;
+      }
+
+      setMessages(prev =>
+        prev.map(item =>
+          item.id === msg.id
+            ? {
+                ...item,
+                message: result.message ?? nextText,
+                action_payload: result.action_payload ?? item.action_payload,
+              }
+            : item
+        )
+      );
+      toast.success('Message updated');
+      return true;
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   const sendMessage = async () => {
@@ -509,6 +566,10 @@ const AdminChatSystem: React.FC<AdminChatSystemProps> = ({ initialUserId, initia
               const isMine = msg.sender_id === adminId || allAdminIds.includes(msg.sender_id);
               const isTicketMsg = msg.kind === 'ticket' || msg.action_type === 'support_ticket';
               const isTargetedTicket = highlightedTicketId && msg.id === highlightedTicketId;
+              const allowCopy = canCopyChatMessage(msg);
+              const allowEdit = canEditChatMessage(msg, msg.sender_id === adminId ? adminId : undefined);
+              const isEditing = editingMsgId === msg.id;
+              const edited = isMessageEdited(msg);
 
               return (
                 <div
@@ -542,8 +603,26 @@ const AdminChatSystem: React.FC<AdminChatSystemProps> = ({ initialUserId, initia
                         )}
                       </div>
                     )}
-                    <StructuredChatMessage text={msg.message} isMine={isMine} />
-                    <div className={`mt-1 flex items-center justify-end ${isMine ? 'text-orange-100' : 'text-muted-foreground'}`}>
+                    {isEditing ? (
+                      <InlineMessageEditor
+                        initialText={msg.message || ''}
+                        saving={savingEdit}
+                        onSave={(nextText) => handleSaveEditedMessage(msg, nextText)}
+                        onCancel={() => setEditingMsgId(null)}
+                      />
+                    ) : (
+                      <StructuredChatMessage text={msg.message} isMine={isMine} />
+                    )}
+                    <div className={`mt-1 flex items-center justify-end gap-1.5 ${isMine ? 'text-orange-100' : 'text-muted-foreground'}`}>
+                      <MessageActionButtons
+                        messageText={msg.message}
+                        canCopy={allowCopy}
+                        canEdit={allowEdit}
+                        isEdited={edited}
+                        isEditing={isEditing}
+                        onStartEdit={() => setEditingMsgId(msg.id)}
+                        tone={isMine ? 'on-gradient' : 'on-light'}
+                      />
                       {isMine ? (
                         <MessageStatusIndicator
                           status={msg.id?.toString().startsWith('tmp-') ? 'sending' : msg.is_read ? 'seen' : 'sent'}

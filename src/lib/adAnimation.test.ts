@@ -2,12 +2,17 @@ import { describe, expect, it } from "vitest";
 import {
   AD_ANIMATION_TYPES,
   AD_FORMAT_CATALOG,
+  DEFAULT_ENABLED_AD_FORMATS,
+  WORKING_3_AD_FORMATS,
   getAnimationLabel,
   isClickEventType,
   isImpressionEventType,
   isInteractionEventType,
   normalizeAdAnimationType,
   normalizeAdCreativeMeta,
+  normalizeEnabledAdFormats,
+  resolveSafeAdAnimationType,
+  serializeEnabledAdFormats,
 } from "./adAnimation";
 
 describe("ad animation presets & rich media formats", () => {
@@ -119,5 +124,37 @@ describe("ad animation presets & rich media formats", () => {
 
     const clampedGame = normalizeAdCreativeMeta({ game_goal: 99 }, "mini_game");
     expect(clampedGame.game_goal).toBe(8);
+  });
+
+  it("normalizes enabled_ad_formats with safe working-3 default and fallback resolution", () => {
+    expect(WORKING_3_AD_FORMATS).toEqual(["none", "pulse_glow", "cube_3d"]);
+    expect(DEFAULT_ENABLED_AD_FORMATS).toEqual(["none", "pulse_glow", "cube_3d"]);
+
+    expect(normalizeEnabledAdFormats(null)).toEqual(["none", "pulse_glow", "cube_3d"]);
+    expect(normalizeEnabledAdFormats("invalid-json")).toEqual(["none", "pulse_glow", "cube_3d"]);
+    expect(normalizeEnabledAdFormats([])).toEqual(["none", "pulse_glow", "cube_3d"]);
+    expect(normalizeEnabledAdFormats(["<script>", "unknown_format"])).toEqual([
+      "none",
+      "pulse_glow",
+      "cube_3d",
+    ]);
+
+    expect(
+      normalizeEnabledAdFormats('["spin_wheel","cube_3d","none","<script>xss"]'),
+    ).toEqual(["none", "cube_3d", "spin_wheel"]);
+
+    expect(serializeEnabledAdFormats(["spin_wheel", "none", "spin_wheel"])).toBe(
+      JSON.stringify(["none", "spin_wheel"]),
+    );
+
+    expect(
+      resolveSafeAdAnimationType("cube_3d", ["none", "pulse_glow", "cube_3d"]),
+    ).toBe("cube_3d");
+    expect(
+      resolveSafeAdAnimationType("spin_wheel", ["none", "pulse_glow", "cube_3d"]),
+    ).toBe("none");
+    expect(resolveSafeAdAnimationType("scratch_reveal", ["cube_3d", "glitter_ad"])).toBe(
+      "cube_3d",
+    );
   });
 });

@@ -26,7 +26,7 @@ const AIChat = () => {
     setSelectedModel(next);
   };
 
-  const { messages, isTyping, sendMessage } = useChatMessages();
+  const { messages, isTyping, sendMessage, editMessage } = useChatMessages();
   const { isListening, toggleListening } = useSpeechRecognition();
   const { voiceEnabled, setVoiceEnabled, speakText } = useTextToSpeech();
 
@@ -69,6 +69,7 @@ const AIChat = () => {
           <ChatMessages 
             messages={messages}
             isTyping={isTyping}
+            onEditMessage={editMessage}
           />
 
           <ChatInput

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   ArrowLeftRight,
@@ -23,13 +23,16 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import {
+  AD_ANIMATION_TYPES,
   AD_FORMAT_CATALOG,
   AD_FORMAT_MAP,
   AdAnimationType,
   AdCreativeMeta,
   AdFormatCategory,
   AdPromoCard,
+  DEFAULT_ENABLED_AD_FORMATS,
   normalizeAdAnimationType,
+  resolveSafeAdAnimationType,
 } from "@/lib/adAnimation";
 import AnimatedBannerCreative from "@/components/AnimatedBannerCreative";
 
@@ -81,6 +84,8 @@ export interface RichMediaFormatConfiguratorProps {
   onUploadSecondaryImage?: (file: File) => Promise<string | null>;
   uploadingSecondaryImage?: boolean;
   compact?: boolean;
+  enabledFormats?: readonly AdAnimationType[];
+  showDisabledFormats?: boolean;
 }
 
 const FormatMiniVisual: React.FC<{ id: AdAnimationType; active: boolean }> = ({ id, active }) => {
@@ -107,16 +112,72 @@ export const RichMediaFormatConfigurator: React.FC<RichMediaFormatConfiguratorPr
   onUploadSecondaryImage,
   uploadingSecondaryImage = false,
   compact = false,
+  enabledFormats,
+  showDisabledFormats = false,
 }) => {
-  const selected = normalizeAdAnimationType(animationType);
-  const selectedDef = AD_FORMAT_MAP[selected];
+  const rawSelected = normalizeAdAnimationType(animationType);
   const [categoryFilter, setCategoryFilter] = useState<"All" | AdFormatCategory>("All");
   const [previewViewport, setPreviewViewport] = useState<"desktop" | "mobile">("desktop");
 
+  const allowedKey = useMemo(() => {
+    if (!enabledFormats) return "__all__";
+    const valid = AD_ANIMATION_TYPES.filter((id) => enabledFormats.includes(id));
+    const effective = valid.length > 0 ? valid : [...DEFAULT_ENABLED_AD_FORMATS];
+    return effective.join(",");
+  }, [enabledFormats]);
+
+  const allowedList = useMemo<readonly AdAnimationType[] | null>(() => {
+    if (allowedKey === "__all__") return null;
+    return allowedKey.split(",").filter(Boolean) as AdAnimationType[];
+  }, [allowedKey]);
+
+  const allowedSet = useMemo(() => {
+    return allowedList ? new Set<AdAnimationType>(allowedList) : null;
+  }, [allowedList]);
+
+  const onChangeTypeRef = useRef(onChangeAnimationType);
+  onChangeTypeRef.current = onChangeAnimationType;
+
+  useEffect(() => {
+    if (!allowedList || !allowedSet) return;
+    if (!allowedSet.has(rawSelected)) {
+      const safeFallback = resolveSafeAdAnimationType(rawSelected, allowedList);
+      if (safeFallback !== rawSelected) {
+        onChangeTypeRef.current(safeFallback);
+      }
+    }
+  }, [allowedList, allowedSet, rawSelected]);
+
+  const selected =
+    allowedList && allowedSet && !allowedSet.has(rawSelected)
+      ? resolveSafeAdAnimationType(rawSelected, allowedList)
+      : rawSelected;
+  const selectedDef = AD_FORMAT_MAP[selected];
+
+  const availableCatalog = useMemo(() => {
+    if (!allowedSet) return AD_FORMAT_CATALOG;
+    if (showDisabledFormats) return AD_FORMAT_CATALOG;
+    return AD_FORMAT_CATALOG.filter((item) => item.enabled && allowedSet.has(item.id));
+  }, [allowedSet, showDisabledFormats]);
+
+  const visibleCategories = useMemo(
+    () =>
+      CATEGORIES.filter(
+        (cat) => cat === "All" || availableCatalog.some((item) => item.category === cat),
+      ),
+    [availableCatalog],
+  );
+
+  useEffect(() => {
+    if (categoryFilter !== "All" && !visibleCategories.includes(categoryFilter)) {
+      setCategoryFilter("All");
+    }
+  }, [categoryFilter, visibleCategories]);
+
   const filteredCatalog = useMemo(() => {
-    if (categoryFilter === "All") return AD_FORMAT_CATALOG;
-    return AD_FORMAT_CATALOG.filter((item) => item.category === categoryFilter);
-  }, [categoryFilter]);
+    if (categoryFilter === "All") return availableCatalog;
+    return availableCatalog.filter((item) => item.category === categoryFilter);
+  }, [availableCatalog, categoryFilter]);
 
   const updateMetaField = <K extends keyof AdCreativeMeta>(key: K, value: AdCreativeMeta[K]) => {
     onChangeCreativeMeta({
@@ -145,42 +206,52 @@ export const RichMediaFormatConfigurator: React.FC<RichMediaFormatConfiguratorPr
         <div>
           <Label className="text-xs font-bold text-foreground">Creative Format &amp; Rich Media</Label>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            Select from {AD_FORMAT_CATALOG.length} interactive HTML5 formats. Static is the default.
+            {allowedSet
+              ? `Select from ${availableCatalog.length} active HTML5 format${availableCatalog.length === 1 ? "" : "s"}.`
+              : `Select from ${availableCatalog.length} interactive HTML5 formats. Static is the default.`}
           </p>
         </div>
 
         {/* Category Filter Tabs */}
-        <div className="flex items-center gap-1 overflow-x-auto rounded-lg bg-muted/70 p-1">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategoryFilter(cat)}
-              className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                categoryFilter === cat
-                  ? "bg-background text-foreground shadow-xs font-semibold"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
+        {visibleCategories.length > 2 && (
+          <div className="flex items-center gap-1 overflow-x-auto rounded-lg bg-muted/70 p-1">
+            {visibleCategories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategoryFilter(cat)}
+                className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  categoryFilter === cat
+                    ? "bg-background text-foreground shadow-xs font-semibold"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Visual Format Grid */}
       <div className={`grid gap-2 ${compact ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"}`}>
         {filteredCatalog.map((format) => {
           const isActive = selected === format.id;
+          const isAllowed = !allowedSet || allowedSet.has(format.id);
+          const isDisabled = !format.enabled || !isAllowed;
           return (
             <button
               key={format.id}
               type="button"
-              disabled={!format.enabled}
+              disabled={isDisabled}
               aria-pressed={isActive}
-              onClick={() => onChangeAnimationType(format.id)}
+              onClick={() => {
+                if (!isDisabled) onChangeAnimationType(format.id);
+              }}
               className={`flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition-colors ${
-                isActive
+                isDisabled
+                  ? "border-border/50 bg-muted/40 opacity-60 cursor-not-allowed"
+                  : isActive
                   ? "border-orange-500 bg-orange-500/10 ring-1 ring-orange-500/30"
                   : "border-border bg-background/85 hover:bg-muted/60"
               }`}
@@ -190,7 +261,7 @@ export const RichMediaFormatConfigurator: React.FC<RichMediaFormatConfiguratorPr
                 <div className="flex items-center justify-between gap-1.5">
                   <span className="truncate text-xs font-semibold text-foreground">{format.shortLabel}</span>
                   <span className="shrink-0 text-[10px] font-medium text-muted-foreground">
-                    {format.supported ? "Ready" : "Unavailable"}
+                    {!isAllowed ? "Inactive" : format.supported ? "Ready" : "Unavailable"}
                   </span>
                 </div>
                 <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground">

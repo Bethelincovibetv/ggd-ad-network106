@@ -1,17 +1,22 @@
 
-import React from 'react';
+import React, { useState } from 'react';
 import { User } from "lucide-react";
 import { Message } from '@/types/chat';
 import MessageStatusIndicator from './MessageStatusIndicator';
 import { StructuredChatMessage } from './StructuredChatMessage';
+import { InlineMessageEditor, MessageActionButtons } from './MessageEditAndCopyControls';
 
 interface ChatMessageProps {
   message: Message;
+  onEditMessage?: (messageId: string, nextText: string) => boolean | void | Promise<boolean | void>;
 }
 
-const ChatMessage = ({ message }: ChatMessageProps) => {
+const ChatMessage = ({ message, onEditMessage }: ChatMessageProps) => {
   const isUser = message.sender === 'user';
   const effectiveStatus = message.status || (isUser ? 'seen' : 'delivered');
+  const [isEditing, setIsEditing] = useState(false);
+
+  const canEdit = isUser && typeof onEditMessage === 'function' && message.text.trim().length > 0;
 
   return (
     <div className={`flex gap-3 w-full ${isUser ? 'flex-row-reverse' : 'flex-row'}`}>
@@ -37,9 +42,17 @@ const ChatMessage = ({ message }: ChatMessageProps) => {
               : 'bg-white text-gray-800 shadow-sm border rounded-bl-sm'
           }`}
         >
-          <StructuredChatMessage text={message.text} isMine={isUser} />
+          {isEditing ? (
+            <InlineMessageEditor
+              initialText={message.text}
+              onSave={(nextText) => onEditMessage?.(message.id, nextText)}
+              onCancel={() => setIsEditing(false)}
+            />
+          ) : (
+            <StructuredChatMessage text={message.text} isMine={isUser} />
+          )}
         </div>
-        <div className={`flex items-center gap-1 mt-1 px-1 ${isUser ? 'justify-end' : 'justify-start'}`}>
+        <div className={`flex items-center gap-1.5 mt-1 px-1 ${isUser ? 'justify-end' : 'justify-start'}`}>
           {isUser ? (
             <MessageStatusIndicator
               status={effectiveStatus}
@@ -53,6 +66,15 @@ const ChatMessage = ({ message }: ChatMessageProps) => {
               {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </span>
           )}
+          <MessageActionButtons
+            messageText={message.text}
+            canCopy={Boolean(message.text?.trim())}
+            canEdit={canEdit}
+            isEdited={Boolean(message.edited)}
+            isEditing={isEditing}
+            onStartEdit={() => setIsEditing(true)}
+            tone="on-light"
+          />
         </div>
       </div>
     </div>
