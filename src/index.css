@@ -428,7 +428,9 @@ All colors MUST be HSL.
   .ggd-ad-pulse,
   .ggd-ad-pulse-cta,
   .ggd-cta-vibe,
-  .ggd-reveal-pop {
+  .ggd-reveal-pop,
+  .ggd-glitter-sheen,
+  .ggd-shake-box {
     transform: none !important;
     animation: none !important;
   }
@@ -555,5 +557,49 @@ All colors MUST be HSL.
 
 .ggd-ad-cube-face-4 {
   transform: rotateY(270deg) translateZ(var(--ggd-cube-z, 150px));
+}
+
+@keyframes ggdGlitterSheen {
+  0% {
+    background-position: -120% 0;
+  }
+  100% {
+    background-position: 220% 0;
+  }
+}
+
+.ggd-glitter-sheen {
+  background: linear-gradient(
+    112deg,
+    transparent 28%,
+    rgba(255, 255, 255, 0.22) 44%,
+    rgba(253, 224, 71, 0.28) 50%,
+    rgba(255, 255, 255, 0.16) 56%,
+    transparent 72%
+  );
+  background-size: 200% 100%;
+  animation: ggdGlitterSheen 3.2s linear infinite;
+}
+
+@keyframes ggdShakeBox {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px) rotate(-1.5deg);
+  }
+  40% {
+    transform: translateX(6px) rotate(1.5deg);
+  }
+  60% {
+    transform: translateX(-4px) rotate(-1deg);
+  }
+  80% {
+    transform: translateX(4px) rotate(1deg);
+  }
+}
+
+.ggd-shake-box {
+  animation: ggdShakeBox 0.42s ease-in-out;
 }
 

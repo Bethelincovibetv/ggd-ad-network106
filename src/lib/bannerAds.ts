@@ -297,6 +297,8 @@ export function buildDuplicateBannerPayload(
     ad_type: string;
     is_active: boolean;
     approved: boolean;
+    animation_type?: string;
+    creative_meta?: unknown;
     idempotency_key?: string;
   } = {
     user_id: userId,
@@ -308,6 +310,8 @@ export function buildDuplicateBannerPayload(
     ad_type: 'banner',
     is_active: false,
     approved: false,
+    animation_type: ad.animation_type || 'none',
+    creative_meta: ad.creative_meta && typeof ad.creative_meta === 'object' ? ad.creative_meta : {},
   };
 
   const normalized = normalizeIdempotencyKey(idempotencyKey);

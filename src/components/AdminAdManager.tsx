@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -49,8 +50,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { notifyAdOrBusinessStatusPush } from "@/services/pushNotificationService";
 import { NIGERIAN_STATES } from "@/utils/nigerianStates";
-import AnimatedBannerCreative from "@/components/AnimatedBannerCreative";
-import { normalizeAdAnimationType } from "@/lib/adAnimation";
+import RichMediaFormatConfigurator from "@/components/ads/RichMediaFormatConfigurator";
+import {
+  AdAnimationType,
+  AdCreativeMeta,
+  getAdFormatDefinition,
+  isClickEventType,
+  isImpressionEventType,
+  isInteractionEventType,
+  normalizeAdAnimationType,
+  normalizeAdCreativeMeta,
+} from "@/lib/adAnimation";
 import {
   BannerAdRecord,
   BannerSourceFilter,
@@ -69,25 +79,6 @@ import { createBannerAdIdempotent } from "@/services/bannerAdService";
 
 export type Ad = BannerAdRecord;
 
-const ANIMATION_PRESET_LABELS: Record<string, { label: string; cls: string }> = {
-  cube_3d: {
-    label: '3D Interactive Cube',
-    cls: 'bg-purple-500/15 text-purple-600 border-purple-500/30 dark:text-purple-400',
-  },
-  scratch_reveal: {
-    label: 'Tap / Scratch to Reveal',
-    cls: 'bg-amber-500/15 text-amber-600 border-amber-500/30 dark:text-amber-400',
-  },
-  pulse_glow: {
-    label: 'Pulsing Glow',
-    cls: 'bg-orange-500/15 text-orange-600 border-orange-500/30 dark:text-orange-400',
-  },
-  none: {
-    label: 'Static Banner',
-    cls: 'bg-muted text-muted-foreground border-border',
-  },
-};
-
 interface AdminAdManagerProps {
   initialAdId?: string;
   onNavigateSyndicate?: (ad: Ad) => void;
@@ -97,6 +88,7 @@ interface DailyPoint {
   date: string;
   impressions: number;
   clicks: number;
+  interactions: number;
 }
 
 const statusBadgeMap: Record<string, { label: string; cls: string }> = {
@@ -120,6 +112,8 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
   const [editDescription, setEditDescription] = useState('');
   const [editTargetUrl, setEditTargetUrl] = useState('');
   const [editTargetState, setEditTargetState] = useState('all');
+  const [editAnimationType, setEditAnimationType] = useState<AdAnimationType>('none');
+  const [editCreativeMeta, setEditCreativeMeta] = useState<AdCreativeMeta>({});
   const [savingEdits, setSavingEdits] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [extendDays, setExtendDays] = useState('7');
@@ -129,6 +123,7 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
   const [analyticsAd, setAnalyticsAd] = useState<Ad | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [dailyStats, setDailyStats] = useState<DailyPoint[]>([]);
+  const [totalInteractions, setTotalInteractions] = useState(0);
 
   // Delete confirmation & UI toggles
   const [deleteTarget, setDeleteTarget] = useState<Ad | null>(null);
@@ -144,12 +139,16 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
     setEditDescription(ad.description || '');
     setEditTargetUrl(ad.target_url || '');
     setEditTargetState(ad.target_state || 'all');
+    const anim = normalizeAdAnimationType(ad.animation_type);
+    setEditAnimationType(anim);
+    setEditCreativeMeta(normalizeAdCreativeMeta(ad.creative_meta, anim));
     setRejectReason('');
   };
 
   const openAnalyticsModal = async (ad: Ad) => {
     setAnalyticsAd(ad);
     setAnalyticsLoading(true);
+    setTotalInteractions(0);
     try {
       const since = new Date(Date.now() - 13 * 86400000).toISOString();
       const { data: events } = await supabase
@@ -159,19 +158,27 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
         .gte('created_at', since)
         .order('created_at');
 
-      const map: Record<string, { impressions: number; clicks: number }> = {};
+      const map: Record<string, { impressions: number; clicks: number; interactions: number }> = {};
       for (let i = 13; i >= 0; i--) {
         const key = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
-        map[key] = { impressions: 0, clicks: 0 };
+        map[key] = { impressions: 0, clicks: 0, interactions: 0 };
       }
 
+      let interactionsSum = 0;
       (events || []).forEach((ev: any) => {
         const key = new Date(ev.created_at).toISOString().slice(0, 10);
         if (!map[key]) return;
-        if (ev.event_type === 'click') map[key].clicks += 1;
-        else map[key].impressions += 1;
+        if (isClickEventType(ev.event_type)) {
+          map[key].clicks += 1;
+        } else if (isInteractionEventType(ev.event_type)) {
+          map[key].interactions += 1;
+          interactionsSum += 1;
+        } else if (isImpressionEventType(ev.event_type)) {
+          map[key].impressions += 1;
+        }
       });
 
+      setTotalInteractions(interactionsSum);
       setDailyStats(Object.entries(map).map(([date, val]) => ({ date, ...val })));
     } catch {
       setDailyStats([]);
@@ -247,6 +254,8 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
     }
     setSavingEdits(true);
     const nextState = editTargetState === 'all' ? null : editTargetState;
+    const nextAnim = normalizeAdAnimationType(editAnimationType);
+    const nextMeta = normalizeAdCreativeMeta(editCreativeMeta, nextAnim);
     const { error } = await supabase
       .from('ads')
       .update({
@@ -254,6 +263,8 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
         description: editDescription.trim() || null,
         target_url: editTargetUrl.trim(),
         target_state: nextState,
+        animation_type: nextAnim,
+        creative_meta: nextMeta as unknown as Json,
       })
       .eq('id', selectedAd.id);
 
@@ -269,6 +280,8 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
       description: editDescription.trim() || null,
       target_url: editTargetUrl.trim(),
       target_state: nextState,
+      animation_type: nextAnim,
+      creative_meta: nextMeta,
     };
     setSelectedAd(updated);
     setAds((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
@@ -1002,7 +1015,7 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
 
           {analyticsAd && (
             <div className="space-y-4 pt-2">
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div className="rounded-xl bg-blue-500/10 border border-blue-500/20 p-3 text-center">
                   <Eye className="h-4 w-4 text-blue-600 mx-auto mb-1" />
                   <p className="text-lg font-black text-foreground tabular-nums">
@@ -1017,6 +1030,13 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
                   </p>
                   <p className="text-[10px] font-bold text-muted-foreground uppercase">Clicks</p>
                 </div>
+                <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3 text-center">
+                  <Sparkles className="h-4 w-4 text-amber-600 mx-auto mb-1" />
+                  <p className="text-lg font-black text-foreground tabular-nums">
+                    {totalInteractions.toLocaleString()}
+                  </p>
+                  <p className="text-[10px] font-bold text-muted-foreground uppercase">Engagements</p>
+                </div>
                 <div className="rounded-xl bg-purple-500/10 border border-purple-500/20 p-3 text-center">
                   <Percent className="h-4 w-4 text-purple-600 mx-auto mb-1" />
                   <p className="text-lg font-black text-foreground tabular-nums">
@@ -1030,7 +1050,7 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-bold text-foreground">Last 14 Days Activity</p>
                   <span className="text-[10px] font-semibold text-muted-foreground">
-                    Placement: {analyticsAd.target_state || 'All Nigeria'}
+                    Format: {getAdFormatDefinition(analyticsAd.animation_type).shortLabel} · {analyticsAd.target_state || 'All Nigeria'}
                   </span>
                 </div>
 
@@ -1050,7 +1070,7 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
                           />
                         </div>
                         <span className="text-foreground font-semibold tabular-nums">
-                          {pt.impressions}v · {pt.clicks}c
+                          {pt.impressions}v · {pt.clicks}c · {pt.interactions}e
                         </span>
                       </div>
                     ))}
@@ -1077,26 +1097,19 @@ const AdminAdManager: React.FC<AdminAdManagerProps> = ({ initialAdId, onNavigate
 
           {selectedAd && (
             <div className="space-y-4 pt-2 min-w-0">
-              {(() => {
-                const presetKey = normalizeAdAnimationType(selectedAd.animation_type);
-                const presetBadge = ANIMATION_PRESET_LABELS[presetKey] || ANIMATION_PRESET_LABELS.none;
-                return (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                        Creative Preview
-                      </span>
-                      <Badge variant="outline" className={`text-[11px] font-bold px-2.5 py-0.5 gap-1 ${presetBadge.cls}`}>
-                        <Sparkles className="h-3 w-3" />
-                        {presetBadge.label}
-                      </Badge>
-                    </div>
-                    <div className="w-full rounded-2xl overflow-hidden border border-border shadow-sm bg-muted/30">
-                      <AnimatedBannerCreative key={selectedAd.id} ad={selectedAd} />
-                    </div>
-                  </div>
-                );
-              })()}
+              <RichMediaFormatConfigurator
+                compact
+                animationType={editAnimationType}
+                creativeMeta={editCreativeMeta}
+                previewAd={{
+                  id: selectedAd.id,
+                  title: editTitle || selectedAd.title,
+                  description: editDescription || selectedAd.description,
+                  image_url: selectedAd.image_url,
+                }}
+                onChangeAnimationType={setEditAnimationType}
+                onChangeCreativeMeta={setEditCreativeMeta}
+              />
 
               {/* Editable Banner Fields */}
               <div className="space-y-3 rounded-2xl border border-border/70 bg-muted/20 p-3">

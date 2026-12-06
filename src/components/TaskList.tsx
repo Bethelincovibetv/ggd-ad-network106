@@ -197,7 +197,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       }
       const result = parseDailyTaskRewardResult(data);
       if (!result.success) {
-        toast.info(result.error);
+        toast.info(('error' in result ? result.error : undefined) || "Could not claim the task reward.");
         return;
       }
 
@@ -481,7 +481,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     const deduction = computeSafeCreditDeduction(credits, totalCost);
 
     if (!deduction.ok) {
-      toast.error(deduction.reason);
+      toast.error(('reason' in deduction ? deduction.reason : undefined) || "Insufficient credits");
       return;
     }
 
@@ -703,7 +703,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
           const result = parseDailyTaskRewardResult(data);
           if (!result.success) {
             setVerifyingTaskId(null);
-            toast.info(result.error);
+            toast.info(('error' in result ? result.error : undefined) || "Could not confirm the sharing reward.");
             return;
           }
           const updatedCredits = result.newBalance ?? credits + result.creditsAwarded;
@@ -727,7 +727,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
         const result = parseDailyTaskRewardResult(rpcData);
         if (!result.success) {
           setVerifyingTaskId(null);
-          toast.info(result.error);
+          toast.info(('error' in result ? result.error : undefined) || "Could not complete the task.");
           return;
         }
         onCreditsUpdate(result.newBalance ?? credits + result.creditsAwarded);
@@ -751,6 +751,8 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     displayedTasks,
     performanceStats,
     categoryCounts,
+    discoveryCategories,
+    effectiveSelectedCategory,
     sectionTotalCount,
   } = useMemo(() => {
     const taskMap = new Map<string, any>();

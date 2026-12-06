@@ -623,7 +623,13 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
     ".ggd-publisher-scratch-under img{width:100%;max-height:110px;object-fit:contain}",
     ".ggd-publisher-prize{box-sizing:border-box;width:100%;padding:10px;border:1px solid rgba(252,211,77,.6);border-radius:8px;background:rgba(245,158,11,.22);font-size:14px;font-weight:800}",
     ".ggd-publisher-foil{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;transition:opacity .3s ease}",
-    ".ggd-publisher-scratch-hint{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:7px 12px;border:1px solid rgba(252,211,77,.7);border-radius:999px;background:rgba(15,23,42,.88);color:#fde68a;font-size:12px;font-weight:800;white-space:nowrap;pointer-events:none}"
+    ".ggd-publisher-scratch-hint{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);padding:7px 12px;border:1px solid rgba(252,211,77,.7);border-radius:999px;background:rgba(15,23,42,.88);color:#fde68a;font-size:12px;font-weight:800;white-space:nowrap;pointer-events:none}",
+    ".ggd-publisher-rich{padding:14px;background:linear-gradient(135deg,#0f172a,#1e293b);color:#fff}",
+    ".ggd-publisher-glitter{background:linear-gradient(125deg,#1e1b4b,#581c87,#9d174d,#b45309);background-size:220% 220%;animation:ggdPubGlitter 5s ease infinite}",
+    "@keyframes ggdPubGlitter{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}",
+    ".ggd-publisher-pill{display:inline-block;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.16);color:#fde68a;font-size:10px;font-weight:800;margin-bottom:8px}",
+    ".ggd-publisher-box{padding:10px;border-radius:8px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);margin:8px 0;font-size:12px;line-height:1.4}",
+    ".ggd-publisher-btn{display:inline-flex;align-items:center;justify-content:center;padding:7px 12px;border-radius:7px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.18);color:#fff;font-size:12px;font-weight:800;cursor:pointer;margin:4px 4px 4px 0}"
   ].join("");
   document.head.appendChild(style);
 
@@ -666,8 +672,14 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
     return node;
   }
 
+  var loggedEvents = Object.create(null);
   function track(adId, eventType) {
     if (!adId || adId === "fallback") return;
+    if (eventType !== "click" && eventType !== "cta_click") {
+      var k = adId + ":" + eventType;
+      if (loggedEvents[k]) return;
+      loggedEvents[k] = true;
+    }
     var url = new URL(API_URL);
     url.searchParams.set("api_key", API_KEY);
     url.searchParams.set("ad_id", adId);
@@ -833,6 +845,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
       foil.style.opacity = "0";
       foil.style.pointerEvents = "none";
       hint.style.display = "none";
+      track(ad.id, "scratch_reveal");
       holdFor(20000);
     }
     function scratch(event) {
@@ -869,18 +882,134 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
     return function() {};
   }
 
+  function buildRichMedia(ad, card, animation) {
+    var meta = ad.creative_meta && typeof ad.creative_meta === "object" ? ad.creative_meta : {};
+    var stage = element("div", "ggd-publisher-rich" + (animation === "glitter_ad" ? " ggd-publisher-glitter" : ""));
+    var labels = {
+      glitter_ad: "GLITTER AD", swipe_deck: "SWIPE DECK", drag_drop: "DRAG & DROP",
+      shake_reveal: "SHAKE TO REVEAL", swipe_reveal: "BEFORE & AFTER", spin_wheel: "SPIN THE WHEEL",
+      tap_pop: "TAP & POP", parallax_3d: "3D PARALLAX", carousel_3d: "3D CAROUSEL",
+      mini_game: "MINI-GAME", expandable_banner: "EXPANDABLE AD"
+    };
+    stage.appendChild(element("span", "ggd-publisher-pill", labels[animation] || "INTERACTIVE AD"));
+    addImage(stage, ad);
+    var heading = element("h3", "ggd-publisher-title", ad.title || "Sponsored offer");
+    heading.style.color = "#ffffff";
+    stage.appendChild(heading);
+    var box = element("div", "ggd-publisher-box", ad.description || meta.reveal_message || "Interact below to reveal the offer.");
+    stage.appendChild(box);
+
+    if (animation === "swipe_deck" || animation === "carousel_3d") {
+      var cards = Array.isArray(meta.cards) && meta.cards.length ? meta.cards : [{ title: ad.title || "Offer 1", subtitle: ad.description || "" }, { title: "Exclusive Deal", subtitle: "Tap CTA below" }];
+      var idx = 0;
+      function showCard() {
+        var c = cards[idx % cards.length];
+        box.textContent = (idx + 1) + "/" + cards.length + ": " + String(c.title || "") + (c.subtitle ? " — " + String(c.subtitle) : "");
+      }
+      showCard();
+      var prev = element("button", "ggd-publisher-btn", "Prev");
+      prev.type = "button";
+      var next = element("button", "ggd-publisher-btn", "Next");
+      next.type = "button";
+      prev.addEventListener("click", function() { idx = (idx - 1 + cards.length) % cards.length; showCard(); track(ad.id, animation === "carousel_3d" ? "carousel_spin" : "swipe"); });
+      next.addEventListener("click", function() { idx = (idx + 1) % cards.length; showCard(); track(ad.id, animation === "carousel_3d" ? "carousel_spin" : "swipe"); });
+      stage.appendChild(prev); stage.appendChild(next);
+    } else if (animation === "swipe_reveal") {
+      var range = element("input");
+      range.type = "range"; range.min = "0"; range.max = "100"; range.value = "50";
+      range.style.cssText = "width:100%;margin:8px 0";
+      var prefix = (meta.before_label || "Before") + " vs " + (meta.after_label || "After");
+      box.textContent = prefix + " — 50%";
+      range.addEventListener("input", function() { box.textContent = prefix + " — " + range.value + "%"; track(ad.id, "reveal"); });
+      stage.appendChild(range);
+    } else if (animation === "spin_wheel") {
+      var prizes = Array.isArray(meta.wheel_prizes) && meta.wheel_prizes.length >= 2 ? meta.wheel_prizes : ["10% OFF", "VIP Gift", "Bonus", "20% OFF"];
+      var spin = element("button", "ggd-publisher-btn", "Spin Wheel");
+      spin.type = "button";
+      spin.addEventListener("click", function() {
+        box.textContent = "Result unlocked: " + String(prizes[Math.floor(Math.random() * prizes.length)]);
+        track(ad.id, "wheel_spin");
+      });
+      stage.appendChild(spin);
+    } else if (animation === "tap_pop") {
+      var popped = 0;
+      for (var t = 1; t <= 3; t++) {
+        (function(n) {
+          var pop = element("button", "ggd-publisher-btn", "Pop #" + n);
+          pop.type = "button";
+          pop.addEventListener("click", function() {
+            if (pop.disabled) return;
+            pop.disabled = true; pop.style.opacity = "0.45"; popped++;
+            box.textContent = popped >= 3 ? (meta.reveal_message || "All offers unlocked!") : ("Popped " + popped + "/3");
+            track(ad.id, "tap_pop");
+          });
+          stage.appendChild(pop);
+        })(t);
+      }
+    } else if (animation === "mini_game") {
+      var score = 0, goal = Number(meta.game_goal) || 3;
+      var hit = element("button", "ggd-publisher-btn", "Catch Token (0/" + goal + ")");
+      hit.type = "button";
+      hit.addEventListener("click", function() {
+        if (score === 0) track(ad.id, "game_start");
+        score++;
+        if (score >= goal) {
+          hit.textContent = meta.game_reward_label || "Reward Unlocked!";
+          box.textContent = meta.reveal_message || "Challenge complete! Claim below.";
+          track(ad.id, "game_complete");
+        } else {
+          hit.textContent = "Catch Token (" + score + "/" + goal + ")";
+        }
+      });
+      stage.appendChild(hit);
+    } else if (animation === "expandable_banner") {
+      var details = element("div", "ggd-publisher-box", (meta.expanded_headline ? meta.expanded_headline + " — " : "") + (meta.expanded_body || ad.description || "Expanded campaign details."));
+      details.style.display = "none";
+      var toggle = element("button", "ggd-publisher-btn", "Expand Offer");
+      toggle.type = "button";
+      toggle.addEventListener("click", function() {
+        var openNow = details.style.display === "none";
+        details.style.display = openNow ? "block" : "none";
+        toggle.textContent = openNow ? "Close" : "Expand Offer";
+        track(ad.id, openNow ? "expand" : "collapse");
+      });
+      stage.appendChild(details);
+      stage.appendChild(toggle);
+    } else {
+      var btn = element("button", "ggd-publisher-btn", animation === "glitter_ad" ? "Sparkle Shimmer" : "Reveal Offer");
+      btn.type = "button";
+      btn.addEventListener("click", function() {
+        box.textContent = meta.reveal_message || ad.description || "Offer unlocked!";
+        var evtMap = { glitter_ad: "glitter_spark", drag_drop: "drag_drop", shake_reveal: "reveal", parallax_3d: "parallax_move" };
+        track(ad.id, evtMap[animation] || "reveal");
+      });
+      stage.appendChild(btn);
+    }
+
+    addAction(stage, ad, (typeof meta.cta_label === "string" && meta.cta_label.trim()) || "Learn more");
+    card.appendChild(stage);
+    return function() {};
+  }
+
   function render(ad) {
     if (activeCleanup) { activeCleanup(); activeCleanup = null; }
     if (viewTimer) { clearTimeout(viewTimer); viewTimer = null; }
     container.replaceChildren();
     activeAd = ad;
-    var allowed = ["none", "pulse_glow", "cube_3d", "scratch_reveal"];
+    var allowed = [
+      "none", "pulse_glow", "cube_3d", "scratch_reveal", "glitter_ad",
+      "swipe_deck", "drag_drop", "shake_reveal", "swipe_reveal",
+      "spin_wheel", "tap_pop", "parallax_3d", "carousel_3d",
+      "mini_game", "expandable_banner"
+    ];
     var animation = allowed.indexOf(ad.animation_type) >= 0 ? ad.animation_type : "none";
     var card = element("div", "ggd-publisher-card" + (animation === "pulse_glow" ? " ggd-publisher-pulse" : ""));
     if (animation === "scratch_reveal") {
       activeCleanup = buildScratch(ad, card);
     } else if (animation === "cube_3d") {
       activeCleanup = buildCube(ad, card);
+    } else if (animation !== "none" && animation !== "pulse_glow") {
+      activeCleanup = buildRichMedia(ad, card, animation);
     } else {
       addImage(card, ad);
       var body = element("div", "ggd-publisher-body");

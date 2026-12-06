@@ -37,6 +37,12 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { buildWhatsAppLink, normalizePhone } from '@/lib/whatsapp';
+import {
+  getAnimationLabel,
+  isClickEventType,
+  isImpressionEventType,
+  isInteractionEventType,
+} from '@/lib/adAnimation';
 
 interface Props {
   adId: string;
@@ -46,10 +52,10 @@ interface Props {
 export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
   const [ad, setAd] = useState<any>(null);
   const [businessProfile, setBusinessProfile] = useState<any>(null);
-  const [daily, setDaily] = useState<{ date: string; imp: number; clk: number }[]>([]);
+  const [daily, setDaily] = useState<{ date: string; imp: number; clk: number; eng: number }[]>([]);
   const [loading, setLoading] = useState(true);
   const [toggling, setToggling] = useState(false);
-  const [activeChartMetric, setActiveChartMetric] = useState<'both' | 'imp' | 'clk'>('both');
+  const [activeChartMetric, setActiveChartMetric] = useState<'both' | 'imp' | 'eng' | 'clk'>('both');
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedGroupLink, setCopiedGroupLink] = useState(false);
   const [isEditingWaGroup, setIsEditingWaGroup] = useState(false);
@@ -79,17 +85,22 @@ export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
         .gte('created_at', since)
         .order('created_at');
 
-      const map: Record<string, { imp: number; clk: number }> = {};
+      const map: Record<string, { imp: number; clk: number; eng: number }> = {};
       for (let i = 13; i >= 0; i--) {
         const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
-        map[d] = { imp: 0, clk: 0 };
+        map[d] = { imp: 0, clk: 0, eng: 0 };
       }
 
       (events || []).forEach((e) => {
         const d = new Date(e.created_at).toISOString().slice(0, 10);
         if (!map[d]) return;
-        if (e.event_type === 'click') map[d].clk += 1;
-        else map[d].imp += 1;
+        if (isClickEventType(e.event_type)) {
+          map[d].clk += 1;
+        } else if (isInteractionEventType(e.event_type)) {
+          map[d].eng += 1;
+        } else if (isImpressionEventType(e.event_type)) {
+          map[d].imp += 1;
+        }
       });
 
       setDaily(Object.entries(map).map(([date, v]) => ({ date, ...v })));
@@ -132,14 +143,18 @@ export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
           if (!isMounted) return;
           const ev = payload.new as any;
           const today = new Date().toISOString().slice(0, 10);
+          const isClick = isClickEventType(ev.event_type);
+          const isInteraction = isInteractionEventType(ev.event_type);
+          const isImpression = isImpressionEventType(ev.event_type);
 
           setDaily((prev) =>
             prev.map((d) => {
               if (d.date === today) {
                 return {
                   ...d,
-                  imp: ev.event_type === 'click' ? d.imp : d.imp + 1,
-                  clk: ev.event_type === 'click' ? d.clk + 1 : d.clk,
+                  imp: isImpression ? d.imp + 1 : d.imp,
+                  clk: isClick ? d.clk + 1 : d.clk,
+                  eng: isInteraction ? d.eng + 1 : d.eng,
                 };
               }
               return d;
@@ -150,8 +165,8 @@ export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
             if (!prev) return prev;
             return {
               ...prev,
-              impressions: ev.event_type === 'click' ? prev.impressions : (prev.impressions || 0) + 1,
-              clicks: ev.event_type === 'click' ? (prev.clicks || 0) + 1 : prev.clicks,
+              impressions: isImpression ? (prev.impressions || 0) + 1 : prev.impressions,
+              clicks: isClick ? (prev.clicks || 0) + 1 : prev.clicks,
             };
           });
         }
@@ -224,9 +239,9 @@ export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
 
   const exportReport = () => {
     if (!ad || daily.length === 0) return;
-    const header = 'Date,Impressions,Clicks,CTR(%)\n';
+    const header = 'Date,Impressions,Engagements,Clicks,CTR(%)\n';
     const rows = daily
-      .map((d) => `${d.date},${d.imp},${d.clk},${d.imp ? ((d.clk / d.imp) * 100).toFixed(2) : '0.00'}`)
+      .map((d) => `${d.date},${d.imp},${d.eng},${d.clk},${d.imp ? ((d.clk / d.imp) * 100).toFixed(2) : '0.00'}`)
       .join('\n');
     const blob = new Blob([header + rows], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
@@ -255,9 +270,12 @@ export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
   const expired = ad.expires_at && new Date(ad.expires_at) < new Date();
   const status = expired ? 'Expired' : ad.is_active ? 'Active & Live' : 'Paused';
   const maxDailyImp = Math.max(1, ...daily.map((d) => d.imp));
+  const maxDailyEng = Math.max(1, ...daily.map((d) => d.eng));
   const maxDailyClk = Math.max(1, ...daily.map((d) => d.clk));
   const totalDailyImp = daily.reduce((acc, curr) => acc + curr.imp, 0);
+  const totalDailyEng = daily.reduce((acc, curr) => acc + curr.eng, 0);
   const totalDailyClk = daily.reduce((acc, curr) => acc + curr.clk, 0);
+  const engagementRate = impressions > 0 ? ((totalDailyEng / impressions) * 100).toFixed(1) : '0.0';
   const avgDailyImp = Math.round(totalDailyImp / 14);
 
   // Performance Rating calculation
@@ -458,6 +476,11 @@ export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
                   <Coins className="h-3.5 w-3.5 text-amber-500" />
                   Budget: {budget.toLocaleString()} Credits
                 </span>
+
+                <span className="inline-flex items-center gap-1 font-medium">
+                  <Layers className="h-3.5 w-3.5 text-purple-500" />
+                  Format: {getAnimationLabel(ad.animation_type)}
+                </span>
               </div>
             </div>
           </div>
@@ -591,7 +614,7 @@ export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
       </Card>
 
       {/* METRIC STATS CARDS GRID */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         {/* Metric 1: Impressions */}
         <Card className="border-border/80 shadow-xs rounded-2xl bg-card overflow-hidden relative group hover:border-blue-500/50 transition-colors">
           <div className="h-1 bg-gradient-to-r from-blue-500 to-indigo-500" />
@@ -611,13 +634,32 @@ export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
           </CardContent>
         </Card>
 
-        {/* Metric 2: Total Clicks */}
+        {/* Metric 2: Rich Media Engagements */}
+        <Card className="border-border/80 shadow-xs rounded-2xl bg-card overflow-hidden relative group hover:border-amber-500/50 transition-colors">
+          <div className="h-1 bg-gradient-to-r from-amber-500 to-orange-500" />
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[10px] uppercase font-black tracking-wider text-muted-foreground">
+                Rich Interactions
+              </span>
+              <div className="h-7 w-7 rounded-lg bg-amber-500/10 text-amber-600 grid place-items-center">
+                <Sparkles className="h-3.5 w-3.5" />
+              </div>
+            </div>
+            <p className="text-2xl font-black text-foreground tracking-tight">{totalDailyEng.toLocaleString()}</p>
+            <p className="text-[11px] text-muted-foreground mt-1 flex items-center gap-1 font-medium">
+              <span className="text-amber-600 font-bold">{engagementRate}%</span> interaction rate
+            </p>
+          </CardContent>
+        </Card>
+
+        {/* Metric 3: Total Clicks */}
         <Card className="border-border/80 shadow-xs rounded-2xl bg-card overflow-hidden relative group hover:border-purple-500/50 transition-colors">
           <div className="h-1 bg-gradient-to-r from-purple-500 to-pink-500" />
           <CardContent className="p-4">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[10px] uppercase font-black tracking-wider text-muted-foreground">
-                Engaged Clicks
+                CTA Clicks
               </span>
               <div className="h-7 w-7 rounded-lg bg-purple-500/10 text-purple-600 grid place-items-center">
                 <MousePointerClick className="h-3.5 w-3.5" />
@@ -630,7 +672,7 @@ export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
           </CardContent>
         </Card>
 
-        {/* Metric 3: Click-Through Rate */}
+        {/* Metric 4: Click-Through Rate */}
         <Card className="border-border/80 shadow-xs rounded-2xl bg-card overflow-hidden relative group hover:border-emerald-500/50 transition-colors">
           <div className="h-1 bg-gradient-to-r from-emerald-500 to-teal-500" />
           <CardContent className="p-4">
@@ -650,8 +692,8 @@ export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
           </CardContent>
         </Card>
 
-        {/* Metric 4: Campaign Efficiency */}
-        <Card className="border-border/80 shadow-xs rounded-2xl bg-card overflow-hidden relative group hover:border-orange-500/50 transition-colors">
+        {/* Metric 5: Campaign Efficiency */}
+        <Card className="border-border/80 shadow-xs rounded-2xl bg-card overflow-hidden relative group hover:border-orange-500/50 transition-colors col-span-2 lg:col-span-1">
           <div className="h-1 bg-gradient-to-r from-orange-500 to-red-500" />
           <CardContent className="p-4">
             <div className="flex items-center justify-between mb-2">
@@ -680,28 +722,28 @@ export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
             <div>
               <CardTitle className="text-sm sm:text-base font-black flex items-center gap-2">
                 <Activity className="h-4 w-4 text-orange-500" />
-                14-Day Traffic & Engagement Trend
+                14-Day Traffic &amp; Engagement Trend
               </CardTitle>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Real-time daily impression delivery and click interaction analytics.
+                Real-time impression views, rich media interactions, and explicit CTA clicks.
               </p>
             </div>
 
             {/* Metric Filter Tabs */}
-            <div className="flex items-center gap-1 bg-muted/60 p-1 rounded-xl border border-border/60 self-start sm:self-auto">
+            <div className="flex flex-wrap items-center gap-1 bg-muted/60 p-1 rounded-xl border border-border/60 self-start sm:self-auto">
               <button
                 type="button"
                 onClick={() => setActiveChartMetric('both')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
                   activeChartMetric === 'both' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                All Metrics
+                All
               </button>
               <button
                 type="button"
                 onClick={() => setActiveChartMetric('imp')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
                   activeChartMetric === 'imp' ? 'bg-blue-600 text-white shadow-xs' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -709,8 +751,17 @@ export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
               </button>
               <button
                 type="button"
+                onClick={() => setActiveChartMetric('eng')}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                  activeChartMetric === 'eng' ? 'bg-amber-600 text-white shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                Interact ({totalDailyEng})
+              </button>
+              <button
+                type="button"
                 onClick={() => setActiveChartMetric('clk')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
                   activeChartMetric === 'clk' ? 'bg-purple-600 text-white shadow-xs' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -724,27 +775,35 @@ export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
           <div className="flex items-end gap-1.5 sm:gap-2 h-48 pt-6 pb-2">
             {daily.map((d) => {
               const impHeight = (d.imp / maxDailyImp) * 100;
+              const engHeight = (d.eng / maxDailyEng) * 100;
               const clkHeight = (d.clk / maxDailyClk) * 100;
 
               return (
                 <div key={d.date} className="flex-1 flex flex-col items-center gap-1 group relative h-full justify-end">
                   {/* Floating Tooltip */}
-                  <div className="absolute -top-12 left-1/2 -translate-x-1/2 bg-popover text-popover-foreground border border-border/80 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all whitespace-nowrap z-20">
+                  <div className="absolute -top-14 left-1/2 -translate-x-1/2 bg-popover text-popover-foreground border border-border/80 text-[11px] font-semibold px-2.5 py-1.5 rounded-xl shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all whitespace-nowrap z-20">
                     <p className="font-bold text-foreground">{new Date(d.date).toLocaleDateString([], { month: 'short', day: 'numeric' })}</p>
-                    <p className="text-blue-500 font-bold">👁️ {d.imp} views</p>
-                    <p className="text-purple-500 font-bold">🖱️ {d.clk} clicks</p>
+                    <p className="text-blue-500 font-bold">Views: {d.imp}</p>
+                    <p className="text-amber-500 font-bold">Engagements: {d.eng}</p>
+                    <p className="text-purple-500 font-bold">Clicks: {d.clk}</p>
                   </div>
 
                   <div className="w-full flex items-end justify-center gap-0.5 h-full">
                     {(activeChartMetric === 'both' || activeChartMetric === 'imp') && (
                       <div
-                        className="w-full max-w-[18px] bg-gradient-to-t from-blue-600 to-indigo-400 rounded-t-md transition-all duration-300 group-hover:brightness-125"
+                        className="w-full max-w-[14px] bg-gradient-to-t from-blue-600 to-indigo-400 rounded-t-md transition-all duration-300 group-hover:brightness-125"
                         style={{ height: `${Math.max(4, impHeight)}%` }}
+                      />
+                    )}
+                    {(activeChartMetric === 'both' || activeChartMetric === 'eng') && (
+                      <div
+                        className="w-full max-w-[14px] bg-gradient-to-t from-amber-500 to-orange-400 rounded-t-md transition-all duration-300 group-hover:brightness-125"
+                        style={{ height: `${Math.max(4, engHeight)}%` }}
                       />
                     )}
                     {(activeChartMetric === 'both' || activeChartMetric === 'clk') && (
                       <div
-                        className="w-full max-w-[18px] bg-gradient-to-t from-purple-600 to-pink-500 rounded-t-md transition-all duration-300 group-hover:brightness-125"
+                        className="w-full max-w-[14px] bg-gradient-to-t from-purple-600 to-pink-500 rounded-t-md transition-all duration-300 group-hover:brightness-125"
                         style={{ height: `${Math.max(4, clkHeight)}%` }}
                       />
                     )}
@@ -759,12 +818,15 @@ export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
           </div>
 
           <div className="flex justify-between items-center text-xs text-muted-foreground mt-2 border-t border-border/60 pt-3 flex-wrap gap-2">
-            <div className="flex items-center gap-4 text-[11px] font-bold">
+            <div className="flex items-center gap-4 text-[11px] font-bold flex-wrap">
               <span className="flex items-center gap-1.5 text-blue-600">
                 <span className="h-2.5 w-2.5 rounded-sm bg-blue-600 inline-block" /> Impressions
               </span>
+              <span className="flex items-center gap-1.5 text-amber-600">
+                <span className="h-2.5 w-2.5 rounded-sm bg-amber-500 inline-block" /> Rich Media Interactions
+              </span>
               <span className="flex items-center gap-1.5 text-purple-600">
-                <span className="h-2.5 w-2.5 rounded-sm bg-purple-600 inline-block" /> Clicks
+                <span className="h-2.5 w-2.5 rounded-sm bg-purple-600 inline-block" /> CTA Clicks
               </span>
             </div>
             <div className="text-[11px] text-muted-foreground">
@@ -784,7 +846,7 @@ export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
                 Daily Telemetry Breakdown
               </CardTitle>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Exact day-by-day conversion stats and click delivery logs.
+                Exact day-by-day impressions, interactive engagements, and click delivery logs.
               </p>
             </div>
             <Button
@@ -804,6 +866,7 @@ export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
                 <tr>
                   <th className="text-left p-3.5">Date</th>
                   <th className="text-right p-3.5">Impressions</th>
+                  <th className="text-right p-3.5">Interactions</th>
                   <th className="text-right p-3.5">Clicks</th>
                   <th className="text-right p-3.5">Daily CTR</th>
                   <th className="text-right p-3.5">Status</th>
@@ -816,6 +879,7 @@ export const CampaignAnalytics: React.FC<Props> = ({ adId, onBack }) => {
                       {new Date(d.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
                     </td>
                     <td className="text-right p-3.5 text-blue-600 font-bold">{d.imp.toLocaleString()}</td>
+                    <td className="text-right p-3.5 text-amber-600 font-bold">{d.eng.toLocaleString()}</td>
                     <td className="text-right p-3.5 font-black text-purple-600">{d.clk.toLocaleString()}</td>
                     <td className="text-right p-3.5 font-bold text-emerald-600">
                       {d.imp ? ((d.clk / d.imp) * 100).toFixed(2) : '0.00'}%

@@ -4,7 +4,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { callRpc } from "@/lib/supabaseRpc";
 import { Loader2, ExternalLink, AlertTriangle, Download, Megaphone } from "lucide-react";
 import ggdLogo from '@/assets/ggd-logo.png';
+import defaultAdImg from '@/assets/default-ad.jpg';
 import MetaTags from '@/components/MetaTags';
+import AnimatedBannerCreative from '@/components/AnimatedBannerCreative';
+import { normalizeAdAnimationType } from '@/lib/adAnimation';
+import { trackAdClick, trackAdEngagement, trackAdImpression } from '@/lib/adTracking';
 import {
   fetchPublicTaskActors,
   getOrCreateVisitorToken,
@@ -60,9 +64,8 @@ const SharePreviewPage = () => {
       try {
         const { data: adsList } = await supabase
           .from('ads')
-          .select('id, title, description, image_url, target_url, impressions, clicks')
+          .select('id, title, description, image_url, target_url, impressions, clicks, animation_type, creative_meta')
           .eq('is_active', true)
-          .not('image_url', 'is', null)
           .order('created_at', { ascending: false })
           .limit(20);
 
@@ -71,15 +74,14 @@ const SharePreviewPage = () => {
           setSponsoredAd(randomAd);
           if (!adImpressionLogged.current) {
             adImpressionLogged.current = true;
-            supabase.from('ads').update({ impressions: (randomAd.impressions || 0) + 1 }).eq('id', randomAd.id).then(() => {});
-            supabase.from('ad_events').insert({ ad_id: randomAd.id, event_type: 'impression' }).then(() => {});
+            void trackAdImpression(randomAd.id, randomAd.impressions, 'share_preview');
           }
         } else {
           setSponsoredAd({
             id: 'network-banner',
             title: 'Boost Your Brand on GGD Ad Network',
             description: 'Get guaranteed real human traffic, WhatsApp broadcasts, and high-converting clicks across thousands of promoters.',
-            image_url: 'https://images.unsplash.com/photo-1557804506-669a67965ba0?auto=format&fit=crop&w=1200&q=80',
+            image_url: defaultAdImg,
             target_url: 'https://ggdadnetwork.com',
           });
         }
@@ -134,14 +136,9 @@ const SharePreviewPage = () => {
     return () => clearTimeout(t);
   }, [countdown, task, isPreviewMode]);
 
-  const handleSponsoredAdClick = async () => {
-    if (!sponsoredAd || sponsoredAd.id === 'network-banner') return;
-    try {
-      await supabase.from('ads').update({ clicks: (sponsoredAd.clicks || 0) + 1 }).eq('id', sponsoredAd.id);
-      await supabase.from('ad_events').insert({ ad_id: sponsoredAd.id, event_type: 'click' });
-    } catch {
-      // safe fallback
-    }
+  const handleSponsoredAdClick = () => {
+    if (!sponsoredAd) return;
+    void trackAdClick(sponsoredAd.id, sponsoredAd.clicks);
   };
 
   if (error) {
@@ -250,63 +247,86 @@ const SharePreviewPage = () => {
               </div>
             )}
 
-            {sponsoredAd && (
-              <div className="pt-4 border-t border-border/50 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <Megaphone className="h-3.5 w-3.5 text-orange-500" />
-                    <span className="text-[10px] font-black uppercase tracking-wider bg-orange-500/15 text-orange-600 dark:text-orange-400 px-2 py-0.5 rounded-full">
-                      SPONSORED BANNER AD
-                    </span>
+            {sponsoredAd && (() => {
+              const adAnimType = normalizeAdAnimationType(sponsoredAd.animation_type);
+              const safeSponsoredHref = isSafeHttpUrl(sponsoredAd.target_url) ? sponsoredAd.target_url : '#';
+              const isInteractiveAd = adAnimType !== 'none' && adAnimType !== 'pulse_glow';
+              return (
+                <div className="pt-4 border-t border-border/50 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1.5">
+                      <Megaphone className="h-3.5 w-3.5 text-orange-500" />
+                      <span className="text-[10px] font-black uppercase tracking-wider bg-orange-500/15 text-orange-600 dark:text-orange-400 px-2 py-0.5 rounded-full">
+                        SPONSORED BANNER AD
+                      </span>
+                    </div>
+                    {sponsoredAd.target_url && isSafeHttpUrl(sponsoredAd.target_url) && (
+                      <a
+                        href={sponsoredAd.target_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={handleSponsoredAdClick}
+                        className="text-[11px] text-orange-600 dark:text-orange-400 font-semibold hover:underline flex items-center gap-1"
+                      >
+                        Visit Sponsor <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
                   </div>
-                  {sponsoredAd.target_url && isSafeHttpUrl(sponsoredAd.target_url) && (
-                    <a
-                      href={sponsoredAd.target_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={handleSponsoredAdClick}
-                      className="text-[11px] text-orange-600 dark:text-orange-400 font-semibold hover:underline flex items-center gap-1"
-                    >
-                      Visit Sponsor <ExternalLink className="h-3 w-3" />
-                    </a>
-                  )}
-                </div>
 
-                <a
-                  href={isSafeHttpUrl(sponsoredAd.target_url) ? sponsoredAd.target_url : '#'}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={handleSponsoredAdClick}
-                  className="group block bg-muted/30 hover:bg-orange-500/5 transition-all rounded-2xl border border-border/70 hover:border-orange-500/40 p-2.5 overflow-hidden shadow-sm hover:shadow-md"
-                >
-                  {sponsoredAd.image_url && (
-                    <div className="w-full rounded-xl overflow-hidden bg-black/5 dark:bg-black/20 flex items-center justify-center">
-                      <img
-                        loading="lazy"
-                        src={sponsoredAd.image_url}
-                        alt={sponsoredAd.title || 'Sponsored Advertisement'}
-                        className="w-full h-auto max-h-[420px] object-contain block group-hover:scale-[1.01] transition-transform"
+                  <div className="block bg-muted/30 transition-all rounded-2xl border border-border/70 p-2.5 overflow-hidden shadow-sm">
+                    {adAnimType !== 'none' ? (
+                      <AnimatedBannerCreative
+                        ad={sponsoredAd}
+                        onEngagement={(evt) => void trackAdEngagement(sponsoredAd.id, evt, 'share_preview')}
+                        onCtaClick={(e) => {
+                          e.stopPropagation();
+                          handleSponsoredAdClick();
+                          if (safeSponsoredHref !== '#') {
+                            window.open(safeSponsoredHref, '_blank', 'noopener,noreferrer');
+                          }
+                        }}
                       />
-                    </div>
-                  )}
+                    ) : sponsoredAd.image_url ? (
+                      <a
+                        href={safeSponsoredHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={handleSponsoredAdClick}
+                        className="group block w-full rounded-xl overflow-hidden bg-black/5 dark:bg-black/20 flex items-center justify-center"
+                      >
+                        <img
+                          loading="lazy"
+                          src={sponsoredAd.image_url}
+                          alt={sponsoredAd.title || 'Sponsored Advertisement'}
+                          className="w-full h-auto max-h-[420px] object-contain block group-hover:scale-[1.01] transition-transform"
+                        />
+                      </a>
+                    ) : null}
 
-                  {(sponsoredAd.title || sponsoredAd.description) && (
-                    <div className="mt-2.5 px-1 space-y-1">
-                      {sponsoredAd.title && (
-                        <p className="text-xs sm:text-sm font-bold text-foreground group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors line-clamp-2">
-                          {sponsoredAd.title}
-                        </p>
-                      )}
-                      {sponsoredAd.description && (
-                        <p className="text-[11px] sm:text-xs text-muted-foreground line-clamp-2">
-                          {sponsoredAd.description}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </a>
-              </div>
-            )}
+                    {(sponsoredAd.title || sponsoredAd.description) && (
+                      <a
+                        href={safeSponsoredHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={handleSponsoredAdClick}
+                        className={`block mt-2.5 px-1 space-y-1 group ${isInteractiveAd ? '' : 'hover:opacity-90'}`}
+                      >
+                        {sponsoredAd.title && (
+                          <p className="text-xs sm:text-sm font-bold text-foreground group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors line-clamp-2">
+                            {sponsoredAd.title}
+                          </p>
+                        )}
+                        {sponsoredAd.description && (
+                          <p className="text-[11px] sm:text-xs text-muted-foreground line-clamp-2">
+                            {sponsoredAd.description}
+                          </p>
+                        )}
+                      </a>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           <div className="bg-muted/40 px-4 py-2.5 text-center border-t border-border/40">

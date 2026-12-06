@@ -13,20 +13,13 @@ import { NIGERIAN_STATES } from "@/utils/nigerianStates";
 import { MarketingLinkGeneratorModal } from "@/components/MarketingLinkGeneratorModal";
 import YouTubeEmbed from "@/components/YouTubeEmbed";
 import { generateBannerIdempotencyKey } from "@/lib/bannerAds";
-import { AD_ANIMATION_TYPES, AdAnimationType } from "@/lib/adAnimation";
-import AnimatedBannerCreative from "@/components/AnimatedBannerCreative";
-
-const ANIMATION_PRESET_DETAILS: Record<AdAnimationType, { label: string; detail: string }> = {
-  none: { label: 'Static', detail: 'Classic banner' },
-  pulse_glow: { label: 'Pulse', detail: 'Pulsing attention glow' },
-  cube_3d: { label: '3D Cube', detail: 'Interactive rotating panels' },
-  scratch_reveal: { label: 'Tap to Reveal', detail: 'Secret discount / offer' },
-};
-
-const ANIMATION_STYLE_OPTIONS = AD_ANIMATION_TYPES.map((value) => ({
-  value,
-  ...ANIMATION_PRESET_DETAILS[value],
-}));
+import {
+  AdAnimationType,
+  AdCreativeMeta,
+  getAnimationLabel,
+  normalizeAdCreativeMeta,
+} from "@/lib/adAnimation";
+import RichMediaFormatConfigurator from "@/components/ads/RichMediaFormatConfigurator";
 
 interface AdCreationFormProps {
   onAdCreated: (adData: any) => Promise<boolean | void> | boolean | void;
@@ -50,6 +43,7 @@ const AdCreationForm: React.FC<AdCreationFormProps> = ({ onAdCreated, onCancel, 
     adType: 'banner' as 'banner' | 'watch',
     animationType: 'none' as AdAnimationType,
     revealMessage: '',
+    creativeMeta: {} as AdCreativeMeta,
     youtubeUrl: '',
     watchDurationSeconds: 30,
     rewardCredits: 5,
@@ -94,8 +88,16 @@ const AdCreationForm: React.FC<AdCreationFormProps> = ({ onAdCreated, onCancel, 
     submitLockRef.current = true;
     setLocalSubmitting(true);
     try {
+      const normalizedMeta = normalizeAdCreativeMeta(
+        {
+          ...(payload.creativeMeta || {}),
+          ...(payload.revealMessage ? { reveal_message: payload.revealMessage } : {}),
+        },
+        payload.animationType,
+      );
       const outcome = await onAdCreated({
         ...payload,
+        creativeMeta: normalizedMeta,
         idempotencyKey: attemptKeyRef.current,
       });
       if (outcome !== false) {
@@ -318,54 +320,24 @@ const AdCreationForm: React.FC<AdCreationFormProps> = ({ onAdCreated, onCancel, 
               onApplyDescription={(v) => setNewAd(prev => ({ ...prev, description: v }))}
             />
 
-            <section className="space-y-3 rounded-xl border border-border bg-muted/20 p-3" aria-label="Animation style">
-              <div>
-                <Label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Animation style</Label>
-                <p className="mt-1 text-xs text-muted-foreground">Choose a lightweight effect for your banner. Static is the default.</p>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {ANIMATION_STYLE_OPTIONS.map((option) => (
-                  <Button
-                    key={option.value}
-                    type="button"
-                    variant={newAd.animationType === option.value ? 'default' : 'outline'}
-                    aria-pressed={newAd.animationType === option.value}
-                    onClick={() => setNewAd({ ...newAd, animationType: option.value })}
-                    className="h-auto min-h-14 justify-start px-3 py-2 text-left"
-                  >
-                    <span className="min-w-0">
-                      <span className="block text-xs font-semibold">{option.label}</span>
-                      <span className="block text-[10px] font-normal opacity-75">{option.detail}</span>
-                    </span>
-                  </Button>
-                ))}
-              </div>
-              {newAd.animationType === 'scratch_reveal' && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="reveal-message" className="text-xs">Message revealed on tap (optional)</Label>
-                  <Input
-                    id="reveal-message"
-                    maxLength={180}
-                    value={newAd.revealMessage}
-                    onChange={(event) => setNewAd({ ...newAd, revealMessage: event.target.value })}
-                    placeholder="Use your own offer or campaign message"
-                    className="h-10"
-                  />
-                </div>
-              )}
-              <div className="overflow-hidden rounded-lg border border-border bg-background">
-                <AnimatedBannerCreative
-                  key={`${newAd.animationType}-${newAd.revealMessage}`}
-                  ad={{
-                    title: newAd.title || 'Your campaign headline',
-                    description: newAd.description || 'Your campaign message appears here.',
-                    image_url: newAd.imageUrl || null,
-                    animation_type: newAd.animationType,
-                    creative_meta: { reveal_message: newAd.revealMessage },
-                  }}
-                />
-              </div>
-            </section>
+            <RichMediaFormatConfigurator
+              compact
+              animationType={newAd.animationType}
+              creativeMeta={newAd.creativeMeta}
+              previewAd={{
+                title: newAd.title || 'Your campaign headline',
+                description: newAd.description || 'Your campaign message appears here.',
+                image_url: newAd.imageUrl || null,
+              }}
+              onChangeAnimationType={(animationType) => setNewAd((prev) => ({ ...prev, animationType }))}
+              onChangeCreativeMeta={(creativeMeta) =>
+                setNewAd((prev) => ({
+                  ...prev,
+                  creativeMeta,
+                  revealMessage: creativeMeta.reveal_message || '',
+                }))
+              }
+            />
 
             {/* Quick stats */}
             <div className="grid grid-cols-3 gap-2">
@@ -599,9 +571,9 @@ const AdCreationForm: React.FC<AdCreationFormProps> = ({ onAdCreated, onCancel, 
                   <span className="text-xs font-semibold text-foreground truncate ml-4 max-w-[55%] text-right">{newAd.title}</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-xs text-muted-foreground">Animation</span>
+                  <span className="text-xs text-muted-foreground">Format</span>
                   <span className="text-xs font-semibold text-foreground">
-                    {ANIMATION_STYLE_OPTIONS.find((opt) => opt.value === newAd.animationType)?.label || 'Static'}
+                    {getAnimationLabel(newAd.animationType)}
                   </span>
                 </div>
                 <div className="flex justify-between items-center">

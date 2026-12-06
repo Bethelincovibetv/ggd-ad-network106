@@ -1,16 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
-import { BarChart3, Eye, MousePointerClick, TrendingUp, Loader2, PieChart as PieChartIcon } from "lucide-react";
+import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { BarChart3, Eye, MousePointerClick, TrendingUp, Loader2, PieChart as PieChartIcon, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import AdminCampaignFinancials from "@/components/admin/AdminCampaignFinancials";
-
-const COLORS = ['#f97316', '#ef4444', '#eab308', '#22c55e', '#3b82f6', '#8b5cf6'];
+import { isClickEventType, isImpressionEventType, isInteractionEventType } from "@/lib/adAnimation";
 
 const AdminAnalytics = () => {
   const [view, setView] = useState<'network' | 'financials'>('network');
   const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState({ totalImpressions: 0, totalClicks: 0, totalAds: 0, activeAds: 0 });
+  const [stats, setStats] = useState({ totalImpressions: 0, totalClicks: 0, totalEngagements: 0, totalAds: 0, activeAds: 0 });
   const [topAds, setTopAds] = useState<any[]>([]);
   const [dailyData, setDailyData] = useState<any[]>([]);
 
@@ -24,8 +23,6 @@ const AdminAnalytics = () => {
     const totalClicks = ads.reduce((s, a) => s + (a.clicks || 0), 0);
     const activeAds = ads.filter(a => a.is_active && (!a.expires_at || new Date(a.expires_at) > new Date())).length;
 
-    setStats({ totalImpressions, totalClicks, totalAds: ads.length, activeAds });
-
     const sorted = [...ads].sort((a, b) => (b.impressions || 0) - (a.impressions || 0)).slice(0, 6);
     setTopAds(sorted.map(a => ({
       name: a.title.length > 15 ? a.title.slice(0, 15) + '…' : a.title,
@@ -35,13 +32,19 @@ const AdminAnalytics = () => {
 
     // Generate daily data from events
     const { data: events } = await supabase.from('ad_events').select('event_type, created_at').order('created_at', { ascending: true }).limit(1000);
-    const dayMap: Record<string, { impressions: number; clicks: number }> = {};
+    const dayMap: Record<string, { impressions: number; clicks: number; engagements: number }> = {};
+    let totalEngagements = 0;
     (events || []).forEach(e => {
       const day = e.created_at.split('T')[0];
-      if (!dayMap[day]) dayMap[day] = { impressions: 0, clicks: 0 };
-      if (e.event_type === 'impression') dayMap[day].impressions++;
-      if (e.event_type === 'click') dayMap[day].clicks++;
+      if (!dayMap[day]) dayMap[day] = { impressions: 0, clicks: 0, engagements: 0 };
+      if (isImpressionEventType(e.event_type)) dayMap[day].impressions++;
+      else if (isClickEventType(e.event_type)) dayMap[day].clicks++;
+      else if (isInteractionEventType(e.event_type)) {
+        dayMap[day].engagements++;
+        totalEngagements++;
+      }
     });
+    setStats({ totalImpressions, totalClicks, totalEngagements, totalAds: ads.length, activeAds });
     const daily = Object.entries(dayMap).sort().slice(-14).map(([date, d]) => ({ date: date.slice(5), ...d }));
     setDailyData(daily);
     setLoading(false);
@@ -85,9 +88,10 @@ const AdminAnalytics = () => {
         <AdminCampaignFinancials />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         {[
           { icon: Eye, label: 'Impressions', value: stats.totalImpressions.toLocaleString(), color: 'text-blue-600' },
+          { icon: Sparkles, label: 'Rich Interactions', value: stats.totalEngagements.toLocaleString(), color: 'text-amber-600' },
           { icon: MousePointerClick, label: 'Clicks', value: stats.totalClicks.toLocaleString(), color: 'text-green-600' },
           { icon: BarChart3, label: 'CTR', value: `${ctr}%`, color: 'text-orange-600' },
           { icon: TrendingUp, label: 'Active Ads', value: `${stats.activeAds}/${stats.totalAds}`, color: 'text-purple-600' },
@@ -113,6 +117,7 @@ const AdminAnalytics = () => {
                 <YAxis tick={{ fontSize: 10 }} stroke="hsl(var(--muted-foreground))" />
                 <Tooltip contentStyle={{ fontSize: 11, borderRadius: 8, background: 'hsl(var(--card))' }} />
                 <Line type="monotone" dataKey="impressions" stroke="#3b82f6" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="engagements" stroke="#f59e0b" strokeWidth={2} dot={false} />
                 <Line type="monotone" dataKey="clicks" stroke="#22c55e" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>

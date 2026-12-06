@@ -16,6 +16,8 @@ export interface AdRotatorAd {
   currency: string;
   paymentStatus: 'pending' | 'paid' | 'expired';
   createdAt: string;
+  animationType?: string | null;
+  creativeMeta?: unknown;
 }
 
 export interface AdNetworkStats {

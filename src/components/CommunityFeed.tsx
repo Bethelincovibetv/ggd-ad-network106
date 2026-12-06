@@ -358,60 +358,74 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
   }, [isEnabled]);
 
   const init = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('user_id, display_name, business_name, business_logo_url, avatar_url, business_slug, credits, state')
-        .eq('user_id', user.id)
-        .maybeSingle();
-      setMe({ id: user.id, profile: (profile as any) || undefined });
-      const dbCredits = safeNonNegativeInt((profile as any)?.credits, 0);
-      setCredits(dbCredits);
-      onCreditsUpdate?.(dbCredits);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('user_id, display_name, business_name, business_logo_url, avatar_url, business_slug, credits, state')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        setMe({ id: user.id, profile: (profile as any) || undefined });
+        const dbCredits = safeNonNegativeInt((profile as any)?.credits, 0);
+        setCredits(dbCredits);
+        onCreditsUpdate?.(dbCredits);
 
-      const { data: roleData } = await supabase.from('user_roles').select('role').eq('user_id', user.id).eq('role', 'admin').maybeSingle();
-      setIsAdmin(!!roleData);
+        const { data: roleData } = await supabase.from('user_roles').select('role').eq('user_id', user.id).eq('role', 'admin').maybeSingle();
+        setIsAdmin(!!roleData);
+      }
+      await Promise.allSettled([
+        loadFeed(user?.id),
+        loadTasks(user?.id),
+        loadFeaturedListings(),
+        loadBannerAds(),
+      ]);
+    } catch {
+      setLoading(false);
     }
-    await loadFeed(user?.id);
-    await loadTasks(user?.id);
-    await loadFeaturedListings();
-    await loadBannerAds();
   };
 
   // Existing Featured Listings surfaced as native feed posts.
   const loadFeaturedListings = async () => {
-    const { data } = await supabase
-      .from('business_listings')
-      .select('*')
-      .eq('is_active', true)
-      .eq('is_featured', true)
-      .order('created_at', { ascending: false })
-      .limit(15);
-    const list = data || [];
-    const live = list.filter((l: any) => !l.featured_until || new Date(l.featured_until) > new Date());
-    const userIds = Array.from(new Set(live.map((l: any) => l.user_id)));
-    const { data: profs } = userIds.length
-      ? await supabase.from('profiles').select('user_id, business_name, display_name').in('user_id', userIds)
-      : { data: [] as any[] };
-    const map = new Map((profs || []).map((p: any) => [p.user_id, p]));
-    setFeaturedListings(live.map((l: any) => ({
-      ...l,
-      business_name: map.get(l.user_id)?.business_name || map.get(l.user_id)?.display_name || null,
-    })));
+    try {
+      const { data } = await supabase
+        .from('business_listings')
+        .select('*')
+        .eq('is_active', true)
+        .eq('is_featured', true)
+        .order('created_at', { ascending: false })
+        .limit(15);
+      const list = data || [];
+      const live = list.filter((l: any) => !l.featured_until || new Date(l.featured_until) > new Date());
+      const userIds = Array.from(new Set(live.map((l: any) => l.user_id)));
+      const { data: profs } = userIds.length
+        ? await supabase.from('profiles').select('user_id, business_name, display_name').in('user_id', userIds)
+        : { data: [] as any[] };
+      const map = new Map((profs || []).map((p: any) => [p.user_id, p]));
+      setFeaturedListings(live.map((l: any) => ({
+        ...l,
+        business_name: map.get(l.user_id)?.business_name || map.get(l.user_id)?.display_name || null,
+      })));
+    } catch {
+      setFeaturedListings([]);
+    }
   };
 
   // Active, approved and unexpired Banner Adverts shown as sponsored posts.
   const loadBannerAds = async () => {
-    const { data } = await supabase
-      .from('ads')
-      .select('*')
-      .eq('is_active', true)
-      .eq('approved', true)
-      .order('created_at', { ascending: false })
-      .limit(20);
-    const live = (data || []).filter((a: any) => isBannerAdvert(a) && !isBannerExpired(a));
-    setBannerAds(live);
+    try {
+      const { data } = await supabase
+        .from('ads')
+        .select('*')
+        .eq('is_active', true)
+        .eq('approved', true)
+        .order('created_at', { ascending: false })
+        .limit(20);
+      const live = (data || []).filter((a: any) => isBannerAdvert(a) && !isBannerExpired(a));
+      setBannerAds(live);
+    } catch {
+      setBannerAds([]);
+    }
   };
 
   const persistAcceptedTask = (userId: string, taskId: string, patch: Partial<AcceptedTaskRecord>) => {
@@ -435,8 +449,9 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
       return;
     }
 
-    const localAccepted = loadAcceptedTasksFromStorage(userId);
-    await callRpc('auto_approve_expired_task_proofs', {});
+    try {
+      const localAccepted = loadAcceptedTasksFromStorage(userId);
+      await callRpc('auto_approve_expired_task_proofs', {}).catch(() => {});
 
     const [
       { data: activeData },
@@ -565,6 +580,9 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
         .then((actors) => setCreatorActors((prev) => ({ ...prev, ...actors })))
         .catch(() => {});
     }
+    } catch {
+      setTaskPosts([]);
+    }
   };
 
   // Step 1 (Task Page workflow): Accept Task -> validate, prevent duplicates, persist assignment, open Workstation / YouTube modal
@@ -691,7 +709,7 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
       }
       const result = parseDailyTaskRewardResult(data);
       if (!result.success) {
-        toast.info(result.error);
+        toast.info(('error' in result ? result.error : undefined) || 'Could not claim the task reward.');
         return;
       }
 
@@ -725,73 +743,78 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
       setMixSeed((prev) => (prev + 7919) % 1000000);
     }
 
-    const from = append ? postsOffset : 0;
-    const to = from + POSTS_BATCH_SIZE - 1;
+    try {
+      const from = append ? postsOffset : 0;
+      const to = from + POSTS_BATCH_SIZE - 1;
 
-    const { data: rawPosts } = await supabase
-      .from('community_posts')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .range(from, to);
+      const { data: rawPosts } = await supabase
+        .from('community_posts')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .range(from, to);
 
-    const list = rawPosts || [];
-    const ids = list.map(p => p.id);
-    const userIds = Array.from(new Set(list.map(p => p.user_id)));
+      const list = rawPosts || [];
+      const ids = list.map(p => p.id);
+      const userIds = Array.from(new Set(list.map(p => p.user_id)));
 
-    const [{ data: authors }, { data: reactions }, { data: comments }] = await Promise.all([
-      userIds.length
-        ? supabase.from('profiles')
-            .select('user_id, display_name, business_name, business_logo_url, avatar_url, business_slug')
-            .in('user_id', userIds)
-        : Promise.resolve({ data: [] as any[] }),
-      ids.length
-        ? supabase.from('post_reactions').select('post_id, user_id, reaction').in('post_id', ids)
-        : Promise.resolve({ data: [] as any[] }),
-      ids.length
-        ? supabase.from('post_comments').select('post_id').in('post_id', ids)
-        : Promise.resolve({ data: [] as any[] }),
-    ]);
+      const [{ data: authors }, { data: reactions }, { data: comments }] = await Promise.all([
+        userIds.length
+          ? supabase.from('profiles')
+              .select('user_id, display_name, business_name, business_logo_url, avatar_url, business_slug')
+              .in('user_id', userIds)
+          : Promise.resolve({ data: [] as any[] }),
+        ids.length
+          ? supabase.from('post_reactions').select('post_id, user_id, reaction').in('post_id', ids)
+          : Promise.resolve({ data: [] as any[] }),
+        ids.length
+          ? supabase.from('post_comments').select('post_id').in('post_id', ids)
+          : Promise.resolve({ data: [] as any[] }),
+      ]);
 
-    const authorMap = new Map((authors || []).map((a: any) => [a.user_id, a]));
-    const enriched: Post[] = list.map((p: any) => {
-      const counts: Record<Reaction, number> = { like: 0, love: 0, haha: 0, wow: 0, sad: 0, angry: 0 };
-      let mine: Reaction | null = null;
-      (reactions || []).filter((r: any) => r.post_id === p.id).forEach((r: any) => {
-        counts[r.reaction as Reaction] = (counts[r.reaction as Reaction] || 0) + 1;
-        if (userId && r.user_id === userId) mine = r.reaction;
+      const authorMap = new Map((authors || []).map((a: any) => [a.user_id, a]));
+      const enriched: Post[] = list.map((p: any) => {
+        const counts: Record<Reaction, number> = { like: 0, love: 0, haha: 0, wow: 0, sad: 0, angry: 0 };
+        let mine: Reaction | null = null;
+        (reactions || []).filter((r: any) => r.post_id === p.id).forEach((r: any) => {
+          counts[r.reaction as Reaction] = (counts[r.reaction as Reaction] || 0) + 1;
+          if (userId && r.user_id === userId) mine = r.reaction;
+        });
+        return {
+          ...p,
+          author: authorMap.get(p.user_id),
+          reactions: counts,
+          myReaction: mine,
+          commentCount: (comments || []).filter((c: any) => c.post_id === p.id).length,
+        };
       });
-      return {
-        ...p,
-        author: authorMap.get(p.user_id),
-        reactions: counts,
-        myReaction: mine,
-        commentCount: (comments || []).filter((c: any) => c.post_id === p.id).length,
-      };
-    });
 
-    if (append) {
-      setPosts((prev) => {
-        const seen = new Set(prev.map((p) => p.id));
-        const next = [...prev];
-        for (const item of enriched) {
-          if (!seen.has(item.id)) {
-            seen.add(item.id);
-            next.push(item);
+      if (append) {
+        setPosts((prev) => {
+          const seen = new Set(prev.map((p) => p.id));
+          const next = [...prev];
+          for (const item of enriched) {
+            if (!seen.has(item.id)) {
+              seen.add(item.id);
+              next.push(item);
+            }
           }
-        }
-        return next;
-      });
-      setPostsOffset(from + list.length);
-      setLoadingMore(false);
-    } else {
-      setPosts(enriched);
-      setPostsOffset(list.length);
-      setLoading(false);
-    }
+          return next;
+        });
+        setPostsOffset(from + list.length);
+      } else {
+        setPosts(enriched);
+        setPostsOffset(list.length);
+      }
 
-    setHasMorePosts(list.length === POSTS_BATCH_SIZE);
-    if (ids.length > 0) {
-      fetchPostViewsBatch(ids);
+      setHasMorePosts(list.length === POSTS_BATCH_SIZE);
+      if (ids.length > 0) {
+        fetchPostViewsBatch(ids);
+      }
+    } catch {
+      if (!append) setPosts([]);
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
     }
   };
 

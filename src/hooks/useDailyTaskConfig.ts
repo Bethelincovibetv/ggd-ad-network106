@@ -92,6 +92,8 @@ async function verifyCallerIsAdmin(): Promise<{ ok: boolean; error?: string }> {
   return { ok: true };
 }
 
+let dailyTaskConfigChannelSeq = 0;
+
 export function useDailyTaskConfig(): DailyTaskConfigState {
   const [categories, setCategories] = useState<DailyTaskCategoryRecord[]>(
     sortCategoriesByDisplayOrder(DEFAULT_DAILY_TASK_CATEGORIES),
@@ -139,28 +141,39 @@ export function useDailyTaskConfig(): DailyTaskConfigState {
   }, []);
 
   useEffect(() => {
+    let active = true;
     void refresh();
 
-    const channel = supabase
-      .channel('daily-task-config-changes')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'daily_task_categories' },
-        () => {
-          void refresh();
-        },
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'daily_task_types' },
-        () => {
-          void refresh();
-        },
-      )
-      .subscribe();
+    const channelName = `daily-task-config-changes-${++dailyTaskConfigChannelSeq}`;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+
+    try {
+      channel = supabase
+        .channel(channelName)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'daily_task_categories' },
+          () => {
+            if (active) void refresh();
+          },
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'daily_task_types' },
+          () => {
+            if (active) void refresh();
+          },
+        )
+        .subscribe();
+    } catch {
+      // Realtime optional fallback: initial fetch already loads config
+    }
 
     return () => {
-      void supabase.removeChannel(channel);
+      active = false;
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
     };
   }, [refresh]);
 

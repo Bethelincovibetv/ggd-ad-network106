@@ -8,8 +8,117 @@ const corsHeaders = {
 }
 
 const responseHeaders = { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
-const TRACKABLE_EVENTS = new Set(['click', 'impression', 'view'])
+const TRACKABLE_EVENTS = new Set([
+  'click',
+  'cta_click',
+  'impression',
+  'view',
+  'scratch_reveal',
+  'cube_interaction',
+  'glitter_spark',
+  'swipe',
+  'reveal',
+  'wheel_spin',
+  'expand',
+  'collapse',
+  'game_start',
+  'game_complete',
+  'drag_drop',
+  'tap_pop',
+  'carousel_spin',
+  'parallax_move',
+])
+const ALLOWED_ANIMATIONS = new Set([
+  'none',
+  'pulse_glow',
+  'cube_3d',
+  'scratch_reveal',
+  'glitter_ad',
+  'swipe_deck',
+  'drag_drop',
+  'shake_reveal',
+  'swipe_reveal',
+  'spin_wheel',
+  'tap_pop',
+  'parallax_3d',
+  'carousel_3d',
+  'mini_game',
+  'expandable_banner',
+])
 const AD_FIELDS = 'id, title, description, image_url, target_url, target_state, ad_type, approved, animation_type, creative_meta'
+
+function cleanText(value: unknown, maxLen: number): string {
+  if (typeof value !== 'string') return ''
+  return Array.from(value.replace(/[<>]/g, ''), (ch) => {
+    const code = ch.charCodeAt(0)
+    return code <= 31 || code === 127 ? ' ' : ch
+  }).join('').trim().slice(0, maxLen)
+}
+
+function cleanHex(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const t = value.trim()
+  return /^#[0-9a-fA-F]{6}$/.test(t) ? t.toLowerCase() : undefined
+}
+
+function cleanMediaUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const t = value.trim()
+  if (!t || t.length > 600) return undefined
+  if (t.startsWith('/') && !t.startsWith('//')) return t
+  try {
+    const u = new URL(t)
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function sanitizeCreativeMeta(rawMeta: unknown): Record<string, unknown> {
+  if (!rawMeta || typeof rawMeta !== 'object' || Array.isArray(rawMeta)) return {}
+  const src = rawMeta as Record<string, unknown>
+  const out: Record<string, unknown> = {}
+  const accent = cleanHex(src.accent_color)
+  if (accent) out.accent_color = accent
+  const cta = cleanText(src.cta_label, 40)
+  if (cta) out.cta_label = cta
+  const reveal = cleanText(src.reveal_message, 180)
+  if (reveal) out.reveal_message = reveal
+  const secImg = cleanMediaUrl(src.secondary_image_url)
+  if (secImg) out.secondary_image_url = secImg
+  const before = cleanText(src.before_label, 32)
+  if (before) out.before_label = before
+  const after = cleanText(src.after_label, 32)
+  if (after) out.after_label = after
+  const expHead = cleanText(src.expanded_headline, 90)
+  if (expHead) out.expanded_headline = expHead
+  const expBody = cleanText(src.expanded_body, 280)
+  if (expBody) out.expanded_body = expBody
+  const dragPrompt = cleanText(src.drag_prompt, 64)
+  if (dragPrompt) out.drag_prompt = dragPrompt
+  const rewardLabel = cleanText(src.game_reward_label, 80)
+  if (rewardLabel) out.game_reward_label = rewardLabel
+  if (typeof src.game_goal === 'number' && Number.isFinite(src.game_goal)) {
+    out.game_goal = Math.max(3, Math.min(8, Math.round(src.game_goal)))
+  }
+  if (Array.isArray(src.wheel_prizes)) {
+    const prizes = src.wheel_prizes.slice(0, 6).map((p) => cleanText(p, 28)).filter(Boolean)
+    if (prizes.length >= 2) out.wheel_prizes = prizes
+  }
+  if (Array.isArray(src.cards)) {
+    const cards = src.cards.slice(0, 5)
+      .filter((c) => c && typeof c === 'object' && !Array.isArray(c))
+      .map((c) => {
+        const rec = c as Record<string, unknown>
+        const title = cleanText(rec.title, 70)
+        const subtitle = cleanText(rec.subtitle, 120)
+        return title ? (subtitle ? { title, subtitle } : { title }) : null
+      })
+      .filter(Boolean)
+    if (cards.length > 0) out.cards = cards
+  }
+  return out
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: responseHeaders })
@@ -62,8 +171,8 @@ Deno.serve(async (req) => {
       })
       if (eventError) throw eventError
 
-      if (eventValue === 'click' || eventValue === 'impression') {
-        const counter = eventValue === 'click' ? 'clicks' : 'impressions'
+      if (eventValue === 'click' || eventValue === 'cta_click' || eventValue === 'impression') {
+        const counter = eventValue === 'impression' ? 'impressions' : 'clicks'
         const { data: ad, error: readError } = await supabase.from('ads').select(counter).eq('id', adIdValue).maybeSingle()
         if (readError) throw readError
         if (ad) {
@@ -112,20 +221,10 @@ Deno.serve(async (req) => {
       creative_meta?: unknown;
     }>, { state, q, category, keywords }).slice(0, 20)
 
-    const allowedAnimations = new Set(['none', 'pulse_glow', 'cube_3d', 'scratch_reveal'])
     const sanitizedAds = eligibleAds.map((item) => {
       const rawAnimation = (item as Record<string, unknown>).animation_type
-      const animation = typeof rawAnimation === 'string' && allowedAnimations.has(rawAnimation) ? rawAnimation : 'none'
+      const animation = typeof rawAnimation === 'string' && ALLOWED_ANIMATIONS.has(rawAnimation) ? rawAnimation : 'none'
       const rawMeta = (item as Record<string, unknown>).creative_meta
-      const meta = rawMeta && typeof rawMeta === 'object' && !Array.isArray(rawMeta)
-        ? rawMeta as Record<string, unknown>
-        : null
-      const revealMessage = animation === 'scratch_reveal' && typeof meta?.reveal_message === 'string'
-        ? Array.from(meta.reveal_message.replace(/[<>]/g, ''), (ch) => {
-            const code = ch.charCodeAt(0)
-            return code <= 31 || code === 127 ? ' ' : ch
-          }).join('').trim().slice(0, 180)
-        : ''
       return {
         id: item.id,
         title: item.title,
@@ -136,7 +235,7 @@ Deno.serve(async (req) => {
         ad_type: item.ad_type,
         approved: item.approved,
         animation_type: animation,
-        creative_meta: revealMessage ? { reveal_message: revealMessage } : {},
+        creative_meta: sanitizeCreativeMeta(rawMeta),
       }
     })
 

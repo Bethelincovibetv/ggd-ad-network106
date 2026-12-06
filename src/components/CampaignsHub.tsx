@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useMemo, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 import { safeNonNegativeInt } from "@/lib/taskWorkflow";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -47,17 +48,19 @@ import {
   Layers,
   PauseCircle,
   AlertCircle,
-  Box,
-  Activity,
-  Gift,
-  Image as ImageIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import CampaignAnalytics from "@/components/CampaignAnalytics";
 import ExtendAdvertModal, { ExtendableAd } from "@/components/ExtendAdvertModal";
 import { MarketingLinkGeneratorModal } from "@/components/MarketingLinkGeneratorModal";
-import AnimatedBannerCreative from "@/components/AnimatedBannerCreative";
-import { AdAnimationType } from "@/lib/adAnimation";
+import RichMediaFormatConfigurator from "@/components/ads/RichMediaFormatConfigurator";
+import {
+  AdAnimationType,
+  AdCreativeMeta,
+  getAnimationLabel,
+  normalizeAdAnimationType,
+  normalizeAdCreativeMeta,
+} from "@/lib/adAnimation";
 import { useFeatureToggles } from "@/hooks/useFeatureToggles";
 import { useActivationStatus } from "@/hooks/useActivationStatus";
 import { NIGERIAN_STATES } from "@/utils/nigerianStates";
@@ -143,6 +146,7 @@ const CampaignsHub: React.FC<CampaignsHubProps> = ({
     duration: "7",
     animation_type: "none" as AdAnimationType,
     reveal_message: "",
+    creative_meta: {} as AdCreativeMeta,
   });
 
   // Manage / Edit modal state
@@ -201,6 +205,7 @@ const CampaignsHub: React.FC<CampaignsHubProps> = ({
         duration: "7",
         animation_type: "none",
         reveal_message: "",
+        creative_meta: {},
       });
     }
   };
@@ -315,11 +320,14 @@ const CampaignsHub: React.FC<CampaignsHubProps> = ({
         expires_at: expiresAt.toISOString(),
         deduct_credits: !isAdmin,
         billing_mode: "standard",
-        animation_type: newAd.animation_type,
-        creative_meta:
-          newAd.animation_type === "scratch_reveal"
-            ? { reveal_message: newAd.reveal_message.trim() }
-            : {},
+        animation_type: normalizeAdAnimationType(newAd.animation_type),
+        creative_meta: normalizeAdCreativeMeta(
+          {
+            ...newAd.creative_meta,
+            ...(newAd.reveal_message.trim() ? { reveal_message: newAd.reveal_message.trim() } : {}),
+          },
+          normalizeAdAnimationType(newAd.animation_type),
+        ),
       });
 
       if (!result.success || !result.ad) {
@@ -360,6 +368,7 @@ const CampaignsHub: React.FC<CampaignsHubProps> = ({
         duration: "7",
         animation_type: "none",
         reveal_message: "",
+        creative_meta: {},
       });
       setCreatingState(false);
       await load();
@@ -378,6 +387,8 @@ const CampaignsHub: React.FC<CampaignsHubProps> = ({
     }
     setSavingManage(true);
     try {
+      const nextAnim = normalizeAdAnimationType(managingAd.animation_type);
+      const nextMeta = normalizeAdCreativeMeta(managingAd.creative_meta, nextAnim);
       const { error } = await supabase
         .from("ads")
         .update({
@@ -387,6 +398,8 @@ const CampaignsHub: React.FC<CampaignsHubProps> = ({
           target_url: managingAd.target_url.trim(),
           target_state: managingAd.target_state || null,
           is_active: !!managingAd.is_active,
+          animation_type: nextAnim,
+          creative_meta: nextMeta as unknown as Json,
         })
         .eq("id", managingAd.id);
 
@@ -438,6 +451,8 @@ const CampaignsHub: React.FC<CampaignsHubProps> = ({
         duration_days: 7,
         is_active: false,
         approved: false,
+        animation_type: payload.animation_type,
+        creative_meta: payload.creative_meta,
         deduct_credits: false,
         allow_draft_url: true,
       });
@@ -706,92 +721,26 @@ const CampaignsHub: React.FC<CampaignsHubProps> = ({
               )}
             </div>
 
-            {/* Animation Style & Live Preview */}
-            <div className="space-y-3 rounded-xl border border-border/80 bg-muted/15 p-3.5">
-              <div>
-                <Label className="text-xs font-bold">Animation &amp; Motion Style (Eskimi Style)</Label>
-                <p className="text-[11px] text-muted-foreground mt-0.5">
-                  Boost click-through rate with programmatic mobile animations.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {[
-                  { id: "none" as AdAnimationType, title: "Static", sub: "Classic Banner", icon: ImageIcon },
-                  { id: "pulse_glow" as AdAnimationType, title: "Pulse", sub: "Attention Glow", icon: Activity },
-                  { id: "cube_3d" as AdAnimationType, title: "3D Cube", sub: "3D Rotating Showcase", icon: Box },
-                  { id: "scratch_reveal" as AdAnimationType, title: "Tap to Reveal", sub: "Scratch / Tap Offer", icon: Gift },
-                ].map((preset) => {
-                  const Icon = preset.icon;
-                  const active = newAd.animation_type === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setNewAd({ ...newAd, animation_type: preset.id })}
-                      className={`flex items-start gap-2 rounded-xl border p-2.5 text-left transition-all ${
-                        active
-                          ? "border-orange-500 bg-orange-500/10 text-orange-600 font-bold"
-                          : "border-border bg-background/70 text-foreground hover:bg-muted/50"
-                      }`}
-                    >
-                      <Icon className="h-4 w-4 shrink-0 mt-0.5" />
-                      <div className="min-w-0">
-                        <span className="block text-xs leading-tight">{preset.title}</span>
-                        <span className="block text-[10px] font-normal text-muted-foreground leading-tight mt-0.5">
-                          {preset.sub}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {newAd.animation_type === "scratch_reveal" && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="hub-banner-reveal-message" className="text-xs font-bold">
-                    Message / Discount Revealed on Tap *
-                  </Label>
-                  <Input
-                    id="hub-banner-reveal-message"
-                    maxLength={180}
-                    placeholder="e.g. Use code GGD30 on WhatsApp for 30% off!"
-                    value={newAd.reveal_message}
-                    onChange={(e) => setNewAd({ ...newAd, reveal_message: e.target.value })}
-                  />
-                </div>
-              )}
-
-              <div className="rounded-xl border border-border/80 bg-muted/30 p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <Sparkles className="h-3.5 w-3.5 text-orange-500" /> Live Interactive Preview
-                  </span>
-                  <Badge variant="outline" className="text-[10px] font-semibold">
-                    {newAd.animation_type === "none"
-                      ? "Static Banner"
-                      : newAd.animation_type === "pulse_glow"
-                      ? "Pulsing Glow"
-                      : newAd.animation_type === "cube_3d"
-                      ? "3D Cube (Swipe/Auto)"
-                      : "Tap to Reveal"}
-                  </Badge>
-                </div>
-                <div className="rounded-lg overflow-hidden border border-border/50 bg-background/50 p-2">
-                  <AnimatedBannerCreative
-                    key={`${newAd.animation_type}-${newAd.title}-${newAd.image_url}-${newAd.reveal_message}`}
-                    ad={{
-                      title: newAd.title || "Your Banner Headline Here",
-                      description: newAd.description || "Previewing your high-converting advert copy...",
-                      image_url: newAd.image_url || null,
-                      animation_type: newAd.animation_type,
-                      creative_meta: { reveal_message: newAd.reveal_message },
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
+            {/* Rich Media Format Selector & Live Desktop/Mobile Preview */}
+            <RichMediaFormatConfigurator
+              animationType={newAd.animation_type}
+              creativeMeta={newAd.creative_meta}
+              previewAd={{
+                title: newAd.title || "Your Banner Headline Here",
+                description: newAd.description || "Previewing your high-converting advert copy...",
+                image_url: newAd.image_url || null,
+              }}
+              onChangeAnimationType={(animation_type) => setNewAd((prev) => ({ ...prev, animation_type }))}
+              onChangeCreativeMeta={(creative_meta) =>
+                setNewAd((prev) => ({
+                  ...prev,
+                  creative_meta,
+                  reveal_message: creative_meta.reveal_message || "",
+                }))
+              }
+              onUploadSecondaryImage={uploadBannerImage}
+              uploadingSecondaryImage={uploadingImage}
+            />
 
             <div className="flex items-center justify-between pt-1">
               <div className="flex items-center gap-2">
@@ -968,13 +917,7 @@ const CampaignsHub: React.FC<CampaignsHubProps> = ({
                           {ad.animation_type && ad.animation_type !== "none" && (
                             <Badge variant="outline" className="text-[10px] font-semibold border-orange-500/30 bg-orange-500/10 text-orange-600">
                               <Sparkles className="h-2.5 w-2.5 mr-1" />
-                              {ad.animation_type === "cube_3d"
-                                ? "3D Cube"
-                                : ad.animation_type === "pulse_glow"
-                                ? "Pulse"
-                                : ad.animation_type === "scratch_reveal"
-                                ? "Tap Reveal"
-                                : ad.animation_type}
+                              {getAnimationLabel(ad.animation_type)}
                             </Badge>
                           )}
                           <Badge variant="secondary" className="text-[10px] font-semibold">
@@ -1247,6 +1190,30 @@ const CampaignsHub: React.FC<CampaignsHubProps> = ({
                   </div>
                 )}
               </div>
+
+              <RichMediaFormatConfigurator
+                compact
+                animationType={normalizeAdAnimationType(managingAd.animation_type)}
+                creativeMeta={
+                  managingAd.creative_meta && typeof managingAd.creative_meta === "object"
+                    ? (managingAd.creative_meta as AdCreativeMeta)
+                    : {}
+                }
+                previewAd={{
+                  id: managingAd.id,
+                  title: managingAd.title || "Your Banner Headline",
+                  description: managingAd.description || "",
+                  image_url: managingAd.image_url || null,
+                }}
+                onChangeAnimationType={(animation_type) =>
+                  setManagingAd((prev) => (prev ? { ...prev, animation_type } : null))
+                }
+                onChangeCreativeMeta={(creative_meta) =>
+                  setManagingAd((prev) => (prev ? { ...prev, creative_meta } : null))
+                }
+                onUploadSecondaryImage={uploadBannerImage}
+                uploadingSecondaryImage={uploadingImage}
+              />
 
               <div className="flex items-center justify-between rounded-xl bg-muted/40 border border-border/60 p-3">
                 <div className="flex items-center gap-2">

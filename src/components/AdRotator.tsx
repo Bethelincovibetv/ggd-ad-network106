@@ -8,11 +8,14 @@ import { Label } from "@/components/ui/label";
 import { Code, Eye, Plus, Edit, Trash2, BarChart3, Calendar, CreditCard, RotateCcw, Upload, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, SUPABASE_URL, SUPABASE_PROJECT_ID } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 import AdCreationForm from "./AdCreationForm";
 import AdDisplayPreview from "./AdDisplayPreview";
 import { MarketingLinkGeneratorModal } from "./MarketingLinkGeneratorModal";
 import { generateBannerIdempotencyKey } from "@/lib/bannerAds";
 import { createBannerAdIdempotent } from "@/services/bannerAdService";
+import { normalizeAdAnimationType, normalizeAdCreativeMeta } from "@/lib/adAnimation";
+import RichMediaFormatConfigurator from "@/components/ads/RichMediaFormatConfigurator";
 
 const AdRotator = () => {
   const [ads, setAds] = useState<any[]>([]);
@@ -76,8 +79,13 @@ const AdRotator = () => {
         ad_type: isWatch ? 'watch' : 'banner',
         target_state: adData.targetState && adData.targetState !== 'all' ? adData.targetState : null,
         expires_at: isWatch ? null : endDate.toISOString(),
-        animation_type: isWatch ? 'none' : adData.animationType,
-        creative_meta: isWatch ? {} : { reveal_message: adData.revealMessage || '' },
+        animation_type: isWatch ? 'none' : normalizeAdAnimationType(adData.animationType),
+        creative_meta: isWatch
+          ? {}
+          : normalizeAdCreativeMeta(
+              adData.creativeMeta || { reveal_message: adData.revealMessage || '' },
+              normalizeAdAnimationType(adData.animationType),
+            ),
         deduct_credits: false,
         youtube_url: isWatch ? adData.youtubeUrl : null,
         watch_duration_seconds: isWatch ? adData.watchDurationSeconds : null,
@@ -143,12 +151,17 @@ const AdRotator = () => {
       }
     }
 
+    const nextFormat = normalizeAdAnimationType(editingAd.animation_type);
+    const nextMeta = normalizeAdCreativeMeta(editingAd.creative_meta, nextFormat);
+
     await supabase.from('ads').update({
       title: editingAd.title,
       description: editingAd.description,
       target_url: editingAd.target_url,
       image_url: imageUrl,
       is_active: editingAd.is_active,
+      animation_type: nextFormat,
+      creative_meta: nextMeta as unknown as Json,
     }).eq('id', editingAd.id);
 
     setEditingAd(null);
@@ -260,7 +273,14 @@ const AdRotator = () => {
     ".ggd-cube-stage{position:relative;height:230px;perspective:850px;overflow:hidden;touch-action:pan-y;cursor:grab;user-select:none;background:#f8fafc}",
     ".ggd-cube{position:relative;width:100%;height:100%;transform-style:preserve-3d}",
     ".ggd-cube-face{position:absolute;inset:10px;backface-visibility:hidden;border-radius:10px;border:1px solid #e2e8f0;background:#fff;box-shadow:0 8px 20px rgba(15,23,42,.12);padding:12px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;overflow:hidden}",
-    ".ggd-cube-tip{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,.78);color:#fff;padding:4px 10px;border-radius:999px;font-size:10px;font-weight:700;pointer-events:none;white-space:nowrap}"
+    ".ggd-cube-tip{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,.78);color:#fff;padding:4px 10px;border-radius:999px;font-size:10px;font-weight:700;pointer-events:none;white-space:nowrap}",
+    ".ggd-rich-stage{position:relative;padding:14px;background:linear-gradient(135deg,#0f172a,#1e293b);color:#fff;overflow:hidden}",
+    ".ggd-rich-glitter{background:linear-gradient(125deg,#1e1b4b,#581c87,#9d174d,#b45309);background-size:220% 220%;animation:ggdGlitter 5s ease infinite}",
+    "@keyframes ggdGlitter{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}",
+    ".ggd-rich-pill{display:inline-block;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.16);color:#fde68a;font-size:10px;font-weight:800;letter-spacing:.04em;margin-bottom:8px}",
+    ".ggd-rich-box{padding:10px;border-radius:9px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);margin:8px 0;font-size:12px;line-height:1.4}",
+    ".ggd-rich-btn{display:inline-flex;align-items:center;justify-content:center;padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.18);color:#fff;font-size:12px;font-weight:800;cursor:pointer;margin:4px 4px 4px 0}",
+    ".ggd-rich-btn:hover{background:rgba(255,255,255,.28)}"
   ].join("");
   document.head.appendChild(style);
 
@@ -270,8 +290,14 @@ const AdRotator = () => {
     return /^https?:\\/\\//i.test(t) ? t : "";
   }
 
+  var trackedEvents = {};
   function track(adId, evt) {
     if (!adId || adId === "fallback") return;
+    if (evt !== "click" && evt !== "cta_click") {
+      var key = adId + ":" + evt;
+      if (trackedEvents[key]) return;
+      trackedEvents[key] = true;
+    }
     var u = API + "?ad_id=" + encodeURIComponent(adId) + "&event=" + encodeURIComponent(evt);
     if (navigator.sendBeacon) {
       navigator.sendBeacon(u);
@@ -294,6 +320,19 @@ const AdRotator = () => {
     return node;
   }
 
+  function appendCta(parent, ad, label) {
+    var cta = el("a", "ggd-cta", label || "Learn More \\u2192");
+    cta.href = safeUrl(ad.target_url) || "#";
+    cta.target = "_blank";
+    cta.rel = "noopener noreferrer";
+    cta.addEventListener("click", function(e){
+      e.stopPropagation();
+      track(ad.id, "click");
+    });
+    parent.appendChild(cta);
+    return cta;
+  }
+
   function buildScratchCard(ad, card) {
     var wrap = el("div", "ggd-scratch-wrap");
     var under = el("div", "ggd-scratch-under");
@@ -311,17 +350,9 @@ const AdRotator = () => {
     var meta = ad.creative_meta && typeof ad.creative_meta === "object" ? ad.creative_meta : {};
     var revealMsg = (typeof meta.reveal_message === "string" && meta.reveal_message.trim()) || ad.description || ad.title || "Special Offer Unlocked!";
     under.appendChild(el("div", "ggd-scratch-prize", revealMsg));
-    var cta = el("a", "ggd-cta", "Claim Prize Now \\u2192");
-    cta.href = safeUrl(ad.target_url) || "#";
-    cta.target = "_blank";
-    cta.rel = "noopener noreferrer";
+    var cta = appendCta(under, ad, "Claim Prize Now \\u2192");
     cta.style.width = "100%";
     cta.style.boxSizing = "border-box";
-    cta.addEventListener("click", function(e){
-      e.stopPropagation();
-      track(ad.id, "click");
-    });
-    under.appendChild(cta);
     wrap.appendChild(under);
 
     var foil = el("canvas", "ggd-scratch-canvas");
@@ -435,6 +466,7 @@ const AdRotator = () => {
         foil.style.opacity = "0";
         foil.style.pointerEvents = "none";
         badge.style.display = "none";
+        track(ad.id, "scratch_reveal");
         runConfetti();
         scheduleRotation();
       }
@@ -551,6 +583,7 @@ const AdRotator = () => {
       interactionActive = true;
       clearRotation();
       pauseUntil = Date.now() + 30000;
+      track(ad.id, "cube_interaction");
     }
     function pMove(e) {
       if (!dragging) return;
@@ -586,6 +619,144 @@ const AdRotator = () => {
     };
   }
 
+  function buildRichMedia(ad, card, anim) {
+    var meta = ad.creative_meta && typeof ad.creative_meta === "object" ? ad.creative_meta : {};
+    var stage = el("div", "ggd-rich-stage" + (anim === "glitter_ad" ? " ggd-rich-glitter" : ""));
+    var imgSrc = safeUrl(ad.image_url);
+    var ctaText = (typeof meta.cta_label === "string" && meta.cta_label.trim()) || "Learn More";
+    var badgeLabels = {
+      glitter_ad: "GLITTER SHIMMER AD",
+      swipe_deck: "SWIPE DECK",
+      drag_drop: "INTERACTIVE OFFER DROP",
+      shake_reveal: "SHAKE / TAP TO REVEAL",
+      swipe_reveal: "BEFORE & AFTER SLIDER",
+      spin_wheel: "SPIN THE WHEEL",
+      tap_pop: "TAP & POP OFFER",
+      parallax_3d: "3D PARALLAX",
+      carousel_3d: "3D CAROUSEL",
+      mini_game: "MINI-GAME OFFER",
+      expandable_banner: "EXPANDABLE BANNER"
+    };
+    stage.appendChild(el("div", "ggd-rich-pill", badgeLabels[anim] || "INTERACTIVE AD"));
+    if (imgSrc) {
+      var img = el("img", "ggd-ad-img");
+      img.loading = "lazy";
+      img.src = imgSrc;
+      img.alt = ad.title || "Sponsored advert";
+      img.style.borderRadius = "8px";
+      img.style.maxHeight = "160px";
+      img.style.marginBottom = "10px";
+      stage.appendChild(img);
+    }
+    var heading = el("h3", "ggd-ad-title", ad.title || "Sponsored offer");
+    heading.style.color = "#ffffff";
+    stage.appendChild(heading);
+
+    var statusBox = el("div", "ggd-rich-box", ad.description || meta.reveal_message || "Interact below to preview this offer.");
+    stage.appendChild(statusBox);
+
+    if (anim === "swipe_deck" || anim === "carousel_3d") {
+      var rawCards = Array.isArray(meta.cards) && meta.cards.length ? meta.cards : [{ title: ad.title || "Offer 1", subtitle: ad.description || "Exclusive deal" }, { title: "Limited Time Bonus", subtitle: "Tap CTA to claim" }];
+      var cIdx = 0;
+      function updateCard() {
+        var cur = rawCards[cIdx % rawCards.length];
+        statusBox.textContent = (cIdx + 1) + "/" + rawCards.length + ": " + String(cur.title || "") + (cur.subtitle ? " — " + String(cur.subtitle) : "");
+      }
+      updateCard();
+      var prevBtn = el("button", "ggd-rich-btn", "\\u2190 Prev");
+      prevBtn.type = "button";
+      var nextBtn = el("button", "ggd-rich-btn", "Next \\u2192");
+      nextBtn.type = "button";
+      prevBtn.addEventListener("click", function(e){ e.stopPropagation(); cIdx = (cIdx - 1 + rawCards.length) % rawCards.length; updateCard(); track(ad.id, anim === "carousel_3d" ? "carousel_spin" : "swipe"); });
+      nextBtn.addEventListener("click", function(e){ e.stopPropagation(); cIdx = (cIdx + 1) % rawCards.length; updateCard(); track(ad.id, anim === "carousel_3d" ? "carousel_spin" : "swipe"); });
+      stage.appendChild(prevBtn);
+      stage.appendChild(nextBtn);
+    } else if (anim === "swipe_reveal") {
+      var range = el("input");
+      range.type = "range"; range.min = "0"; range.max = "100"; range.value = "50";
+      range.style.width = "100%";
+      range.style.margin = "8px 0";
+      var bLbl = (meta.before_label || "Before") + " vs " + (meta.after_label || "After");
+      statusBox.textContent = bLbl + " — 50%";
+      range.addEventListener("input", function(){ statusBox.textContent = bLbl + " — " + range.value + "%"; track(ad.id, "reveal"); });
+      stage.appendChild(range);
+    } else if (anim === "spin_wheel") {
+      var prizes = Array.isArray(meta.wheel_prizes) && meta.wheel_prizes.length >= 2 ? meta.wheel_prizes : ["10% OFF", "VIP Gift", "Free Bonus", "20% OFF"];
+      var spinBtn = el("button", "ggd-rich-btn", "Spin Wheel to Win");
+      spinBtn.type = "button";
+      spinBtn.addEventListener("click", function(e){
+        e.stopPropagation();
+        var won = prizes[Math.floor(Math.random() * prizes.length)];
+        statusBox.textContent = "Result unlocked: " + String(won);
+        track(ad.id, "wheel_spin");
+      });
+      stage.appendChild(spinBtn);
+    } else if (anim === "tap_pop") {
+      var pops = 0;
+      for (var p = 0; p < 3; p++) {
+        (function(num){
+          var popBtn = el("button", "ggd-rich-btn", "Pop #" + num);
+          popBtn.type = "button";
+          popBtn.addEventListener("click", function(e){
+            e.stopPropagation();
+            if (popBtn.disabled) return;
+            popBtn.disabled = true; popBtn.style.opacity = "0.45"; pops++;
+            statusBox.textContent = pops >= 3 ? (meta.reveal_message || "All offers popped & unlocked!") : ("Popped " + pops + "/3 bubbles!");
+            track(ad.id, "tap_pop");
+          });
+          stage.appendChild(popBtn);
+        })(p + 1);
+      }
+    } else if (anim === "mini_game") {
+      var score = 0;
+      var goal = Number(meta.game_goal) || 3;
+      var hitBtn = el("button", "ggd-rich-btn", "Catch Offer Star (0/" + goal + ")");
+      hitBtn.type = "button";
+      hitBtn.addEventListener("click", function(e){
+        e.stopPropagation();
+        if (score === 0) track(ad.id, "game_start");
+        score++;
+        if (score >= goal) {
+          hitBtn.textContent = meta.game_reward_label || "Reward Unlocked!";
+          statusBox.textContent = meta.reveal_message || "Challenge complete! Claim your reward below.";
+          track(ad.id, "game_complete");
+        } else {
+          hitBtn.textContent = "Catch Offer Star (" + score + "/" + goal + ")";
+        }
+      });
+      stage.appendChild(hitBtn);
+    } else if (anim === "expandable_banner") {
+      var expBox = el("div", "ggd-rich-box", (meta.expanded_headline ? meta.expanded_headline + " — " : "") + (meta.expanded_body || ad.description || "Expanded campaign offer details."));
+      expBox.style.display = "none";
+      var expBtn = el("button", "ggd-rich-btn", "Expand Offer Details");
+      expBtn.type = "button";
+      expBtn.addEventListener("click", function(e){
+        e.stopPropagation();
+        var openNow = expBox.style.display === "none";
+        expBox.style.display = openNow ? "block" : "none";
+        expBtn.textContent = openNow ? "Close" : "Expand Offer Details";
+        track(ad.id, openNow ? "expand" : "collapse");
+      });
+      stage.appendChild(expBox);
+      stage.appendChild(expBtn);
+    } else {
+      var triggerLabel = anim === "glitter_ad" ? "Sparkle Shimmer" : (anim === "drag_drop" ? (meta.drag_prompt || "Drop Offer Token") : "Reveal Offer");
+      var trigBtn = el("button", "ggd-rich-btn", triggerLabel);
+      trigBtn.type = "button";
+      trigBtn.addEventListener("click", function(e){
+        e.stopPropagation();
+        statusBox.textContent = meta.reveal_message || ad.description || "Offer unlocked!";
+        var evtMap = { glitter_ad: "glitter_spark", drag_drop: "drag_drop", shake_reveal: "reveal", parallax_3d: "parallax_move" };
+        track(ad.id, evtMap[anim] || "reveal");
+      });
+      stage.appendChild(trigBtn);
+    }
+
+    appendCta(stage, ad, ctaText + " \\u2192");
+    card.appendChild(stage);
+    return function(){};
+  }
+
   function render(ad) {
     if (activeCleanup) { activeCleanup(); activeCleanup = null; }
     container.innerHTML = "";
@@ -597,6 +768,8 @@ const AdRotator = () => {
       activeCleanup = buildScratchCard(ad, card);
     } else if (anim === "cube_3d") {
       activeCleanup = buildCube(ad, card);
+    } else if (anim !== "none" && anim !== "pulse_glow") {
+      activeCleanup = buildRichMedia(ad, card, anim);
     } else {
       card.style.cursor = "pointer";
       var imgSrc = safeUrl(ad.image_url);
@@ -610,15 +783,7 @@ const AdRotator = () => {
       var body = el("div", "ggd-ad-body");
       body.appendChild(el("h3", "ggd-ad-title", ad.title || ""));
       if (ad.description) body.appendChild(el("p", "ggd-ad-desc", ad.description));
-      var cta = el("a", "ggd-cta" + (anim === "pulse_glow" ? " ggd-cta-pulse" : ""), anim === "pulse_glow" ? "Explore Offer \\u2192" : "Learn More \\u2192");
-      cta.href = safeUrl(ad.target_url) || "#";
-      cta.target = "_blank";
-      cta.rel = "noopener noreferrer";
-      cta.addEventListener("click", function(e){
-        e.stopPropagation();
-        track(ad.id, "click");
-      });
-      body.appendChild(cta);
+      appendCta(body, ad, anim === "pulse_glow" ? "Explore Offer \\u2192" : "Learn More \\u2192");
       card.appendChild(body);
       card.addEventListener("click", function(){ openAd(ad); });
     }
@@ -866,6 +1031,23 @@ const AdRotator = () => {
               </Button>
               {editingAd.image_url && <img loading="lazy" src={editingAd.image_url} alt="Preview" className="max-w-32 h-32 object-cover rounded mx-auto mt-3" />}
             </div>
+            <RichMediaFormatConfigurator
+              compact
+              animationType={normalizeAdAnimationType(editingAd.animation_type)}
+              creativeMeta={
+                editingAd.creative_meta && typeof editingAd.creative_meta === 'object'
+                  ? editingAd.creative_meta
+                  : {}
+              }
+              previewAd={{
+                id: editingAd.id,
+                title: editingAd.title || 'Campaign Preview',
+                description: editingAd.description || '',
+                image_url: editingAd.image_url || null,
+              }}
+              onChangeAnimationType={(animation_type) => setEditingAd({ ...editingAd, animation_type })}
+              onChangeCreativeMeta={(creative_meta) => setEditingAd({ ...editingAd, creative_meta })}
+            />
             <div className="flex items-center space-x-2">
               <Switch checked={editingAd.is_active} onCheckedChange={(checked) => setEditingAd({ ...editingAd, is_active: checked })} />
               <Label>Active</Label>

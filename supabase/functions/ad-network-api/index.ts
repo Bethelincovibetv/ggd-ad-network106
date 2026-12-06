@@ -111,7 +111,7 @@ Deno.serve(async (req) => {
       
       const { data: ads, error } = await supabase
         .from('ads')
-        .select('id, title, description, image_url, target_url')
+        .select('id, title, description, image_url, target_url, animation_type, creative_meta')
         .eq('is_active', true)
         .eq('approved', true)
         .eq('ad_type', 'banner')
@@ -133,10 +133,15 @@ Deno.serve(async (req) => {
     if (req.method === 'POST') {
       const body = await req.json()
       
-      // Track impression/click
+      // Track impression/click/engagement
       if (body.event_type && body.ad_id) {
-        if (!['impression', 'click'].includes(body.event_type)) {
-          return new Response(JSON.stringify({ error: 'event_type must be "impression" or "click"' }), {
+        const trackable = new Set([
+          'impression', 'view', 'click', 'cta_click', 'scratch_reveal', 'cube_interaction',
+          'glitter_spark', 'swipe', 'reveal', 'wheel_spin', 'expand', 'collapse',
+          'game_start', 'game_complete', 'drag_drop', 'tap_pop', 'carousel_spin', 'parallax_move',
+        ])
+        if (!trackable.has(String(body.event_type))) {
+          return new Response(JSON.stringify({ error: 'Unsupported event_type' }), {
             status: 400,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' },
           })
@@ -147,10 +152,10 @@ Deno.serve(async (req) => {
           event_type: body.event_type,
         })
 
-        if (body.event_type === 'click') {
+        if (body.event_type === 'click' || body.event_type === 'cta_click') {
           const { data: ad } = await supabase.from('ads').select('clicks').eq('id', body.ad_id).single()
           if (ad) await supabase.from('ads').update({ clicks: (ad.clicks || 0) + 1 }).eq('id', body.ad_id)
-        } else {
+        } else if (body.event_type === 'impression' || body.event_type === 'view') {
           const { data: ad } = await supabase.from('ads').select('impressions').eq('id', body.ad_id).single()
           if (ad) await supabase.from('ads').update({ impressions: (ad.impressions || 0) + 1 }).eq('id', body.ad_id)
         }

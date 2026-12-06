@@ -5,19 +5,37 @@ import {
   normalizeAdAnimationType,
   normalizeAdCreativeMeta,
 } from "@/lib/adAnimation";
+import {
+  AnimatedBannerAd,
+  RichMediaTemplateProps,
+  SafeCreativeMedia,
+} from "@/components/ads/templates/shared";
+import {
+  GlitterAdCreative,
+  Parallax3DCreative,
+} from "@/components/ads/templates/GlitterAndMotionTemplates";
+import {
+  DragDropCreative,
+  ExpandableBannerCreative,
+  ShakeRevealCreative,
+  SwipeRevealCreative,
+} from "@/components/ads/templates/RevealAndTactileTemplates";
+import {
+  Carousel3DCreative,
+  SwipeDeckCreative,
+} from "@/components/ads/templates/DeckAndCarouselTemplates";
+import {
+  MiniGameCreative,
+  SpinWheelCreative,
+  TapPopCreative,
+} from "@/components/ads/templates/GamifiedTemplates";
 
-export interface AnimatedBannerAd {
-  id?: string;
-  title: string;
-  description?: string | null;
-  image_url?: string | null;
-  animation_type?: string | null;
-  creative_meta?: unknown;
-}
+export type { AnimatedBannerAd };
 
 interface AnimatedBannerCreativeProps {
   ad: AnimatedBannerAd;
   onEngagement?: (event: AdAnimationEngagement) => void;
+  onCtaClick?: (e: React.SyntheticEvent) => void;
 }
 
 interface ConfettiParticle {
@@ -749,16 +767,34 @@ const InteractiveCubeCreative: React.FC<{
   );
 };
 
-const AnimatedBannerCreative: React.FC<AnimatedBannerCreativeProps> = ({ ad, onEngagement }) => {
+const AnimatedBannerCreative: React.FC<AnimatedBannerCreativeProps> = ({
+  ad,
+  onEngagement,
+  onCtaClick,
+}) => {
   const animationType = normalizeAdAnimationType(ad.animation_type);
   const creativeMeta = normalizeAdCreativeMeta(ad.creative_meta, animationType);
   const revealMessage = creativeMeta.reveal_message || ad.description || ad.title;
+  const accent = creativeMeta.accent_color || "#ea580c";
+  const ctaLabel =
+    creativeMeta.cta_label ||
+    (animationType === "pulse_glow" ? "Explore offer" : "Claim Offer");
+
+  const sharedTemplateProps: RichMediaTemplateProps = {
+    ad,
+    meta: creativeMeta,
+    accent,
+    ctaLabel,
+    onEngagement,
+    onCtaClick,
+  };
 
   const image = ad.image_url ? (
-    <img
-      loading="lazy"
+    <SafeCreativeMedia
       src={ad.image_url}
       alt={ad.title || "Sponsored advert"}
+      fallbackTitle={ad.title}
+      accent={accent}
       className="mx-auto block h-auto max-h-[480px] w-full rounded-lg object-contain"
     />
   ) : (
@@ -776,8 +812,11 @@ const AnimatedBannerCreative: React.FC<AnimatedBannerCreativeProps> = ({ ad, onE
         <span className="absolute left-4 top-4 inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[10px] font-bold text-primary-foreground shadow-sm">
           <Sparkles className="h-3 w-3" /> Sponsored
         </span>
-        <span className="ggd-ad-pulse-cta absolute bottom-4 right-4 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-3.5 py-2 text-xs font-bold text-white shadow-md">
-          Explore offer <ArrowRight className="h-3.5 w-3.5" />
+        <span
+          style={creativeMeta.accent_color ? { backgroundColor: accent } : undefined}
+          className="ggd-ad-pulse-cta absolute bottom-4 right-4 inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-orange-500 to-red-600 px-3.5 py-2 text-xs font-bold text-white shadow-md"
+        >
+          {ctaLabel} <ArrowRight className="h-3.5 w-3.5" />
         </span>
       </div>
     );
@@ -795,6 +834,50 @@ const AnimatedBannerCreative: React.FC<AnimatedBannerCreativeProps> = ({ ad, onE
         onEngagement={onEngagement}
       />
     );
+  }
+
+  if (animationType === "glitter_ad") {
+    return <GlitterAdCreative {...sharedTemplateProps} />;
+  }
+
+  if (animationType === "swipe_deck") {
+    return <SwipeDeckCreative {...sharedTemplateProps} />;
+  }
+
+  if (animationType === "drag_drop") {
+    return <DragDropCreative {...sharedTemplateProps} />;
+  }
+
+  if (animationType === "shake_reveal") {
+    return <ShakeRevealCreative {...sharedTemplateProps} />;
+  }
+
+  if (animationType === "swipe_reveal") {
+    return <SwipeRevealCreative {...sharedTemplateProps} />;
+  }
+
+  if (animationType === "spin_wheel") {
+    return <SpinWheelCreative {...sharedTemplateProps} />;
+  }
+
+  if (animationType === "tap_pop") {
+    return <TapPopCreative {...sharedTemplateProps} />;
+  }
+
+  if (animationType === "parallax_3d") {
+    return <Parallax3DCreative {...sharedTemplateProps} />;
+  }
+
+  if (animationType === "carousel_3d") {
+    return <Carousel3DCreative {...sharedTemplateProps} />;
+  }
+
+  if (animationType === "mini_game") {
+    return <MiniGameCreative {...sharedTemplateProps} />;
+  }
+
+  if (animationType === "expandable_banner") {
+    return <ExpandableBannerCreative {...sharedTemplateProps} />;
   }
 
   return <div className="w-full bg-muted/30 p-2 sm:p-3">{image}</div>;

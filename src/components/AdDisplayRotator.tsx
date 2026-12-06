@@ -1,9 +1,11 @@
 
 import React, { useState, useEffect } from 'react';
 import { Card } from "@/components/ui/card";
-import { Eye } from "lucide-react";
 import { AdRotatorAd } from "@/types/advert";
 import defaultAdImg from "@/assets/default-ad.jpg";
+import AnimatedBannerCreative from "@/components/AnimatedBannerCreative";
+import { normalizeAdAnimationType } from "@/lib/adAnimation";
+import { trackAdClick, trackAdEngagement, trackAdImpression } from "@/lib/adTracking";
 
 interface AdDisplayRotatorProps {
   ads: AdRotatorAd[];
@@ -22,6 +24,12 @@ const shuffle = <T,>(arr: T[]): T[] => {
   }
   return a;
 };
+
+function safeUrl(raw: string): string {
+  const t = (raw || "").trim();
+  if (/^https?:\/\//i.test(t) || t.startsWith("/")) return t;
+  return "/";
+}
 
 const AdDisplayRotator: React.FC<AdDisplayRotatorProps> = ({ ads, onAdClick, slotId }) => {
   const [queue, setQueue] = useState<AdRotatorAd[]>([]);
@@ -57,19 +65,24 @@ const AdDisplayRotator: React.FC<AdDisplayRotatorProps> = ({ ads, onAdClick, slo
     if (queue.length > 1) {
       const interval = setInterval(() => {
         setCurrentAdIndex(prev => (prev + 1) % queue.length);
-      }, 8000);
+      }, 10000);
       return () => clearInterval(interval);
     }
   }, [queue, currentAdIndex]);
 
+  useEffect(() => {
+    if (!currentAd?.id) return;
+    void trackAdImpression(currentAd.id, currentAd.impressions, slotId || 'display_rotator');
+  }, [currentAd?.id, slotId]);
+
   const handleAdClick = (ad: AdRotatorAd) => {
-    // Track click
     if (onAdClick) {
       onAdClick(ad);
+    } else {
+      void trackAdClick(ad.id, ad.clicks);
     }
-    
-    // Open target URL
-    window.open(ad.targetUrl, '_blank', 'noopener,noreferrer');
+    const dest = safeUrl(ad.targetUrl);
+    window.open(dest, dest.startsWith('/') ? '_self' : '_blank', 'noopener,noreferrer');
   };
 
   if (!currentAd) {
@@ -92,16 +105,41 @@ const AdDisplayRotator: React.FC<AdDisplayRotatorProps> = ({ ads, onAdClick, slo
     );
   }
 
+  const animType = normalizeAdAnimationType(currentAd.animationType);
+  const isInteractiveRichMedia = animType !== 'none' && animType !== 'pulse_glow';
+
   return (
     <div className="max-w-sm mx-auto">
-      <Card 
-        className="overflow-hidden cursor-pointer transition-all duration-300 hover:shadow-lg hover:scale-105 bg-white"
-        onClick={() => handleAdClick(currentAd)}
-      >
-        {currentAd.imageUrl && (
-          <div className="relative bg-neutral-900/5 dark:bg-black/20">
-            <img loading="lazy" 
-              src={currentAd.imageUrl} 
+      <Card className="overflow-hidden transition-all duration-300 hover:shadow-lg bg-white">
+        {animType !== 'none' ? (
+          <div className="p-2 bg-slate-950/[0.03]">
+            <AnimatedBannerCreative
+              ad={{
+                id: currentAd.id,
+                title: currentAd.title,
+                description: currentAd.description,
+                image_url: currentAd.imageUrl,
+                target_url: currentAd.targetUrl,
+                animation_type: animType,
+                creative_meta: currentAd.creativeMeta,
+              }}
+              onEngagement={(evt) => {
+                void trackAdEngagement(currentAd.id, evt, slotId || 'display_rotator');
+              }}
+              onCtaClick={(e) => {
+                e.stopPropagation();
+                handleAdClick(currentAd);
+              }}
+            />
+          </div>
+        ) : currentAd.imageUrl ? (
+          <div
+            className="relative bg-neutral-900/5 dark:bg-black/20 cursor-pointer"
+            onClick={() => handleAdClick(currentAd)}
+          >
+            <img
+              loading="lazy"
+              src={currentAd.imageUrl}
               alt={currentAd.title}
               className="w-full max-h-72 h-auto object-contain"
             />
@@ -109,29 +147,36 @@ const AdDisplayRotator: React.FC<AdDisplayRotatorProps> = ({ ads, onAdClick, slo
               HOT!
             </div>
           </div>
-        )}
-        
-        <div className="p-4 space-y-3">
+        ) : null}
+
+        <div
+          className={`p-4 space-y-3 ${isInteractiveRichMedia ? '' : 'cursor-pointer'}`}
+          onClick={isInteractiveRichMedia ? undefined : () => handleAdClick(currentAd)}
+        >
           <h3 className="font-bold text-lg text-gray-800 line-clamp-2">
             {currentAd.title}
           </h3>
-          
+
           <p className="text-gray-600 text-sm line-clamp-3">
             {currentAd.description}
           </p>
-          
-          <div className="bg-gradient-to-r from-orange-500 to-red-500 text-white px-4 py-2 rounded-lg text-center font-medium hover:from-orange-600 hover:to-red-600 transition-colors">
+
+          <button
+            type="button"
+            onClick={() => handleAdClick(currentAd)}
+            className="w-full bg-gradient-to-r from-orange-500 to-red-500 text-white px-4 py-2 rounded-lg text-center font-medium hover:from-orange-600 hover:to-red-600 transition-colors cursor-pointer"
+          >
             Learn More →
-          </div>
+          </button>
         </div>
-        
+
         <div className="bg-gray-50 px-4 py-2 text-center border-t">
           <p className="text-xs text-gray-500">
             Powered by <span className="font-medium">GGD AD NETWORK</span>
           </p>
         </div>
       </Card>
-      
+
       {activeAds.length > 1 && (
         <div className="flex justify-center mt-3 space-x-2">
           {activeAds.map((_, index) => (
