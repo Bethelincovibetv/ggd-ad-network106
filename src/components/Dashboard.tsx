@@ -14,6 +14,10 @@ import { syncPendingTransfersForUser } from "@/services/transferService";
 import { getCurrentUser } from "@/services/authService";
 import { safeStorage } from "@/utils/safeStorage";
 import { safeNonNegativeInt } from "@/lib/taskWorkflow";
+import {
+  consumeAndSyncPendingSignupLocation,
+  saveUserLocation,
+} from "@/services/locationService";
 
 import MobileFooterMenu from "@/components/MobileFooterMenu";
 import NotificationBell from "@/components/NotificationBell";
@@ -381,7 +385,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
       let profile: any = null;
       try {
         const { data: p } = await (supabase.from('profiles')
-          .select('credits, last_credit_date, referral_code, avatar_url, display_name, business_name, business_phone, business_slug, profile_setup_complete, login_bonus_credits, syndicate_status')
+          .select('credits, last_credit_date, referral_code, avatar_url, display_name, business_name, business_phone, business_slug, profile_setup_complete, login_bonus_credits, syndicate_status, state')
           .eq('user_id', user.id)
           .maybeSingle() as any);
         profile = p;
@@ -392,6 +396,26 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
           const ensured = await ensureUserProfileAndReferral(user);
           profile = (ensured as any)?.profile || ensured;
         } catch {}
+      }
+
+      // Sync any pending signup location (e.g., if email confirmation delayed initial session)
+      try {
+        const syncedPending = await consumeAndSyncPendingSignupLocation(user.id);
+        if (!syncedPending && !profile?.state && user.user_metadata?.state) {
+          await saveUserLocation(user.id, {
+            country: user.user_metadata.country || 'Nigeria',
+            state: user.user_metadata.state,
+            lga: user.user_metadata.lga || '',
+            city: user.user_metadata.city || '',
+            street_address: '',
+            latitude: null,
+            longitude: null,
+            location_precision: 'manual',
+            location_source: 'manual',
+          });
+        }
+      } catch {
+        // Non-blocking location sync
       }
       const isSyndicateMember = isSyndicate || profile?.syndicate_status === 'active';
       if (isSyndicateMember) {

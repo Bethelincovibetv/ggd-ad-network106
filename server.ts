@@ -25,6 +25,7 @@ import { registerVixoraRoutes } from './src/vixora/server/vixoraRoutes';
 import { registerAirtimeRoutes } from './src/server/airtimeRoutes';
 import { registerWebPushRoutes, sendWebPushNotification } from './src/server/webPushRoutes';
 import { registerTaskBankRoutes } from './src/server/taskBankRoutes';
+import { registerLocationRoutes } from './src/server/locationRoutes';
 import { handleVixoraApiRequest } from './src/lib/vixoraServerHandler';
 import { normalizeAdAnimationType, normalizeAdCreativeMeta } from './src/lib/adAnimation';
 
@@ -4502,6 +4503,14 @@ async function startServer() {
     console.log('[TaskBank Engine] Profile bank & Daily Task withdrawal routes registered successfully');
   } catch (taskBankErr) {
     console.warn('[TaskBank Engine] Route registration notice:', taskBankErr);
+  }
+
+  // Register User Location Detection & Profile Location Routes
+  try {
+    registerLocationRoutes(app, { verifyServerUserToken, getServerSupabaseConfig });
+    console.log('[Location Engine] Reverse-geocode proxy & profile location routes registered successfully');
+  } catch (locationErr) {
+    console.warn('[Location Engine] Route registration notice:', locationErr);
   }
 
   const { distPath, indexHtmlPath, exists } = getDistPaths();

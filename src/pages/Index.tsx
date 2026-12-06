@@ -127,8 +127,8 @@ const Index: React.FC<IndexProps> = ({ initialTab }) => {
 
   if (showAuth) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-950 via-gray-900 to-orange-950 flex items-center justify-center px-4">
-        <div className="w-full max-w-md">
+      <div className="min-h-screen bg-gradient-to-br from-gray-950 via-gray-900 to-orange-950 flex items-center justify-center px-4 py-8 overflow-y-auto">
+        <div className="w-full max-w-lg my-auto">
           <AuthForm onAuthSuccess={handleAuthSuccess} />
           <button onClick={() => setShowAuth(false)} className="w-full text-center text-gray-400 hover:text-white mt-4 text-sm">
             ← Back to landing page

@@ -1,4 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
+import { isSupabaseMissingSchemaError } from "@/lib/withdrawalSchedule";
+import type { UserLocationData } from "@/services/locationService";
 
 export interface ReferrerProfile {
   user_id: string;
@@ -175,11 +177,17 @@ export async function linkReferralToUser(
  * This guarantees resilient registration even if database triggers don't run.
  */
 export async function ensureUserProfileAndReferral(
-  user: { id: string; email?: string | null },
+  user: { id: string; email?: string | null; user_metadata?: Record<string, any> },
   displayName?: string,
-  preferredRefCode?: string
+  preferredRefCode?: string,
+  locationData?: Partial<UserLocationData>
 ): Promise<{ profile: any; referrer: ReferrerProfile | null }> {
   const activeRefCode = preferredRefCode?.trim() || captureAndGetReferralCode();
+  const metaLocation = user.user_metadata || {};
+  const resolvedCountry = (locationData?.country || metaLocation.country || "").trim() || null;
+  const resolvedState = (locationData?.state || metaLocation.state || "").trim() || null;
+  const resolvedLga = (locationData?.lga || metaLocation.lga || "").trim() || null;
+  const resolvedCity = (locationData?.city || metaLocation.city || "").trim() || null;
 
   try {
     // 1. Check existing profile
@@ -198,6 +206,15 @@ export async function ensureUserProfileAndReferral(
       // Ensure referral_code exists
       if (!existingProfile.referral_code) {
         updates.referral_code = generateReferralCode();
+        needsUpdate = true;
+      }
+
+      // Backfill location ONLY if the profile does not already have a saved state
+      if (!existingProfile.state && resolvedState) {
+        updates.state = resolvedState;
+        if (resolvedCountry) updates.country = resolvedCountry;
+        if (resolvedLga) updates.lga = resolvedLga;
+        if (resolvedCity) updates.city = resolvedCity;
         needsUpdate = true;
       }
 
@@ -224,12 +241,26 @@ export async function ensureUserProfileAndReferral(
       }
 
       if (needsUpdate) {
-        const { data: updated } = await supabase
+        let { data: updated, error: updateErr } = await supabase
           .from("profiles")
           .update(updates as any)
           .eq("user_id", user.id)
           .select()
           .single();
+
+        if (updateErr && isSupabaseMissingSchemaError(updateErr)) {
+          const minimalUpdates = { ...updates };
+          delete minimalUpdates.country;
+          delete minimalUpdates.lga;
+          delete minimalUpdates.city;
+          const retry = await supabase
+            .from("profiles")
+            .update(minimalUpdates as any)
+            .eq("user_id", user.id)
+            .select()
+            .single();
+          updated = retry.data;
+        }
         return { profile: updated || { ...existingProfile, ...updates }, referrer };
       }
 
@@ -247,19 +278,38 @@ export async function ensureUserProfileAndReferral(
     const newReferralCode = generateReferralCode();
     const nameToUse = displayName || user.email?.split("@")[0] || "GGD Member";
 
-    const { data: createdProfile } = await supabase
+    const insertPayload: Record<string, any> = {
+      user_id: user.id,
+      email: user.email || "",
+      display_name: nameToUse,
+      referral_code: newReferralCode,
+      referred_by_user_id: referrer ? referrer.user_id : null,
+      referred_by: referrer ? referrer.referral_code : null,
+      credits: 10,
+      ...(resolvedCountry ? { country: resolvedCountry } : {}),
+      ...(resolvedState ? { state: resolvedState } : {}),
+      ...(resolvedLga ? { lga: resolvedLga } : {}),
+      ...(resolvedCity ? { city: resolvedCity } : {}),
+    };
+
+    let { data: createdProfile, error: insertErr } = await supabase
       .from("profiles")
-      .insert({
-        user_id: user.id,
-        email: user.email || "",
-        display_name: nameToUse,
-        referral_code: newReferralCode,
-        referred_by_user_id: referrer ? referrer.user_id : null,
-        referred_by: referrer ? referrer.referral_code : null,
-        credits: 10,
-      })
+      .insert(insertPayload as any)
       .select()
       .single();
+
+    if (insertErr && isSupabaseMissingSchemaError(insertErr)) {
+      const minimalInsert = { ...insertPayload };
+      delete minimalInsert.country;
+      delete minimalInsert.lga;
+      delete minimalInsert.city;
+      const retry = await supabase
+        .from("profiles")
+        .insert(minimalInsert as any)
+        .select()
+        .single();
+      createdProfile = retry.data;
+    }
 
     if (referrer) {
       clearStoredReferralCode();

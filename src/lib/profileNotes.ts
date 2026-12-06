@@ -3,7 +3,7 @@ export type ProfileNoteStatus = 'planned' | 'in_progress' | 'implemented';
 export type ProfileSectionId =
   | 'identity'
   | 'business'
-  | 'creator'
+  | 'location'
   | 'push'
   | 'security'
   | 'referral'
@@ -23,7 +23,7 @@ export interface ProfileImplementationNote {
 export interface ProfileExistingCapability {
   id: string;
   section: ProfileSectionId;
-  tabTarget: 'info' | 'push' | 'creator' | 'email' | 'password';
+  tabTarget: 'info' | 'location' | 'push' | 'email' | 'password';
   anchorId: string;
   label: string;
   backing: string;
@@ -35,7 +35,7 @@ export const PROFILE_NOTES_STORAGE_KEY = 'ggd_profile_implementation_notes_v1';
 export const PROFILE_SECTION_LABELS: Record<ProfileSectionId, string> = {
   identity: 'Identity & Unified Avatar',
   business: 'Business & SEO Slug',
-  creator: 'Creator & AI Chat',
+  location: 'Location & State Settings',
   push: 'Web Push Notifications',
   security: 'Email & Password',
   referral: 'Referral & Activation',
@@ -80,13 +80,13 @@ export const PROFILE_EXISTING_CAPABILITIES: readonly ProfileExistingCapability[]
     summary: 'Manage background browser push alerts for task approvals, ad status, DMs, and calls.',
   },
   {
-    id: 'cap_creator',
-    section: 'creator',
-    tabTarget: 'creator',
-    anchorId: 'profile-creator',
-    label: 'Creator & Vixora AI Chat Model Sync',
-    backing: 'localStorage + /api/vixora',
-    summary: 'Select preferred Vixora free-tier Gemini/Gemma chat model, distribution channels, and niche.',
+    id: 'cap_location',
+    section: 'location',
+    tabTarget: 'location',
+    anchorId: 'profile-location',
+    label: 'User Location & State Selection',
+    backing: 'profiles + user_private_locations',
+    summary: 'Country, all 36 Nigerian states + FCT Abuja, LGA, city, optional GPS reverse-geocoding, and private street address.',
   },
   {
     id: 'cap_security',
@@ -121,14 +121,14 @@ export const DEFAULT_PROFILE_IMPLEMENTATION_NOTES: ProfileImplementationNote[] =
     updatedAt: '2026-11-20T10:05:00.000Z',
   },
   {
-    id: 'note_ai_model_sync',
-    title: 'Default Vixora AI Chat Model Selector Sync',
-    details: 'Persist user-selected free-tier Gemini/Gemma model (defaulting to gemini-3.8-flash) inside Creator & AI Chat settings.',
-    section: 'creator',
+    id: 'note_location_state',
+    title: 'User Location Detection & State Selection',
+    details: 'Capture Country, State (36 Nigerian states + FCT Abuja), LGA, City, and private Street Address on registration and profile settings.',
+    section: 'location',
     priority: 'high',
     status: 'implemented',
-    createdAt: '2026-11-20T10:10:00.000Z',
-    updatedAt: '2026-11-20T10:10:00.000Z',
+    createdAt: '2026-12-07T10:00:00.000Z',
+    updatedAt: '2026-12-07T10:00:00.000Z',
   },
 ];
 

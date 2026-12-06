@@ -43,8 +43,8 @@ describe('profileNotes', () => {
 
     const tabs = new Set(PROFILE_EXISTING_CAPABILITIES.map((c) => c.tabTarget));
     assert.equal(tabs.has('info'), true);
+    assert.equal(tabs.has('location'), true);
     assert.equal(tabs.has('push'), true);
-    assert.equal(tabs.has('creator'), true);
     assert.equal(tabs.has('password'), true);
   });
 });

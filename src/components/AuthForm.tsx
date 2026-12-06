@@ -3,10 +3,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Eye, EyeOff, Loader2, Users, CheckCircle2 } from "lucide-react";
+import { Eye, EyeOff, Loader2, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { captureAndGetReferralCode, resolveReferrerByCode } from '@/services/referralService';
 import { resilientSignIn, resilientSignUp } from '@/services/authService';
+import {
+  createEmptyUserLocation,
+  type UserLocationData,
+} from '@/services/locationService';
+import LocationFieldsSection from '@/components/location/LocationFieldsSection';
 
 interface AuthFormProps {
   onAuthSuccess: () => void;
@@ -16,6 +21,9 @@ const AuthForm = ({ onAuthSuccess }: AuthFormProps) => {
   const [isLogin, setIsLogin] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({ email: '', password: '', displayName: '', ref: '' });
+  const [locationData, setLocationData] = useState<UserLocationData>(() =>
+    createEmptyUserLocation('Nigeria'),
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [sponsorName, setSponsorName] = useState<string | null>(null);
 
@@ -52,6 +60,10 @@ const AuthForm = ({ onAuthSuccess }: AuthFormProps) => {
       toast.error("Password must be at least 6 characters");
       return;
     }
+    if (!isLogin && !locationData.state.trim()) {
+      toast.error("Please select or enter your state under Location");
+      return;
+    }
 
     setIsLoading(true);
     try {
@@ -60,7 +72,13 @@ const AuthForm = ({ onAuthSuccess }: AuthFormProps) => {
         toast.success("Logged in successfully!");
         onAuthSuccess();
       } else {
-        await resilientSignUp(formData.email, formData.password, formData.displayName, formData.ref);
+        await resilientSignUp(
+          formData.email,
+          formData.password,
+          formData.displayName,
+          formData.ref,
+          locationData,
+        );
         toast.success("Account created successfully!");
         onAuthSuccess();
       }
@@ -80,7 +98,7 @@ const AuthForm = ({ onAuthSuccess }: AuthFormProps) => {
   };
 
   return (
-    <Card className="w-full max-w-md mx-auto shadow-2xl border-0 bg-card">
+    <Card className={`w-full ${isLogin ? 'max-w-md' : 'max-w-lg'} mx-auto shadow-2xl border-0 bg-card`}>
       <CardHeader className="text-center pb-2">
         <CardTitle className="text-2xl font-bold bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent">
           {isLogin ? 'Welcome Back' : 'Create Account'}
@@ -156,6 +174,18 @@ const AuthForm = ({ onAuthSuccess }: AuthFormProps) => {
               </button>
             </div>
           </div>
+
+          {!isLogin && (
+            <LocationFieldsSection
+              idPrefix="auth-location"
+              value={locationData}
+              onChange={setLocationData}
+              disabled={isLoading}
+              requireState
+              compact
+            />
+          )}
+
           <Button
             type="submit"
             className="w-full bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-700 hover:to-red-700 text-white font-bold h-10 shadow-md"

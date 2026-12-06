@@ -1313,6 +1313,8 @@ export type Database = {
           business_phone: string | null
           business_slug: string | null
           business_website: string | null
+          city: string | null
+          country: string | null
           created_at: string
           credits: number
           display_name: string | null
@@ -1322,6 +1324,7 @@ export type Database = {
           is_banned: boolean | null
           is_verified: boolean
           last_credit_date: string | null
+          lga: string | null
           login_bonus_credits: number
           profile_setup_complete: boolean
           referral_code: string | null
@@ -1350,6 +1353,8 @@ export type Database = {
           business_phone?: string | null
           business_slug?: string | null
           business_website?: string | null
+          city?: string | null
+          country?: string | null
           created_at?: string
           credits?: number
           display_name?: string | null
@@ -1359,6 +1364,7 @@ export type Database = {
           is_banned?: boolean | null
           is_verified?: boolean
           last_credit_date?: string | null
+          lga?: string | null
           login_bonus_credits?: number
           profile_setup_complete?: boolean
           referral_code?: string | null
@@ -1386,6 +1392,8 @@ export type Database = {
           business_phone?: string | null
           business_slug?: string | null
           business_website?: string | null
+          city?: string | null
+          country?: string | null
           created_at?: string
           credits?: number
           display_name?: string | null
@@ -1395,6 +1403,7 @@ export type Database = {
           is_banned?: boolean | null
           is_verified?: boolean
           last_credit_date?: string | null
+          lga?: string | null
           login_bonus_credits?: number
           profile_setup_complete?: boolean
           referral_code?: string | null
@@ -1406,6 +1415,37 @@ export type Database = {
           verification_status?: string
           verified_at?: string | null
           whatsapp_number?: string | null
+        }
+        Relationships: []
+      }
+      user_private_locations: {
+        Row: {
+          latitude: number | null
+          location_precision: string
+          location_source: string
+          longitude: number | null
+          street_address: string | null
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          latitude?: number | null
+          location_precision?: string
+          location_source?: string
+          longitude?: number | null
+          street_address?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          latitude?: number | null
+          location_precision?: string
+          location_source?: string
+          longitude?: number | null
+          street_address?: string | null
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }

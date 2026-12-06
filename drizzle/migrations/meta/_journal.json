@@ -78,6 +78,13 @@
       "when": 1796537374153,
       "tag": "0010_harden_profile_credits_non_null",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796623774153,
+      "tag": "0011_user_location_and_state",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,12 @@
 import { supabase } from "@/integrations/supabase/client";
 import { safeStorage } from "@/utils/safeStorage";
 import { captureAndGetReferralCode, ensureUserProfileAndReferral } from "./referralService";
+import {
+  normalizeUserLocationData,
+  saveUserLocation,
+  storePendingSignupLocation,
+  type UserLocationData,
+} from "./locationService";
 
 export interface AppUser {
   id: string;
@@ -108,12 +114,16 @@ export async function resilientSignUp(
   email: string,
   password: string,
   displayName?: string,
-  refCode?: string
+  refCode?: string,
+  locationInput?: Partial<UserLocationData>
 ): Promise<AppSession> {
   clearLegacyLocalSession();
   const cleanEmail = email.trim().toLowerCase();
   const cleanName = displayName?.trim() || cleanEmail.split("@")[0];
   const activeRef = refCode?.trim() || captureAndGetReferralCode() || undefined;
+  const normalizedLocation = locationInput?.state
+    ? normalizeUserLocationData(locationInput)
+    : undefined;
 
   const { data, error } = await supabase.auth.signUp({
     email: cleanEmail,
@@ -122,6 +132,14 @@ export async function resilientSignUp(
       data: {
         display_name: cleanName,
         ref: activeRef,
+        ...(normalizedLocation
+          ? {
+              country: normalizedLocation.country,
+              state: normalizedLocation.state,
+              lga: normalizedLocation.lga || null,
+              city: normalizedLocation.city || null,
+            }
+          : {}),
       },
     },
   });
@@ -134,10 +152,23 @@ export async function resilientSignUp(
     throw new Error("Sign up failed. Please try again.");
   }
 
-  try {
-    await ensureUserProfileAndReferral(data.user, cleanName, activeRef);
-  } catch {
-    // Non-blocking profile/referral sync
+  if (normalizedLocation) {
+    storePendingSignupLocation(data.user.id, normalizedLocation);
+  }
+
+  if (data.session) {
+    try {
+      await ensureUserProfileAndReferral(data.user, cleanName, activeRef, normalizedLocation);
+    } catch {
+      // Non-blocking profile/referral sync
+    }
+    if (normalizedLocation) {
+      try {
+        await saveUserLocation(data.user.id, normalizedLocation);
+      } catch {
+        // Pending location remains stored for Dashboard retry if needed
+      }
+    }
   }
 
   return {
