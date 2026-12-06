@@ -41,6 +41,7 @@ import { callRpc } from '@/lib/supabaseRpc';
 import { supabase } from '@/integrations/supabase/client';
 import { formatTaskTargetBadge } from '@/lib/taskStateTargeting';
 import { getTaskCategoryMeta } from '@/lib/taskCategories';
+import { useDailyTaskConfig } from '@/hooks/useDailyTaskConfig';
 import {
   computeClickBreakdown,
   computeFunnelMetrics,
@@ -103,6 +104,7 @@ export const TaskCreatorAnalyticsDashboard: React.FC<TaskCreatorAnalyticsDashboa
   exchangeRate,
   refreshSignal = 0,
 }) => {
+  const { categories: liveCategories, taskTypes: liveTaskTypes } = useDailyTaskConfig();
   const [preset, setPreset] = useState<DateRangePreset>('30d');
   const [customFrom, setCustomFrom] = useState<string>('');
   const [customTo, setCustomTo] = useState<string>('');
@@ -1017,7 +1019,7 @@ export const TaskCreatorAnalyticsDashboard: React.FC<TaskCreatorAnalyticsDashboa
           {taskRows.map((row) => {
             const targetBadge = formatTaskTargetBadge(row);
             const activeSelected = selectedTaskId === row.task_id;
-            const categoryMeta = getTaskCategoryMeta(row);
+            const categoryMeta = getTaskCategoryMeta(row, liveCategories, liveTaskTypes);
             const CategoryIcon = categoryMeta.icon;
             return (
               <button
@@ -1093,7 +1095,7 @@ export const TaskCreatorAnalyticsDashboard: React.FC<TaskCreatorAnalyticsDashboa
             <tbody className="divide-y divide-border tabular-nums">
               {taskRows.map((row) => {
                 const activeSelected = selectedTaskId === row.task_id;
-                const categoryMeta = getTaskCategoryMeta(row);
+                const categoryMeta = getTaskCategoryMeta(row, liveCategories, liveTaskTypes);
                 const CategoryIcon = categoryMeta.icon;
                 return (
                   <tr

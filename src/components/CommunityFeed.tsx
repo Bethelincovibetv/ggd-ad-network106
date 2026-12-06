@@ -31,7 +31,9 @@ import CreditTaskComposer, { type CreditTaskPrefill } from '@/components/feed/Cr
 import SponsoredAdCard from '@/components/feed/SponsoredAdCard';
 import FeaturedListingCard from '@/components/feed/FeaturedListingCard';
 import YouTubeTaskPlayer, { youtubeId } from '@/components/feed/YouTubeTaskPlayer';
-import { findGoal } from '@/components/feed/creditTaskGoals';
+import { findGoal, goalFromDailyTaskType } from '@/components/feed/creditTaskGoals';
+import { useDailyTaskConfig } from '@/hooks/useDailyTaskConfig';
+import type { DailyTaskCategoryRecord, DailyTaskTypeRecord } from '@/lib/dailyTaskConfig';
 import { playRewardSound } from '@/lib/soundEffects';
 import { parseBlogPost, CommunityBlogPostData } from '@/types/blog';
 import BlogFeedCard from '@/components/feed/BlogFeedCard';
@@ -215,6 +217,7 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
 }) => {
   const { isEnabled } = useFeatureToggles();
   const { requireActivation } = useActivationStatus();
+  const { categories: liveCategories, taskTypes: liveTaskTypes } = useDailyTaskConfig();
   const [me, setMe] = useState<{ id: string; profile?: PostAuthor } | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [posts, setPosts] = useState<Post[]>([]);
@@ -1526,6 +1529,8 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
               acceptedRecord={acceptedTasks[item.data.id]}
               exchangeRate={exchangeRate}
               claimingYt={claimingYtTaskId === item.data.id}
+              liveCategories={liveCategories}
+              liveTaskTypes={liveTaskTypes}
               onAccept={acceptTask}
               onOpenWorkstation={(t) => setWorkstationTask(t)}
               onOpenSubmitProof={(t) => {
@@ -1791,6 +1796,8 @@ interface TaskFeedCardProps {
   acceptedRecord?: AcceptedTaskRecord;
   exchangeRate: number;
   claimingYt: boolean;
+  liveCategories?: DailyTaskCategoryRecord[];
+  liveTaskTypes?: DailyTaskTypeRecord[];
   onAccept: (task: any) => void;
   onOpenWorkstation: (task: any) => void;
   onOpenSubmitProof: (task: any) => void;
@@ -1807,6 +1814,8 @@ const TaskFeedCard: React.FC<TaskFeedCardProps> = ({
   acceptedRecord,
   exchangeRate,
   claimingYt,
+  liveCategories,
+  liveTaskTypes,
   onAccept,
   onOpenWorkstation,
   onOpenSubmitProof,
@@ -1814,8 +1823,9 @@ const TaskFeedCard: React.FC<TaskFeedCardProps> = ({
 }) => {
   const vid = task.share_url ? youtubeId(task.share_url) : null;
   const isYouTubeTask = isYouTubeCreditTask(task);
-  const goal = findGoal(task.task_type);
-  const categoryMeta = getTaskCategoryMeta(task);
+  const typeRec = liveTaskTypes?.find((t) => t.key === String(task.task_type || '').toLowerCase());
+  const goal = typeRec ? goalFromDailyTaskType(typeRec) : findGoal(task.task_type);
+  const categoryMeta = getTaskCategoryMeta(task, liveCategories, liveTaskTypes);
   const CategoryIcon = categoryMeta.icon;
   const needSecs = requiredWatchSeconds(task);
   const [eligible, setEligible] = React.useState(false);

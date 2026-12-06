@@ -33,7 +33,9 @@ import { formatTaskTargetBadge } from "@/lib/taskStateTargeting";
 import { recordTaskViewSafe, type PublicTaskActor } from "@/lib/taskAnalytics";
 import { TaskCreatorIdentityChip } from "@/components/tasks/TaskCreatorIdentityChip";
 import { getTaskCategoryMeta } from "@/lib/taskCategories";
-import { findGoal } from "@/components/feed/creditTaskGoals";
+import { useDailyTaskConfig } from "@/hooks/useDailyTaskConfig";
+import { type DailyTaskCategoryRecord, type DailyTaskTypeRecord } from "@/lib/dailyTaskConfig";
+import { findGoal, goalFromDailyTaskType } from "@/components/feed/creditTaskGoals";
 
 export type AcceptedTaskStatus = "in_progress" | "submitted" | "rejected" | "completed";
 
@@ -85,7 +87,11 @@ const WORKSTATION_STEPS = [
   },
 ];
 
-const getCategoryMeta = (task: any) => {
+const getCategoryMeta = (
+  task: any,
+  categories?: DailyTaskCategoryRecord[],
+  taskTypes?: DailyTaskTypeRecord[],
+) => {
   if (task?.is_official) {
     return {
       label: "Official Campaign",
@@ -93,8 +99,9 @@ const getCategoryMeta = (task: any) => {
       className: "bg-orange-500/15 text-orange-400 border-orange-500/30",
     };
   }
-  const cat = getTaskCategoryMeta(task);
-  const goal = findGoal(task?.task_type);
+  const cat = getTaskCategoryMeta(task, categories, taskTypes);
+  const typeRec = taskTypes?.find((t) => t.key === String(task?.task_type || "").toLowerCase());
+  const goal = typeRec ? goalFromDailyTaskType(typeRec) : findGoal(task?.task_type);
   return {
     label: cat.label,
     subLabel: goal && goal.label !== cat.label ? goal.label : null,
@@ -112,6 +119,7 @@ export const TaskWorkstationModal: React.FC<TaskWorkstationModalProps> = ({
   taskState,
   creatorActor,
 }) => {
+  const { categories: liveCategories, taskTypes: liveTaskTypes } = useDailyTaskConfig();
   const [smartShareUrl, setSmartShareUrl] = useState<string>("");
   const [downloadingFlyer, setDownloadingFlyer] = useState(false);
   const [flyerDownloaded, setFlyerDownloaded] = useState(false);
@@ -168,7 +176,7 @@ export const TaskWorkstationModal: React.FC<TaskWorkstationModalProps> = ({
     typeof task.max_completions === "number"
       ? Math.max(0, task.max_completions - (task.completions_count || 0))
       : null;
-  const category = getCategoryMeta(task);
+  const category = getCategoryMeta(task, liveCategories, liveTaskTypes);
   const targetBadge = formatTaskTargetBadge(task);
 
   const handleDownloadFlyer = async () => {

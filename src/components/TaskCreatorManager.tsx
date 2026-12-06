@@ -42,6 +42,7 @@ import TaskCreatorIdentityChip from "@/components/tasks/TaskCreatorIdentityChip"
 import TaskCreatorAnalyticsDashboard from "@/components/tasks/TaskCreatorAnalyticsDashboard";
 import { getTaskSpotsRemaining, isYouTubeCreditTask } from "@/lib/taskWorkflow";
 import { getTaskCategoryMeta } from "@/lib/taskCategories";
+import { useDailyTaskConfig } from "@/hooks/useDailyTaskConfig";
 
 interface TaskCreatorManagerProps {
   createdTasks: any[];
@@ -97,6 +98,7 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
   onRefreshParent,
   onPendingCountChange,
 }) => {
+  const { categories: liveCategories, taskTypes: liveTaskTypes } = useDailyTaskConfig();
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<"manage" | "analytics">("manage");
   const [analyticsRefreshSignal, setAnalyticsRefreshSignal] = useState(0);
@@ -633,7 +635,7 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
               const doneCount = Number(task.completions_count || 0);
               const spotsLeft = getTaskSpotsRemaining(task);
               const pct = maxComp > 0 ? Math.min(100, Math.round((doneCount / maxComp) * 100)) : 0;
-              const categoryMeta = getTaskCategoryMeta(task);
+              const categoryMeta = getTaskCategoryMeta(task, liveCategories, liveTaskTypes);
               const CategoryIcon = categoryMeta.icon;
 
               return (
@@ -735,7 +737,7 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
 
               <div className="space-y-1.5">
                 {(() => {
-                  const selectedCat = getTaskCategoryMeta(selectedTask);
+                  const selectedCat = getTaskCategoryMeta(selectedTask, liveCategories, liveTaskTypes);
                   const SelectedCatIcon = selectedCat.icon;
                   return (
                     <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${selectedCat.badgeClassName}`}>

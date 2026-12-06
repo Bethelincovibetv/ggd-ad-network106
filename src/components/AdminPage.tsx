@@ -94,7 +94,7 @@ const navGroups: NavGroup[] = [
       { id: 'email-studio', icon: Mail, label: 'Email & Ad Studio', sublabel: 'Modern templates & sponsor ads', color: 'text-white', gradient: 'from-orange-500 to-amber-600' },
       { id: 'apps', icon: Megaphone, label: 'Marketing Apps', sublabel: 'Promotional apps & showcase', color: 'text-white', gradient: 'from-fuchsia-500 to-pink-600' },
       { id: 'videos', icon: Video, label: 'Video Manager', sublabel: 'Watch-to-earn media', color: 'text-white', gradient: 'from-red-500 to-rose-600' },
-      { id: 'tasks', icon: ClipboardList, label: 'Task Manager', sublabel: 'Standard task catalogue', color: 'text-white', gradient: 'from-green-500 to-emerald-600' },
+      { id: 'tasks', icon: ClipboardList, label: 'Task Manager', sublabel: 'Daily tasks, types & categories', color: 'text-white', gradient: 'from-green-500 to-emerald-600' },
       { id: 'task-proofs', icon: ClipboardList, label: 'Task Proofs', sublabel: 'Review credit task proofs', color: 'text-white', gradient: 'from-green-500 to-emerald-600' },
       { id: 'task-withdrawals', icon: Wallet, label: 'Task Withdrawals', sublabel: 'Daily credit cashouts · Fri/Sat payouts', color: 'text-white', gradient: 'from-[#e67e22] to-orange-600' },
       { id: 'slides', icon: Image, label: 'Slide Manager', sublabel: 'Homepage hero banners', color: 'text-white', gradient: 'from-violet-500 to-purple-600' },

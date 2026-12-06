@@ -9,6 +9,15 @@ import {
 } from 'lucide-react';
 import { isYouTubeCreditTask, getTaskSpotsRemaining } from '@/lib/taskWorkflow';
 import { isUserEligibleForTaskByState } from '@/lib/taskStateTargeting';
+import {
+  type DailyTaskCategoryRecord,
+  type DailyTaskTypeRecord,
+  DEFAULT_DAILY_TASK_CATEGORIES,
+  DEFAULT_DAILY_TASK_TYPES,
+  resolveCategoryKeyForTask,
+  resolveCategoryThemeStyle,
+  resolveDailyTaskIcon,
+} from '@/lib/dailyTaskConfig';
 
 export type TaskCategoryKey =
   | 'all'
@@ -16,7 +25,8 @@ export type TaskCategoryKey =
   | 'youtube_video'
   | 'website_visit'
   | 'content_copy'
-  | 'app_promo';
+  | 'app_promo'
+  | (string & {});
 
 export type ConcreteTaskCategoryKey = Exclude<TaskCategoryKey, 'all'>;
 
@@ -28,6 +38,8 @@ export interface TaskCategoryDefinition {
   icon: LucideIcon;
   badgeClassName: string;
   chipActiveClassName: string;
+  displayOrder?: number;
+  isEnabled?: boolean;
 }
 
 export const TASK_CATEGORIES: TaskCategoryDefinition[] = [
@@ -121,11 +133,34 @@ const TASK_TYPE_TO_CATEGORY: Record<string, ConcreteTaskCategoryKey> = {
   survey: 'app_promo',
 };
 
+export function toTaskCategoryDefinition(record: DailyTaskCategoryRecord): TaskCategoryDefinition {
+  const theme = resolveCategoryThemeStyle(record.color_theme);
+  return {
+    key: record.key,
+    label: record.label,
+    shortLabel: record.short_label,
+    description: record.description || '',
+    icon: resolveDailyTaskIcon(record.icon_name),
+    badgeClassName: theme.badgeClassName,
+    chipActiveClassName: theme.chipActiveClassName,
+    displayOrder: record.display_order,
+    isEnabled: record.is_enabled,
+  };
+}
+
 /**
  * Resolves any Daily Task record (`tasks.task_type` + YouTube URL inspection)
  * to a canonical discovery & analytics category key.
  */
-export function resolveTaskCategory(taskOrType: any): ConcreteTaskCategoryKey {
+export function resolveTaskCategory(
+  taskOrType: any,
+  types?: DailyTaskTypeRecord[],
+  categories?: DailyTaskCategoryRecord[],
+): ConcreteTaskCategoryKey {
+  if (types && types.length > 0 && categories && categories.length > 0) {
+    return resolveCategoryKeyForTask(taskOrType, types, categories);
+  }
+
   if (!taskOrType) return 'social_promo';
 
   if (typeof taskOrType === 'string') {
@@ -150,12 +185,22 @@ export function resolveTaskCategory(taskOrType: any): ConcreteTaskCategoryKey {
   return 'social_promo';
 }
 
-export function getTaskCategoryMeta(taskOrKey: any): TaskCategoryDefinition {
+export function getTaskCategoryMeta(
+  taskOrKey: any,
+  categories?: DailyTaskCategoryRecord[],
+  types?: DailyTaskTypeRecord[],
+): TaskCategoryDefinition {
+  const dynamicDefs =
+    categories && categories.length > 0
+      ? categories.map(toTaskCategoryDefinition)
+      : TASK_CATEGORIES;
+
   const key =
-    typeof taskOrKey === 'string' && TASK_CATEGORIES.some((c) => c.key === taskOrKey)
+    typeof taskOrKey === 'string' && dynamicDefs.some((c) => c.key === taskOrKey)
       ? (taskOrKey as ConcreteTaskCategoryKey)
-      : resolveTaskCategory(taskOrKey);
-  return TASK_CATEGORIES.find((c) => c.key === key) || TASK_CATEGORIES[0];
+      : resolveTaskCategory(taskOrKey, types || DEFAULT_DAILY_TASK_TYPES, categories || DEFAULT_DAILY_TASK_CATEGORIES);
+
+  return dynamicDefs.find((c) => c.key === key) || dynamicDefs[0] || TASK_CATEGORIES[0];
 }
 
 export function isTaskExpired(task: any, nowMs = Date.now()): boolean {
@@ -211,9 +256,11 @@ export function isTaskAvailableForDiscovery(
 export function filterTasksByCategory<T>(
   tasks: T[],
   category: TaskCategoryKey,
+  types?: DailyTaskTypeRecord[],
+  categories?: DailyTaskCategoryRecord[],
 ): T[] {
   if (!category || category === 'all') return tasks;
-  return tasks.filter((task) => resolveTaskCategory(task) === category);
+  return tasks.filter((task) => resolveTaskCategory(task, types, categories) === category);
 }
 
 /**
@@ -221,19 +268,23 @@ export function filterTasksByCategory<T>(
  */
 export function computeTaskCategoryCounts(
   tasks: any[],
-): Record<TaskCategoryKey, number> {
-  const counts: Record<TaskCategoryKey, number> = {
+  categories?: DailyTaskCategoryRecord[],
+  types?: DailyTaskTypeRecord[],
+): Record<string, number> {
+  const activeCats =
+    categories && categories.length > 0 ? categories : DEFAULT_DAILY_TASK_CATEGORIES;
+
+  const counts: Record<string, number> = {
     all: tasks.length,
-    social_promo: 0,
-    youtube_video: 0,
-    website_visit: 0,
-    content_copy: 0,
-    app_promo: 0,
   };
 
+  for (const cat of activeCats) {
+    counts[cat.key] = 0;
+  }
+
   for (const task of tasks) {
-    const key = resolveTaskCategory(task);
-    counts[key] += 1;
+    const key = resolveTaskCategory(task, types, categories);
+    counts[key] = (counts[key] || 0) + 1;
   }
 
   return counts;

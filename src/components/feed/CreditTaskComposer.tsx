@@ -5,9 +5,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Coins, Loader2, Image as ImageIcon, X, Link2 } from 'lucide-react';
+import { Coins, Loader2, Image as ImageIcon, X, Link2, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { CREDIT_TASK_GOALS, findGoal } from './creditTaskGoals';
+import { useDailyTaskConfig } from '@/hooks/useDailyTaskConfig';
 import { useActivationStatus } from '@/hooks/useActivationStatus';
 import { computeSafeCreditDeduction, safeNonNegativeInt } from '@/lib/taskWorkflow';
 import DailyTaskStateTargetSelector from '@/components/tasks/DailyTaskStateTargetSelector';
@@ -36,6 +36,13 @@ interface Props {
  *  reward, funding and completion engine is reused unchanged. */
 const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated, prefill }) => {
   const { requireActivation } = useActivationStatus();
+  const {
+    categories: liveCategories,
+    taskTypes: liveTaskTypes,
+    creationGoals,
+    isTypeAllowedForCreation,
+    findTaskTypeMeta,
+  } = useDailyTaskConfig();
   const [goal, setGoal] = useState<string>('flyer_link');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -54,7 +61,11 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
 
   useEffect(() => {
     if (!open) return;
-    setGoal(prefill?.goal || 'flyer_link');
+    const requestedGoal = prefill?.goal || 'flyer_link';
+    const fallbackGoal = creationGoals.some((g) => g.key === requestedGoal)
+      ? requestedGoal
+      : creationGoals[0]?.key || '';
+    setGoal(fallbackGoal);
     setTitle(prefill?.title || '');
     setDescription(prefill?.description || '');
     setUrl(prefill?.url || '');
@@ -67,9 +78,15 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
     setTargetScope('all');
     setTargetStates([]);
     setTrackWithSmartLink(true);
-  }, [open, prefill]);
+  }, [open, prefill, creationGoals]);
 
-  const active = findGoal(goal);
+  useEffect(() => {
+    if (creationGoals.length > 0 && !creationGoals.some((g) => g.key === goal)) {
+      setGoal(creationGoals[0].key);
+    }
+  }, [creationGoals, goal]);
+
+  const active = findTaskTypeMeta(goal);
   const rewardPerPerson = Math.max(1, safeNonNegativeInt(reward, 5));
   const maxPeople = Math.max(1, safeNonNegativeInt(people, 1));
   const totalCost = rewardPerPerson * maxPeople;
@@ -107,13 +124,18 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
 
   const submit = async () => {
     if (!requireActivation('create credit task adverts')) return;
+    const availability = isTypeAllowedForCreation(goal);
+    if (!availability.allowed) {
+      toast.error(availability.reason || 'This Daily Task type is currently disabled by administrator.');
+      return;
+    }
     if (!title.trim()) { toast.error('Give your task a title'); return; }
     if ((goal === 'flyer_link' || goal === 'website_visit' || goal === 'app_promo') && !url.trim()) {
       toast.error('Destination link is required');
       return;
     }
     if (goal === 'description' && !description.trim()) { toast.error('Description / copy text is required'); return; }
-    if (goal.startsWith('youtube') && !url.trim()) { toast.error('YouTube URL is required'); return; }
+    if ((active?.youtube || goal.startsWith('youtube')) && !url.trim()) { toast.error('YouTube URL is required'); return; }
     const targetConfig = resolveTaskTargetConfig({
       scope: targetScope,
       states: targetStates,
@@ -177,7 +199,7 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
       return;
     }
 
-    if (createdTask?.id && url.trim() && !goal.startsWith('youtube') && trackWithSmartLink) {
+    if (createdTask?.id && url.trim() && !active?.youtube && !goal.startsWith('youtube') && trackWithSmartLink) {
       await createOrBindTaskShortLink({
         userId: user.id,
         taskId: createdTask.id,
@@ -204,11 +226,20 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
         <div className="space-y-4">
           <div>
             <Label className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Promotion format</Label>
+            {creationGoals.length === 0 ? (
+              <div className="mt-2 rounded-xl border border-dashed border-amber-500/40 bg-amber-500/10 p-4 text-center space-y-1.5">
+                <AlertCircle className="h-6 w-6 text-amber-500 mx-auto" />
+                <p className="text-xs font-bold text-foreground">No Daily Task types are currently enabled</p>
+                <p className="text-[11px] text-muted-foreground">
+                  An administrator has temporarily paused new task creation. Existing tasks remain active.
+                </p>
+              </div>
+            ) : (
             <div className="grid grid-cols-2 gap-2 mt-2">
-              {CREDIT_TASK_GOALS.map(g => {
+              {creationGoals.map(g => {
                 const Icon = g.icon;
                 const on = goal === g.key;
-                const catMeta = getTaskCategoryMeta(g.categoryKey);
+                const catMeta = getTaskCategoryMeta(g.categoryKey, liveCategories, liveTaskTypes);
                 return (
                   <button
                     key={g.key}
@@ -230,6 +261,7 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
                 );
               })}
             </div>
+            )}
           </div>
 
           <div>
@@ -286,7 +318,7 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
               {active?.urlLabel || 'Destination Link'} {goal === 'description' ? '(optional)' : ''}
             </Label>
             <Input id="ct-url" className="h-11 mt-1" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://…" />
-            {url.trim() && !goal.startsWith('youtube') && (
+            {url.trim() && !active?.youtube && !goal.startsWith('youtube') && (
               <label className="mt-2 flex items-start gap-2 rounded-xl border border-border/60 bg-muted/30 px-3 py-2 cursor-pointer">
                 <input
                   type="checkbox"
@@ -340,7 +372,7 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
             <span className="font-black text-green-600">{totalCost} credits</span>
           </div>
 
-          <Button onClick={submit} disabled={saving || uploadingImage} className="w-full h-12 rounded-xl bg-gradient-to-r from-green-500 to-emerald-600 font-bold">
+          <Button onClick={submit} disabled={saving || uploadingImage || creationGoals.length === 0} className="w-full h-12 rounded-xl bg-gradient-to-r from-green-500 to-emerald-600 font-bold">
             {saving || uploadingImage ? <Loader2 className="h-4 w-4 animate-spin" /> : <>Publish Credit Task</>}
           </Button>
         </div>

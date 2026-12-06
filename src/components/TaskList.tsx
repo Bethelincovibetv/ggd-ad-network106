@@ -26,7 +26,8 @@ import TaskCreditWithdrawal from "@/components/TaskCreditWithdrawal";
 import { PENDING_MANAGE_TASK_STORAGE_KEY } from "@/lib/taskNotificationLink";
 import { useActivationStatus } from "@/hooks/useActivationStatus";
 import flyerYtBoost from '@/assets/images/flyer_yt_boost_1789298427901.jpg';
-import { CREDIT_TASK_GOALS, findGoal, isYouTubeGoal } from '@/components/feed/creditTaskGoals';
+import { isYouTubeGoal } from '@/components/feed/creditTaskGoals';
+import { useDailyTaskConfig } from '@/hooks/useDailyTaskConfig';
 import { parseDailyTaskRewardResult } from '@/lib/dailyTaskRewards';
 import DailyTaskStateTargetSelector from '@/components/tasks/DailyTaskStateTargetSelector';
 import TaskCreatorIdentityChip from '@/components/tasks/TaskCreatorIdentityChip';
@@ -34,11 +35,11 @@ import TaskViewBeacon from '@/components/tasks/TaskViewBeacon';
 import ExpandablePostText from '@/components/feed/ExpandablePostText';
 import {
   ALL_TASKS_CATEGORY_META,
-  TASK_CATEGORIES,
   computeTaskCategoryCounts,
   filterTasksByCategory,
   getTaskCategoryMeta,
   isTaskExpired,
+  toTaskCategoryDefinition,
   type TaskCategoryKey,
 } from '@/lib/taskCategories';
 import {
@@ -83,6 +84,14 @@ type TaskType = string;
 const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
   const { isEnabled } = useFeatureToggles();
   const { requireActivation } = useActivationStatus();
+  const {
+    categories: liveCategories,
+    taskTypes: liveTaskTypes,
+    creationGoals,
+    isTypeAllowedForCreation,
+    getDiscoveryCategoryList,
+    findTaskTypeMeta,
+  } = useDailyTaskConfig();
   const [tasks, setTasks] = useState<any[]>([]);
   const [historyTasks, setHistoryTasks] = useState<Record<string, any>>({});
   const [completions, setCompletions] = useState<string[]>([]);
@@ -431,20 +440,27 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
   const createTask = async () => {
     if (!requireActivation('create credit task adverts')) return;
     if (!newTask.title.trim()) { toast.error("Task title required"); return; }
-    
-    const goalMeta = findGoal(selectedTaskType);
+
+    const chosenType = selectedTaskType || 'share';
+    const availability = isTypeAllowedForCreation(chosenType);
+    if (!availability.allowed) {
+      toast.error(availability.reason || "This task type is currently disabled by administrator.");
+      return;
+    }
+
+    const goalMeta = findTaskTypeMeta(chosenType);
     const isYtGoalType = Boolean(
       goalMeta?.youtube ||
-      selectedTaskType === 'youtube' ||
-      String(selectedTaskType || '').startsWith('youtube'),
+      chosenType === 'youtube' ||
+      String(chosenType || '').startsWith('youtube'),
     );
     // Type-specific validation
-    if (selectedTaskType === 'flyer_link' || selectedTaskType === 'share') {
+    if (chosenType === 'flyer_link' || chosenType === 'share') {
       if (!flyerFile && !flyerPreview) { toast.error("Please upload your promotional flyer image"); return; }
       if (!newTask.share_url.trim()) { toast.error("Destination share link is required"); return; }
-    } else if (selectedTaskType === 'description') {
+    } else if (chosenType === 'description') {
       if (!newTask.description.trim()) { toast.error("Please provide the marketing text / description copy"); return; }
-    } else if (selectedTaskType === 'website_visit' || selectedTaskType === 'app_promo') {
+    } else if (chosenType === 'website_visit' || chosenType === 'app_promo') {
       if (!newTask.share_url.trim()) { toast.error("Destination link is required"); return; }
     } else if (isYtGoalType) {
       if (!newTask.share_url.trim()) { toast.error("YouTube URL required"); return; }
@@ -839,17 +855,35 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       ];
     }
 
-    const counts = computeTaskCategoryCounts(sectionBaseTasks);
-    const categoryFiltered = filterTasksByCategory(sectionBaseTasks, selectedCategory);
+    const counts = computeTaskCategoryCounts(sectionBaseTasks, liveCategories, liveTaskTypes);
+    const discoveryCategories = getDiscoveryCategoryList(counts);
+    const effectiveSelectedCategory =
+      selectedCategory !== 'all' && !discoveryCategories.some((c) => c.key === selectedCategory)
+        ? 'all'
+        : selectedCategory;
+    const categoryFiltered = filterTasksByCategory(
+      sectionBaseTasks,
+      effectiveSelectedCategory,
+      liveTaskTypes,
+      liveCategories,
+    );
 
     return {
       createdTasks: ownerTasks,
       displayedTasks: categoryFiltered,
       performanceStats: stats,
       categoryCounts: counts,
+      discoveryCategories,
+      effectiveSelectedCategory,
       sectionTotalCount: sectionBaseTasks.length,
     };
-  }, [tasks, historyTasks, completions, completedAtMap, myProofs, acceptedTasks, uid, userProfileState, activeSection, selectedCategory, creatorPendingCount]);
+  }, [tasks, historyTasks, completions, completedAtMap, myProofs, acceptedTasks, uid, userProfileState, activeSection, selectedCategory, creatorPendingCount, liveCategories, liveTaskTypes, getDiscoveryCategoryList]);
+
+  useEffect(() => {
+    if (selectedCategory !== 'all' && effectiveSelectedCategory === 'all') {
+      setSelectedCategory('all');
+    }
+  }, [selectedCategory, effectiveSelectedCategory]);
 
   // Resolve deep-linked task management requests (from URL params, localStorage, or runtime notification click)
   const applyManageTarget = (target: { taskId?: string | null; taskTitle?: string | null }) => {
@@ -1048,9 +1082,10 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
               );
             })()}
 
-            {TASK_CATEGORIES.map((cat) => {
+            {discoveryCategories.map((catRecord) => {
+              const cat = toTaskCategoryDefinition(catRecord);
               const CatIcon = cat.icon;
-              const isActive = selectedCategory === cat.key;
+              const isActive = effectiveSelectedCategory === cat.key;
               const count = categoryCounts[cat.key] || 0;
               return (
                 <button
@@ -1078,8 +1113,8 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
             })}
           </div>
 
-          {selectedCategory !== 'all' && (() => {
-            const activeMeta = getTaskCategoryMeta(selectedCategory);
+          {effectiveSelectedCategory !== 'all' && (() => {
+            const activeMeta = getTaskCategoryMeta(effectiveSelectedCategory, liveCategories, liveTaskTypes);
             const ActiveIcon = activeMeta.icon;
             return (
               <div className="flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/30 px-3 py-2 text-xs">
@@ -1113,8 +1148,8 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
                 {selectedTaskType ? (
                   selectedTaskType === 'flyer_link' ? 'Create Main Flyer & Link Task' :
                   selectedTaskType === 'description' ? 'Create Description & Copy Task' :
-                  isYouTubeGoal(selectedTaskType) ? `Create ${findGoal(selectedTaskType)?.label || 'YouTube Video'} Task` :
-                  findGoal(selectedTaskType) ? `Create ${findGoal(selectedTaskType)!.label} Task` :
+                  isYouTubeGoal(selectedTaskType) ? `Create ${findTaskTypeMeta(selectedTaskType)?.label || 'YouTube Video'} Task` :
+                  findTaskTypeMeta(selectedTaskType) ? `Create ${findTaskTypeMeta(selectedTaskType)!.label} Task` :
                   'Create Full Promo Campaign'
                 ) : 'Create Community Credit Task'}
               </DialogTitle>
@@ -1132,11 +1167,20 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
           {/* Task Type Selector / Creator Options */}
           {!selectedTaskType && (
             <div className="space-y-3 py-3">
+              {creationGoals.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-amber-500/40 bg-amber-500/10 p-5 text-center space-y-2">
+                  <AlertCircle className="h-8 w-8 text-amber-500 mx-auto" />
+                  <p className="text-sm font-bold text-foreground">Task Creation Currently Unavailable</p>
+                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                    All Daily Task types are temporarily paused by the administrator. Existing active tasks remain available to perform.
+                  </p>
+                </div>
+              ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {CREDIT_TASK_GOALS.map((g) => {
+                {creationGoals.map((g) => {
                   const Icon = g.icon;
                   const isYt = g.youtube;
-                  const catMeta = getTaskCategoryMeta(g.categoryKey);
+                  const catMeta = getTaskCategoryMeta(g.categoryKey, liveCategories, liveTaskTypes);
                   return (
                     <Card
                       key={g.key}
@@ -1172,6 +1216,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
                   );
                 })}
               </div>
+              )}
 
               <Button variant="outline" onClick={() => setShowCreate(false)} className="w-full text-xs text-muted-foreground h-10 rounded-xl mt-2 cursor-pointer">
                 Cancel
@@ -1181,9 +1226,9 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
 
           {/* Create Task Form — Same Flow for all options */}
           {selectedTaskType && (() => {
-            const isYtSelected = isYouTubeGoal(selectedTaskType);
-            const selectedGoalMeta = findGoal(selectedTaskType);
-            const selectedCatMeta = getTaskCategoryMeta({ task_type: selectedTaskType });
+            const isYtSelected = isYouTubeGoal(selectedTaskType) || Boolean(findTaskTypeMeta(selectedTaskType)?.youtube);
+            const selectedGoalMeta = findTaskTypeMeta(selectedTaskType);
+            const selectedCatMeta = getTaskCategoryMeta({ task_type: selectedTaskType }, liveCategories, liveTaskTypes);
             const SelectedCatIcon = selectedCatMeta.icon;
             return (
         <Card className={`border overflow-hidden animate-in fade-in slide-in-from-right-4 duration-300 ${
@@ -1831,9 +1876,9 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
           const isPendingReview = !completed && proofStatus === 'pending';
           const isRejected = !completed && proofStatus === 'rejected';
           const isInProgress = !completed && !isPendingReview && !isRejected && acceptedRecord?.status === 'in_progress';
-          const categoryMeta = getTaskCategoryMeta(task);
+          const categoryMeta = getTaskCategoryMeta(task, liveCategories, liveTaskTypes);
           const CategoryIcon = categoryMeta.icon;
-          const goalMeta = findGoal(task.task_type);
+          const goalMeta = findTaskTypeMeta(task.task_type);
           const isYouTube = categoryMeta.key === 'youtube_video';
           const isVerifying = verifyingTaskId === task.id;
           const spotsLeft = getTaskSpotsRemaining(task);
@@ -2189,9 +2234,9 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
         {displayedTasks.length === 0 && (
           <Card className="border border-dashed border-border bg-card/50">
             <CardContent className="text-center py-10 px-4 text-muted-foreground space-y-2.5">
-              {selectedCategory !== 'all' ? (
+              {effectiveSelectedCategory !== 'all' ? (
                 (() => {
-                  const activeCat = getTaskCategoryMeta(selectedCategory);
+                  const activeCat = getTaskCategoryMeta(effectiveSelectedCategory, liveCategories, liveTaskTypes);
                   const ActiveCatIcon = activeCat.icon;
                   return (
                     <>

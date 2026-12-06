@@ -1,5 +1,6 @@
 import { Youtube, Timer, ThumbsUp, MessageSquare, UserPlus, Globe, Share2, Image as ImageIcon, FileText, Smartphone, type LucideIcon } from 'lucide-react';
 import type { ConcreteTaskCategoryKey } from '@/lib/taskCategories';
+import { resolveDailyTaskIcon, type DailyTaskTypeRecord } from '@/lib/dailyTaskConfig';
 
 /** Promotion goals for Credit Tasks. These reuse the existing `tasks` table
  *  (task_type column) — no new task system is introduced. */
@@ -28,6 +29,20 @@ export const CREDIT_TASK_GOALS: CreditTaskGoal[] = [
   { key: 'website_visit',    label: 'Website Visits',     hint: 'Users visit your website or landing page',    icon: Globe,        categoryKey: 'website_visit', youtube: false, urlLabel: 'Website URL' },
   { key: 'app_promo',        label: 'App & Sign-up Promo',hint: 'Users install your app or sign up via link',  icon: Smartphone,   categoryKey: 'app_promo',     youtube: false, urlLabel: 'App store or sign-up URL' },
 ];
+
+export function goalFromDailyTaskType(typeRecord: DailyTaskTypeRecord): CreditTaskGoal {
+  const staticMatch = CREDIT_TASK_GOALS.find((g) => g.key === typeRecord.key);
+  return {
+    key: typeRecord.key,
+    label: typeRecord.label,
+    hint: typeRecord.hint || staticMatch?.hint || 'Promotional community task',
+    icon: staticMatch?.icon || resolveDailyTaskIcon(typeRecord.icon_name),
+    categoryKey: typeRecord.category_key,
+    youtube: typeRecord.is_youtube,
+    timed: typeRecord.is_timed,
+    urlLabel: typeRecord.url_label || staticMatch?.urlLabel || 'Destination link',
+  };
+}
 
 export const findGoal = (key?: string | null) =>
   CREDIT_TASK_GOALS.find(g => g.key === key) || null;

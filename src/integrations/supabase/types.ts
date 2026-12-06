@@ -841,6 +841,109 @@ export type Database = {
         }
         Relationships: []
       }
+      daily_task_categories: {
+        Row: {
+          color_theme: string
+          created_at: string
+          description: string
+          display_order: number
+          icon_name: string
+          is_enabled: boolean
+          is_system: boolean
+          key: string
+          label: string
+          short_label: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          color_theme?: string
+          created_at?: string
+          description?: string
+          display_order?: number
+          icon_name?: string
+          is_enabled?: boolean
+          is_system?: boolean
+          key: string
+          label: string
+          short_label: string
+          updated_at?: string
+        }
+        Update: {
+          color_theme?: string
+          created_at?: string
+          description?: string
+          display_order?: number
+          icon_name?: string
+          is_enabled?: boolean
+          is_system?: boolean
+          key?: string
+          label?: string
+          short_label?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      daily_task_types: {
+        Row: {
+          category_key: string
+          created_at: string
+          display_order: number
+          hint: string
+          icon_name: string
+          is_enabled: boolean
+          is_system: boolean
+          is_timed: boolean
+          is_youtube: boolean
+          key: string
+          label: string
+          show_in_creator: boolean
+          updated_at: string
+          url_label: string
+        }
+        ComputedFields: never
+        Insert: {
+          category_key: string
+          created_at?: string
+          display_order?: number
+          hint?: string
+          icon_name?: string
+          is_enabled?: boolean
+          is_system?: boolean
+          is_timed?: boolean
+          is_youtube?: boolean
+          key: string
+          label: string
+          show_in_creator?: boolean
+          updated_at?: string
+          url_label?: string
+        }
+        Update: {
+          category_key?: string
+          created_at?: string
+          display_order?: number
+          hint?: string
+          icon_name?: string
+          is_enabled?: boolean
+          is_system?: boolean
+          is_timed?: boolean
+          is_youtube?: boolean
+          key?: string
+          label?: string
+          show_in_creator?: boolean
+          updated_at?: string
+          url_label?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "daily_task_types_category_key_fkey"
+            columns: ["category_key"]
+            isOneToOne: false
+            referencedRelation: "daily_task_categories"
+            referencedColumns: ["key"]
+          },
+        ]
+      }
       eco_redemptions: {
         Row: {
           created_at: string

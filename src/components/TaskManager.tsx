@@ -10,11 +10,14 @@ import {
   ClipboardList, Plus, Trash2, Edit3, ExternalLink,
   Coins, Users, CheckCircle2, Play, Pause, Eye,
   Share2, Image as ImageIcon, Search, RefreshCw, Loader2,
-  AlertCircle, MapPin
+  AlertCircle, MapPin, SlidersHorizontal
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import DailyTaskStateTargetSelector from "@/components/tasks/DailyTaskStateTargetSelector";
+import AdminDailyTaskTypeCategoryManager from "@/components/admin/AdminDailyTaskTypeCategoryManager";
+import { useDailyTaskConfig } from "@/hooks/useDailyTaskConfig";
+import { getTaskCategoryMeta, resolveTaskCategory } from "@/lib/taskCategories";
 import {
   formatTaskTargetBadge,
   getEffectiveTaskTargeting,
@@ -44,11 +47,21 @@ interface CreditTask {
 const CREDIT_PRESETS = [5, 10, 15, 20, 50, 100];
 
 const TaskManager = () => {
+  const dailyTaskConfig = useDailyTaskConfig();
+  const {
+    categories: liveCategories,
+    taskTypes: liveTaskTypes,
+    isTypeAllowedForCreation,
+    findTaskTypeMeta,
+  } = dailyTaskConfig;
+
+  const [activeTab, setActiveTab] = useState<'catalogue' | 'types_categories'>('catalogue');
   const [tasks, setTasks] = useState<CreditTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'paused'>('all');
-  const [typeFilter, setTypeFilter] = useState<'all' | 'share' | 'video'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [typeFilter, setTypeFilter] = useState<string>('all');
 
   // Create form state
   const [showCreateCard, setShowCreateCard] = useState(false);
@@ -58,7 +71,7 @@ const TaskManager = () => {
     title: '',
     description: '',
     reward_credits: '5',
-    task_type: 'share' as 'share' | 'video',
+    task_type: 'share',
     share_url: '',
     flyer_url: '',
     max_completions: '100',
@@ -153,6 +166,12 @@ const TaskManager = () => {
     });
     if (!targetConfig.valid) {
       toast.error(targetConfig.error || "Please select valid target state(s)");
+      return;
+    }
+
+    const availability = isTypeAllowedForCreation(newTask.task_type);
+    if (!availability.allowed) {
+      toast.error(availability.reason || "Selected task type is currently disabled.");
       return;
     }
 
@@ -298,13 +317,27 @@ const TaskManager = () => {
       statusFilter === 'active' ? t.is_active !== false :
       t.is_active === false;
 
+    const resolvedCat = resolveTaskCategory(t, liveTaskTypes, liveCategories);
+    const matchesCategory = categoryFilter === 'all' || resolvedCat === categoryFilter;
+
+    const normType = String(t.task_type || 'share').trim().toLowerCase();
     const matchesType =
       typeFilter === 'all' ? true :
-      typeFilter === 'share' ? (t.task_type === 'share' || !t.task_type) :
-      (t.task_type === 'video' || t.task_type === 'youtube');
+      normType === typeFilter;
 
-    return matchesSearch && matchesStatus && matchesType;
+    return matchesSearch && matchesStatus && matchesCategory && matchesType;
   });
+
+  const adminCreatableTypes = liveTaskTypes.filter((t) => {
+    const parentCat = liveCategories.find((c) => c.key === t.category_key);
+    return t.is_enabled && (parentCat ? parentCat.is_enabled : true);
+  });
+
+  useEffect(() => {
+    if (adminCreatableTypes.length > 0 && !adminCreatableTypes.some((t) => t.key === newTask.task_type)) {
+      setNewTask((prev) => ({ ...prev, task_type: adminCreatableTypes[0].key }));
+    }
+  }, [adminCreatableTypes, newTask.task_type]);
 
   return (
     <div className="space-y-4 sm:space-y-6 px-2 sm:px-4 py-2 sm:py-4 max-w-full overflow-hidden">
@@ -313,33 +346,80 @@ const TaskManager = () => {
         <div className="min-w-0">
           <h2 className="text-lg sm:text-xl font-black text-foreground flex items-center gap-2 flex-wrap">
             <ClipboardList className="h-5 w-5 sm:h-6 sm:w-6 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>Credit Task Management</span>
+            <span>Daily &amp; Credit Task Management</span>
           </h2>
           <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed break-words">
-            Admin console for managing community reward tasks. Users complete tasks to earn GGD Credits.
+            Manage community Daily Tasks, enable or disable task types, and configure discovery categories.
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap shrink-0">
           <Button
             variant="outline"
             size="sm"
-            onClick={fetchTasks}
+            onClick={() => {
+              fetchTasks();
+              void dailyTaskConfig.refresh();
+            }}
             disabled={loading}
             className="rounded-xl h-8 sm:h-9 text-xs font-semibold px-2.5 sm:px-3"
           >
             <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
-          <Button
-            size="sm"
-            onClick={() => setShowCreateCard(!showCreateCard)}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl h-8 sm:h-9 text-xs font-bold shadow-md px-3 sm:px-4"
-          >
-            <Plus className="h-3.5 w-3.5 mr-1" />
-            {showCreateCard ? 'Close Form' : 'New Credit Task'}
-          </Button>
+          {activeTab === 'catalogue' && (
+            <Button
+              size="sm"
+              onClick={() => setShowCreateCard(!showCreateCard)}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl h-8 sm:h-9 text-xs font-bold shadow-md px-3 sm:px-4"
+            >
+              <Plus className="h-3.5 w-3.5 mr-1" />
+              {showCreateCard ? 'Close Form' : 'New Credit Task'}
+            </Button>
+          )}
         </div>
       </div>
+
+      {/* Sub-Tabs: Existing Tasks Catalogue vs Task Types & Categories */}
+      <div className="flex items-center gap-2 bg-secondary/50 p-1 rounded-2xl w-full sm:w-fit">
+        <button
+          type="button"
+          onClick={() => setActiveTab('catalogue')}
+          className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition ${
+            activeTab === 'catalogue'
+              ? 'bg-background text-foreground shadow-xs'
+              : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <ClipboardList className="h-3.5 w-3.5" />
+          Tasks Catalogue ({totalTasks})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('types_categories')}
+          className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition ${
+            activeTab === 'types_categories'
+              ? 'bg-background text-foreground shadow-xs'
+              : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5 text-orange-500" />
+          Types &amp; Categories ({liveTaskTypes.length})
+        </button>
+      </div>
+
+      {activeTab === 'types_categories' ? (
+        <AdminDailyTaskTypeCategoryManager
+          tasks={tasks}
+          config={dailyTaskConfig}
+          onInspectTasks={({ categoryKey, typeKey }) => {
+            setCategoryFilter(categoryKey || 'all');
+            setTypeFilter(typeKey || 'all');
+            setStatusFilter('all');
+            setActiveTab('catalogue');
+          }}
+        />
+      ) : (
+        <>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
@@ -402,24 +482,24 @@ const TaskManager = () => {
 
                 <div>
                   <Label className="text-xs font-bold text-foreground">Task Type</Label>
-                  <div className="grid grid-cols-2 gap-2 mt-1">
-                    <Button
-                      type="button"
-                      variant={newTask.task_type === 'share' ? 'default' : 'outline'}
-                      onClick={() => setNewTask({ ...newTask, task_type: 'share' })}
-                      className={`h-9 text-xs rounded-xl ${newTask.task_type === 'share' ? 'bg-emerald-600 text-white font-bold' : ''}`}
-                    >
-                      <Share2 className="h-3.5 w-3.5 mr-1.5" /> 📢 Share Task
-                    </Button>
-                    <Button
-                      type="button"
-                      variant={newTask.task_type === 'video' ? 'default' : 'outline'}
-                      onClick={() => setNewTask({ ...newTask, task_type: 'video' })}
-                      className={`h-9 text-xs rounded-xl ${newTask.task_type === 'video' ? 'bg-red-600 text-white font-bold' : ''}`}
-                    >
-                      <Eye className="h-3.5 w-3.5 mr-1.5" /> ▶️ Video / Watch
-                    </Button>
-                  </div>
+                  <select
+                    value={newTask.task_type}
+                    onChange={(e) => setNewTask({ ...newTask, task_type: e.target.value })}
+                    className="w-full h-10 rounded-xl border border-input bg-background px-3 text-xs font-semibold mt-1"
+                  >
+                    {adminCreatableTypes.length === 0 ? (
+                      <option value="">No enabled task types available</option>
+                    ) : (
+                      adminCreatableTypes.map((t) => {
+                        const cat = liveCategories.find((c) => c.key === t.category_key);
+                        return (
+                          <option key={t.key} value={t.key}>
+                            {t.label} ({cat?.label || t.category_key})
+                          </option>
+                        );
+                      })
+                    )}
+                  </select>
                 </div>
 
                 <div>
@@ -632,36 +712,34 @@ const TaskManager = () => {
             </button>
           </div>
 
-          {/* Type Filter */}
-          <div className="flex items-center bg-secondary/50 p-0.5 rounded-xl text-xs flex-wrap">
-            <button
-              type="button"
-              onClick={() => setTypeFilter('all')}
-              className={`px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg font-bold transition text-[10px] sm:text-[11px] ${
-                typeFilter === 'all' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground'
-              }`}
-            >
-              All
-            </button>
-            <button
-              type="button"
-              onClick={() => setTypeFilter('share')}
-              className={`px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg font-bold transition text-[10px] sm:text-[11px] ${
-                typeFilter === 'share' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground'
-              }`}
-            >
-              📢 Share
-            </button>
-            <button
-              type="button"
-              onClick={() => setTypeFilter('video')}
-              className={`px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg font-bold transition text-[10px] sm:text-[11px] ${
-                typeFilter === 'video' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground'
-              }`}
-            >
-              ▶️ Video
-            </button>
-          </div>
+          {/* Category & Type Filters */}
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            aria-label="Filter by Daily Task Category"
+            className="h-8 sm:h-9 rounded-xl border border-input bg-background px-2.5 text-xs font-semibold"
+          >
+            <option value="all">All Categories</option>
+            {liveCategories.map((c) => (
+              <option key={c.key} value={c.key}>
+                {c.label}{!c.is_enabled ? ' (Disabled)' : ''}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            aria-label="Filter by Daily Task Type"
+            className="h-8 sm:h-9 rounded-xl border border-input bg-background px-2.5 text-xs font-semibold"
+          >
+            <option value="all">All Task Types</option>
+            {liveTaskTypes.map((t) => (
+              <option key={t.key} value={t.key}>
+                {t.label}{!t.is_enabled ? ' (Disabled)' : ''}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -683,7 +761,9 @@ const TaskManager = () => {
         <div className="space-y-3">
           {filteredTasks.map(task => {
             const isActive = task.is_active !== false;
-            const isVideo = task.task_type === 'video' || task.task_type === 'youtube';
+            const categoryMeta = getTaskCategoryMeta(task, liveCategories, liveTaskTypes);
+            const typeMeta = findTaskTypeMeta(task.task_type);
+            const isVideo = categoryMeta.key === 'youtube_video' || Boolean(typeMeta?.youtube);
             const completions = task.completions_count || 0;
             const max = task.max_completions || 100;
             const progressPercent = Math.min(100, Math.round((completions / max) * 100));
@@ -724,14 +804,16 @@ const TaskManager = () => {
                         <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap min-w-0">
                           <h4 className="text-xs sm:text-sm font-bold text-foreground break-words max-w-full">{task.title}</h4>
                           <Badge
-                            className={`text-[9px] font-bold border-0 shrink-0 ${
-                              isVideo
-                                ? 'bg-red-500/15 text-red-600 dark:text-red-400'
-                                : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                            }`}
+                            variant="outline"
+                            className={`text-[9px] font-bold shrink-0 ${categoryMeta.badgeClassName}`}
                           >
-                            {isVideo ? '▶️ Video' : '📢 Share'}
+                            {categoryMeta.label}
                           </Badge>
+                          {typeMeta && (
+                            <Badge variant="outline" className="text-[9px] font-semibold shrink-0">
+                              {typeMeta.label}
+                            </Badge>
+                          )}
                           <Badge
                             className={`text-[9px] font-bold border-0 shrink-0 ${
                               isActive
@@ -848,6 +930,8 @@ const TaskManager = () => {
             );
           })}
         </div>
+      )}
+        </>
       )}
 
       {/* Edit Task Modal */}
