@@ -4535,14 +4535,17 @@ async function startServer() {
       return res.status(404).send('Frontend bundle (index.html) not found in build directory. Run npm run build first.');
     });
   } else {
-    // Development mode: Mount Vite middleware with HMR attached to the HTTP server
+    // Development mode: Mount Vite middleware (disable HMR in AI Studio preview where WebSocket HMR is disabled)
+    const disableHmr = Boolean(process.env.APPLET_ID || process.env.DISABLE_HMR === 'true');
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: {
-          server: httpServer,
-        },
+        hmr: disableHmr
+          ? false
+          : {
+              server: httpServer,
+            },
       },
       appType: 'spa',
     });
