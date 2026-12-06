@@ -32,6 +32,8 @@ import { getOrCreateTaskShareUrl } from "@/lib/taskShare";
 import { formatTaskTargetBadge } from "@/lib/taskStateTargeting";
 import { recordTaskViewSafe, type PublicTaskActor } from "@/lib/taskAnalytics";
 import { TaskCreatorIdentityChip } from "@/components/tasks/TaskCreatorIdentityChip";
+import { getTaskCategoryMeta } from "@/lib/taskCategories";
+import { findGoal } from "@/components/feed/creditTaskGoals";
 
 export type AcceptedTaskStatus = "in_progress" | "submitted" | "rejected" | "completed";
 
@@ -85,20 +87,19 @@ const WORKSTATION_STEPS = [
 
 const getCategoryMeta = (task: any) => {
   if (task?.is_official) {
-    return { label: "Official Campaign", className: "bg-orange-500/15 text-orange-400 border-orange-500/30" };
+    return {
+      label: "Official Campaign",
+      subLabel: null as string | null,
+      className: "bg-orange-500/15 text-orange-400 border-orange-500/30",
+    };
   }
-  switch (task?.task_type) {
-    case "flyer_link":
-      return { label: "Flyer & Link", className: "bg-blue-500/15 text-blue-400 border-blue-500/30" };
-    case "description":
-      return { label: "Copy & Post", className: "bg-purple-500/15 text-purple-400 border-purple-500/30" };
-    case "youtube":
-      return { label: "YouTube Promo", className: "bg-red-500/15 text-red-400 border-red-500/30" };
-    case "social":
-      return { label: "Social Boost", className: "bg-amber-500/15 text-amber-400 border-amber-500/30" };
-    default:
-      return { label: "Full Promo", className: "bg-orange-500/15 text-orange-400 border-orange-500/30" };
-  }
+  const cat = getTaskCategoryMeta(task);
+  const goal = findGoal(task?.task_type);
+  return {
+    label: cat.label,
+    subLabel: goal && goal.label !== cat.label ? goal.label : null,
+    className: cat.badgeClassName,
+  };
 };
 
 export const TaskWorkstationModal: React.FC<TaskWorkstationModalProps> = ({
@@ -277,6 +278,11 @@ export const TaskWorkstationModal: React.FC<TaskWorkstationModalProps> = ({
             <Badge variant="outline" className={`text-[10px] font-semibold px-2 py-0.5 ${category.className}`}>
               {category.label}
             </Badge>
+            {category.subLabel && (
+              <Badge variant="outline" className="text-[10px] font-medium px-2 py-0.5 bg-muted/50 text-muted-foreground border-border">
+                {category.subLabel}
+              </Badge>
+            )}
             <Badge
               variant="outline"
               title={targetBadge.fullList}

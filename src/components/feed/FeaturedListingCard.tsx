@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Sparkles, Store, ArrowRight } from 'lucide-react';
+import ExpandablePostText from './ExpandablePostText';
 
 interface Props { listing: any }
 
@@ -32,16 +33,27 @@ const FeaturedListingCard: React.FC<Props> = ({ listing }) => {
           {listing.image_url && (
             <img loading="lazy" src={listing.image_url} alt={listing.title} className="w-full max-h-[420px] object-cover" />
           )}
-          <div className="px-3 py-2">
+          <div className="px-3 pt-2">
             <p className="font-bold text-[14px] leading-snug">{listing.title}</p>
-            {listing.description && (
-              <p className="text-[13px] text-muted-foreground line-clamp-2 mt-0.5">{listing.description}</p>
-            )}
-            {listing.price != null && (
-              <p className="text-[15px] font-black text-orange-600 mt-1">₦{Number(listing.price).toLocaleString()}</p>
-            )}
           </div>
         </Link>
+        <div className="px-3 pb-2">
+          {listing.description && (
+            <ExpandablePostText
+              key={`listing-${listing.id}`}
+              itemKey={`listing-${listing.id}`}
+              text={listing.description}
+              maxChars={180}
+              maxLines={3}
+              className="text-[13px] text-muted-foreground mt-0.5 whitespace-pre-wrap break-words leading-snug"
+            />
+          )}
+          {listing.price != null && (
+            <Link to={href} className="inline-block">
+              <p className="text-[15px] font-black text-orange-600 mt-1">₦{Number(listing.price).toLocaleString()}</p>
+            </Link>
+          )}
+        </div>
 
         <div className="p-3 pt-0">
           <Button asChild className="w-full h-11 rounded-xl bg-gradient-to-r from-yellow-500 to-amber-600 font-bold">

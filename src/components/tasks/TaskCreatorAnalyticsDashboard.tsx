@@ -40,6 +40,7 @@ import {
 import { callRpc } from '@/lib/supabaseRpc';
 import { supabase } from '@/integrations/supabase/client';
 import { formatTaskTargetBadge } from '@/lib/taskStateTargeting';
+import { getTaskCategoryMeta } from '@/lib/taskCategories';
 import {
   computeClickBreakdown,
   computeFunnelMetrics,
@@ -1016,6 +1017,8 @@ export const TaskCreatorAnalyticsDashboard: React.FC<TaskCreatorAnalyticsDashboa
           {taskRows.map((row) => {
             const targetBadge = formatTaskTargetBadge(row);
             const activeSelected = selectedTaskId === row.task_id;
+            const categoryMeta = getTaskCategoryMeta(row);
+            const CategoryIcon = categoryMeta.icon;
             return (
               <button
                 key={row.task_id}
@@ -1026,7 +1029,11 @@ export const TaskCreatorAnalyticsDashboard: React.FC<TaskCreatorAnalyticsDashboa
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
+                  <div className="min-w-0 space-y-1">
+                    <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-md border ${categoryMeta.badgeClassName}`}>
+                      <CategoryIcon className="h-2.5 w-2.5 shrink-0" />
+                      {categoryMeta.label}
+                    </span>
                     <p className="text-xs font-bold text-foreground line-clamp-2">{row.title}</p>
                     <p className="text-[10.5px] text-muted-foreground mt-0.5">
                       {row.is_active ? 'Active' : 'Paused/Closed'} · {targetBadge.label}
@@ -1086,6 +1093,8 @@ export const TaskCreatorAnalyticsDashboard: React.FC<TaskCreatorAnalyticsDashboa
             <tbody className="divide-y divide-border tabular-nums">
               {taskRows.map((row) => {
                 const activeSelected = selectedTaskId === row.task_id;
+                const categoryMeta = getTaskCategoryMeta(row);
+                const CategoryIcon = categoryMeta.icon;
                 return (
                   <tr
                     key={row.task_id}
@@ -1095,6 +1104,12 @@ export const TaskCreatorAnalyticsDashboard: React.FC<TaskCreatorAnalyticsDashboa
                     }`}
                   >
                     <td className="px-4 py-3 max-w-[260px]">
+                      <div className="flex items-center gap-1.5 mb-0.5">
+                        <span className={`inline-flex items-center gap-1 text-[9.5px] font-semibold px-1.5 py-0.5 rounded-md border ${categoryMeta.badgeClassName}`}>
+                          <CategoryIcon className="h-2.5 w-2.5 shrink-0" />
+                          {categoryMeta.label}
+                        </span>
+                      </div>
                       <p className="font-bold text-foreground truncate">{row.title}</p>
                       <p className="text-[10.5px] text-muted-foreground">
                         {row.is_active ? 'Active' : 'Paused/Closed'} ·{' '}

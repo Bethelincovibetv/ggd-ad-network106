@@ -40,7 +40,8 @@ import { formatTaskTargetBadge } from "@/lib/taskStateTargeting";
 import { fetchPublicTaskActors, type PublicTaskActor } from "@/lib/taskAnalytics";
 import TaskCreatorIdentityChip from "@/components/tasks/TaskCreatorIdentityChip";
 import TaskCreatorAnalyticsDashboard from "@/components/tasks/TaskCreatorAnalyticsDashboard";
-import { getTaskSpotsRemaining } from "@/lib/taskWorkflow";
+import { getTaskSpotsRemaining, isYouTubeCreditTask } from "@/lib/taskWorkflow";
+import { getTaskCategoryMeta } from "@/lib/taskCategories";
 
 interface TaskCreatorManagerProps {
   createdTasks: any[];
@@ -205,9 +206,9 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
             status: "approved",
             autoApproved: false,
             proofUrl: null,
-            proofText: task?.task_type === "youtube" ? "Completed YouTube engagement verification" : "Direct task completion",
+            proofText: isYouTubeCreditTask(task) ? "Completed YouTube engagement verification" : "Direct task completion",
             rejectionReason: null,
-            platformUsed: task?.task_type === "youtube" ? "youtube" : null,
+            platformUsed: isYouTubeCreditTask(task) ? "youtube" : null,
             createdAt: c.created_at,
             reviewedAt: c.created_at,
             expiresAt: null,
@@ -632,6 +633,8 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
               const doneCount = Number(task.completions_count || 0);
               const spotsLeft = getTaskSpotsRemaining(task);
               const pct = maxComp > 0 ? Math.min(100, Math.round((doneCount / maxComp) * 100)) : 0;
+              const categoryMeta = getTaskCategoryMeta(task);
+              const CategoryIcon = categoryMeta.icon;
 
               return (
                 <div
@@ -651,6 +654,12 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                        <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-md border ${categoryMeta.badgeClassName}`}>
+                          <CategoryIcon className="h-2.5 w-2.5 shrink-0" />
+                          {categoryMeta.label}
+                        </span>
+                      </div>
                       <p className="text-xs sm:text-sm font-bold text-foreground leading-snug line-clamp-2">
                         {task.title}
                       </p>
@@ -724,7 +733,17 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
                 </span>
               </div>
 
-              <div className="space-y-1">
+              <div className="space-y-1.5">
+                {(() => {
+                  const selectedCat = getTaskCategoryMeta(selectedTask);
+                  const SelectedCatIcon = selectedCat.icon;
+                  return (
+                    <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${selectedCat.badgeClassName}`}>
+                      <SelectedCatIcon className="h-3 w-3 shrink-0" />
+                      {selectedCat.label}
+                    </span>
+                  );
+                })()}
                 <h3 className="text-sm sm:text-base font-bold text-foreground leading-snug">
                   {selectedTask.title}
                 </h3>

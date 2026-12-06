@@ -4,6 +4,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Megaphone, ExternalLink, Share2 } from 'lucide-react';
 import AnimatedBannerCreative from '@/components/AnimatedBannerCreative';
+import ExpandablePostText from './ExpandablePostText';
 
 interface Props { ad: any; currentUserId?: string | null }
 
@@ -56,7 +57,16 @@ const SponsoredAdCard: React.FC<Props> = ({ ad }) => {
           </div>
         </div>
         {ad.description && (
-          <p className="px-3 pb-2 text-[14px] leading-snug whitespace-pre-wrap break-words">{ad.description}</p>
+          <div className="px-3 pb-2">
+            <ExpandablePostText
+              key={`ad-${ad.id}`}
+              itemKey={`ad-${ad.id}`}
+              text={ad.description}
+              maxChars={200}
+              maxLines={3}
+              className="text-[14px] leading-snug whitespace-pre-wrap break-words"
+            />
+          </div>
         )}
         {(ad.image_url || hasAnimatedCreative) && (
           <div

@@ -13,6 +13,7 @@ import { computeSafeCreditDeduction, safeNonNegativeInt } from '@/lib/taskWorkfl
 import DailyTaskStateTargetSelector from '@/components/tasks/DailyTaskStateTargetSelector';
 import { resolveTaskTargetConfig, type TaskTargetScope } from '@/lib/taskStateTargeting';
 import { createOrBindTaskShortLink } from '@/lib/taskAnalytics';
+import { getTaskCategoryMeta } from '@/lib/taskCategories';
 
 export interface CreditTaskPrefill {
   title?: string;
@@ -107,7 +108,10 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
   const submit = async () => {
     if (!requireActivation('create credit task adverts')) return;
     if (!title.trim()) { toast.error('Give your task a title'); return; }
-    if (goal === 'flyer_link' && !url.trim()) { toast.error('Destination link is required'); return; }
+    if ((goal === 'flyer_link' || goal === 'website_visit' || goal === 'app_promo') && !url.trim()) {
+      toast.error('Destination link is required');
+      return;
+    }
     if (goal === 'description' && !description.trim()) { toast.error('Description / copy text is required'); return; }
     if (goal.startsWith('youtube') && !url.trim()) { toast.error('YouTube URL is required'); return; }
     const targetConfig = resolveTaskTargetConfig({
@@ -204,6 +208,7 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
               {CREDIT_TASK_GOALS.map(g => {
                 const Icon = g.icon;
                 const on = goal === g.key;
+                const catMeta = getTaskCategoryMeta(g.categoryKey);
                 return (
                   <button
                     key={g.key}
@@ -217,6 +222,9 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
                     <span className="min-w-0">
                       <span className="block text-[12px] font-bold leading-tight">{g.label}</span>
                       <span className="block text-[10px] text-muted-foreground leading-tight">{g.hint}</span>
+                      <span className={`inline-block mt-1 text-[9px] font-semibold px-1.5 py-0.5 rounded border ${catMeta.badgeClassName}`}>
+                        {catMeta.label}
+                      </span>
                     </span>
                   </button>
                 );

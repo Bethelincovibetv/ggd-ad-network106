@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { CommunityBlogPostData } from '@/types/blog';
 import BlogArticleReaderModal from './BlogArticleReaderModal';
 import { recordPostView, formatViewsCount } from '@/lib/postViews';
+import ExpandablePostText from './ExpandablePostText';
 
 interface BlogFeedCardProps {
   post: any;
@@ -227,9 +228,15 @@ export const BlogFeedCard: React.FC<BlogFeedCardProps> = ({
 
             {/* Subtitle / Lead Hook */}
             {blog.subtitle && (
-              <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed italic line-clamp-2">
-                "{blog.subtitle}"
-              </p>
+              <ExpandablePostText
+                key={`${post.id}-subtitle`}
+                itemKey={`${post.id}-subtitle`}
+                text={`"${blog.subtitle}"`}
+                maxChars={180}
+                maxLines={3}
+                className="text-xs sm:text-sm text-muted-foreground leading-relaxed italic whitespace-pre-wrap break-words"
+                buttonClassName="mt-1 inline-flex items-center text-xs font-bold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
+              />
             )}
 
             {/* First section teaser quote */}
@@ -241,9 +248,15 @@ export const BlogFeedCard: React.FC<BlogFeedCardProps> = ({
                 <p className="text-xs font-bold text-foreground">
                   {firstSection.heading || 'Key Highlight'}
                 </p>
-                <p className="text-xs text-muted-foreground line-clamp-2 mt-1">
-                  {firstSection.content}
-                </p>
+                <ExpandablePostText
+                  key={`${post.id}-section`}
+                  itemKey={`${post.id}-section`}
+                  text={firstSection.content}
+                  maxChars={220}
+                  maxLines={3}
+                  className="text-xs text-muted-foreground mt-1 whitespace-pre-wrap break-words leading-relaxed"
+                  buttonClassName="mt-1 inline-flex items-center text-[11px] font-bold text-purple-600 dark:text-purple-400 hover:underline cursor-pointer"
+                />
               </div>
             )}
 

@@ -73,7 +73,7 @@ import {
   safeNonNegativeInt,
   saveAcceptedTasksToStorage,
 } from '@/lib/taskWorkflow';
-import { formatTaskTargetBadge, isUserEligibleForTaskByState } from '@/lib/taskStateTargeting';
+import { formatTaskTargetBadge, isUserEligibleForTaskByState, normalizeTaskStateName } from '@/lib/taskStateTargeting';
 import TaskCreatorIdentityChip from '@/components/tasks/TaskCreatorIdentityChip';
 import TaskViewBeacon from '@/components/tasks/TaskViewBeacon';
 import {
@@ -82,8 +82,18 @@ import {
   recordTaskViewSafe,
   type PublicTaskActor,
 } from '@/lib/taskAnalytics';
+import ExpandablePostText from '@/components/feed/ExpandablePostText';
+import {
+  buildFilteredCommunityFeed,
+  paginateFeedEntries,
+  type FeedFilterMode,
+} from '@/lib/communityFeedEngine';
+import { getTaskCategoryMeta } from '@/lib/taskCategories';
+import { isBannerAdvert, isBannerExpired } from '@/lib/bannerAds';
 
-type FeedFilter = 'all' | 'tasks' | 'featured' | 'products' | 'sponsored' | 'ads' | 'promotions' | 'blogs';
+type FeedFilter = FeedFilterMode;
+const FEED_PAGE_SIZE = 12;
+const POSTS_BATCH_SIZE = 30;
 
 /** Required watch seconds parsed from the task description, default 30s. */
 const requiredWatchSeconds = (task: any) => {
@@ -247,19 +257,25 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [editingPost, setEditingPost] = useState<any | null>(null);
+  const [mixSeed, setMixSeed] = useState<number>(() => Math.floor(Date.now() % 1000000) || 2026);
+  const [visibleCount, setVisibleCount] = useState<number>(FEED_PAGE_SIZE);
+  const [postsOffset, setPostsOffset] = useState<number>(0);
+  const [hasMorePosts, setHasMorePosts] = useState<boolean>(true);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
 
   const canBlog = isEnabled('blog_creator');
 
   const feedFilters = useMemo(() => [
-    { key: 'all' as FeedFilter, label: 'All Posts' },
-    ...(canBlog ? [{ key: 'blogs' as FeedFilter, label: '📰 Blog Articles' }] : []),
-    { key: 'tasks' as FeedFilter, label: 'Credit Tasks' },
-    { key: 'featured' as FeedFilter, label: 'Featured Listings' },
+    { key: 'all' as FeedFilter, label: 'All' },
+    { key: 'posts' as FeedFilter, label: 'Posts' },
+    { key: 'tasks' as FeedFilter, label: 'Tasks' },
+    { key: 'ads' as FeedFilter, label: 'Ads' },
+    ...(canBlog ? [{ key: 'blogs' as FeedFilter, label: '📰 Blogs' }] : []),
+    { key: 'featured' as FeedFilter, label: 'Featured' },
     { key: 'products' as FeedFilter, label: 'Products' },
-    { key: 'sponsored' as FeedFilter, label: 'Sponsored Posts' },
-    { key: 'ads' as FeedFilter, label: 'Banner Adverts' },
-    { key: 'promotions' as FeedFilter, label: 'Business Promotions' },
+    { key: 'promotions' as FeedFilter, label: 'Promotions' },
   ], [canBlog]);
 
   useEffect(() => {
@@ -390,8 +406,8 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
       .eq('is_active', true)
       .eq('approved', true)
       .order('created_at', { ascending: false })
-      .limit(15);
-    const live = (data || []).filter((a: any) => !a.expires_at || new Date(a.expires_at) > new Date());
+      .limit(20);
+    const live = (data || []).filter((a: any) => isBannerAdvert(a) && !isBannerExpired(a));
     setBannerAds(live);
   };
 
@@ -697,13 +713,23 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
     }
   };
 
-  const loadFeed = async (userId?: string) => {
-    setLoading(true);
+  const loadFeed = async (userId?: string, append = false) => {
+    if (append) {
+      setLoadingMore(true);
+    } else {
+      setLoading(true);
+      setVisibleCount(FEED_PAGE_SIZE);
+      setMixSeed((prev) => (prev + 7919) % 1000000);
+    }
+
+    const from = append ? postsOffset : 0;
+    const to = from + POSTS_BATCH_SIZE - 1;
+
     const { data: rawPosts } = await supabase
       .from('community_posts')
       .select('*')
       .order('created_at', { ascending: false })
-      .limit(50);
+      .range(from, to);
 
     const list = rawPosts || [];
     const ids = list.map(p => p.id);
@@ -740,8 +766,27 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
       };
     });
 
-    setPosts(enriched);
-    setLoading(false);
+    if (append) {
+      setPosts((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        const next = [...prev];
+        for (const item of enriched) {
+          if (!seen.has(item.id)) {
+            seen.add(item.id);
+            next.push(item);
+          }
+        }
+        return next;
+      });
+      setPostsOffset(from + list.length);
+      setLoadingMore(false);
+    } else {
+      setPosts(enriched);
+      setPostsOffset(list.length);
+      setLoading(false);
+    }
+
+    setHasMorePosts(list.length === POSTS_BATCH_SIZE);
     if (ids.length > 0) {
       fetchPostViewsBatch(ids);
     }
@@ -877,38 +922,84 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
 
   const visibleAds = useMemo(() => {
     if (activeTag) return [];
+    const userStateNorm = normalizeTaskStateName(me?.profile?.state);
+    const eligibleAds = bannerAds.filter((a) => {
+      if (!isBannerAdvert(a) || isBannerExpired(a)) return false;
+      const rawTarget = String(a?.target_state || '').trim();
+      if (!rawTarget || /^(all|all nigeria|nigeria|nationwide)$/i.test(rawTarget)) {
+        return true;
+      }
+      const adStateNorm = normalizeTaskStateName(rawTarget);
+      if (!adStateNorm) return true;
+      return Boolean(userStateNorm && userStateNorm === adStateNorm);
+    });
     const q = filterQuery.trim().toLowerCase();
-    if (!q) return bannerAds;
-    return bannerAds.filter(a =>
+    if (!q) return eligibleAds;
+    return eligibleAds.filter(a =>
       (a.title || '').toLowerCase().includes(q) || (a.description || '').toLowerCase().includes(q));
-  }, [bannerAds, filterQuery, activeTag]);
+  }, [bannerAds, filterQuery, activeTag, me?.profile?.state]);
 
-  // Merged chronological feed: community posts + credit tasks + featured
-  // listings + sponsored banner adverts, filtered by the active feed tab.
+  // Naturally interleaved "All" feed or strict single-type filtered feed.
   const feedItems = useMemo(() => {
-    const wantPosts = feedFilter === 'all';
-    const wantBlogsOnly = feedFilter === 'blogs';
-    const wantTasks = feedFilter === 'all' || feedFilter === 'tasks' || feedFilter === 'promotions';
-    const wantListings =
-      feedFilter === 'all' || feedFilter === 'featured' || feedFilter === 'products' || feedFilter === 'promotions';
-    const wantAds = feedFilter === 'all' || feedFilter === 'sponsored' || feedFilter === 'ads';
+    return buildFilteredCommunityFeed({
+      posts: visiblePosts,
+      tasks: visibleTasks,
+      listings: visibleListings,
+      ads: visibleAds,
+      filter: feedFilter,
+      seed: mixSeed,
+      isBlogPost: (p) => parseBlogPost(p?.content) !== null,
+    });
+  }, [visiblePosts, visibleTasks, visibleListings, visibleAds, feedFilter, mixSeed]);
 
-    const listings = feedFilter === 'products'
-      ? visibleListings.filter(l => (l.listing_type || 'product') === 'product')
-      : visibleListings;
+  useEffect(() => {
+    setVisibleCount(FEED_PAGE_SIZE);
+  }, [feedFilter, filterQuery, activeTag]);
 
-    const postsToInclude = wantBlogsOnly
-      ? visiblePosts.filter(p => parseBlogPost(p.content) !== null)
-      : (wantPosts ? visiblePosts : []);
+  const paginatedFeed = useMemo(
+    () => paginateFeedEntries(feedItems, visibleCount),
+    [feedItems, visibleCount],
+  );
 
-    const items: { kind: 'post' | 'task' | 'listing' | 'ad'; created_at: string; data: any }[] = [
-      ...postsToInclude.map(p => ({ kind: 'post' as const, created_at: p.created_at, data: p })),
-      ...(wantTasks ? visibleTasks.map(t => ({ kind: 'task' as const, created_at: t.created_at, data: t })) : []),
-      ...(wantListings ? listings.map(l => ({ kind: 'listing' as const, created_at: l.created_at, data: l })) : []),
-      ...(wantAds ? visibleAds.map(a => ({ kind: 'ad' as const, created_at: a.created_at, data: a })) : []),
-    ];
-    return items.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  }, [visiblePosts, visibleTasks, visibleListings, visibleAds, feedFilter]);
+  const canFetchMorePosts =
+    hasMorePosts &&
+    !activeTag &&
+    !filterQuery.trim() &&
+    (feedFilter === 'all' || feedFilter === 'posts' || feedFilter === 'blogs');
+
+  const canLoadMore = paginatedFeed.hasMore || canFetchMorePosts;
+
+  const handleLoadMore = async () => {
+    if (loading || loadingMore) return;
+    if (paginatedFeed.hasMore) {
+      setVisibleCount((prev) => prev + FEED_PAGE_SIZE);
+      if (paginatedFeed.remainingCount <= FEED_PAGE_SIZE && canFetchMorePosts) {
+        await loadFeed(me?.id, true);
+      }
+      return;
+    }
+    if (canFetchMorePosts) {
+      await loadFeed(me?.id, true);
+      setVisibleCount((prev) => prev + FEED_PAGE_SIZE);
+    }
+  };
+
+  useEffect(() => {
+    const node = loadMoreSentinelRef.current;
+    if (!node || !canLoadMore || loading || loadingMore) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          handleLoadMore();
+        }
+      },
+      { rootMargin: '240px 0px' },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  });
 
   const myAvatar = me?.profile?.business_logo_url || me?.profile?.avatar_url;
   const myName = me?.profile?.business_name || me?.profile?.display_name || 'You';
@@ -1348,95 +1439,122 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
       {/* Feed */}
       {loading ? (
         <div className="text-center py-12"><Loader2 className="h-6 w-6 animate-spin mx-auto text-orange-500" /></div>
-      ) : feedItems.length === 0 ? (
+      ) : paginatedFeed.visible.length === 0 ? (
         <Card className="border-0 shadow-sm">
           <CardContent className="p-8 text-center text-muted-foreground text-sm">
-            {filterQuery || activeTag ? 'No posts match your search.' : 'No posts yet. Be the first to share!'}
+            {filterQuery || activeTag
+              ? 'No posts match your search.'
+              : feedFilter === 'tasks'
+              ? 'No eligible Daily Tasks right now.'
+              : feedFilter === 'ads' || feedFilter === 'sponsored'
+              ? 'No active sponsored adverts right now.'
+              : 'No posts yet. Be the first to share!'}
           </CardContent>
         </Card>
       ) : (
-        feedItems.map(item => item.kind === 'listing' ? (
-          <FeaturedListingCard key={`listing-${item.data.id}`} listing={item.data} />
-        ) : item.kind === 'ad' ? (
-          <SponsoredAdCard key={`ad-${item.data.id}`} ad={item.data} currentUserId={me?.id || null} />
-        ) : item.kind === 'post' ? (
-          (() => {
-            const blogData = parseBlogPost(item.data.content);
-            if (blogData) {
+        <>
+          {paginatedFeed.visible.map(item => item.kind === 'listing' ? (
+            <FeaturedListingCard key={`listing-${item.data.id}`} listing={item.data} />
+          ) : item.kind === 'ad' ? (
+            <SponsoredAdCard key={`ad-${item.data.id}`} ad={item.data} currentUserId={me?.id || null} />
+          ) : item.kind === 'post' ? (
+            (() => {
+              const blogData = parseBlogPost(item.data.content);
+              if (blogData) {
+                return (
+                  <BlogFeedCard
+                    key={`post-${item.data.id}`}
+                    post={item.data}
+                    blog={blogData}
+                    currentUserId={me?.id || null}
+                    isAdmin={isAdmin}
+                    onReact={react}
+                    onDelete={deletePost}
+                    onEdit={(p) => setEditingPost(p)}
+                    onPromote={(p) => {
+                      setTaskPrefill({
+                        title: (blogData.title || 'Promote my blog').slice(0, 80),
+                        description: blogData.subtitle || blogData.title || '',
+                        url: '',
+                        flyer_url: blogData.cover_image || p.image_url || null,
+                        goal: 'share',
+                      });
+                      setTaskComposerOpen(true);
+                    }}
+                    timeAgoStr={timeAgo(item.data.created_at)}
+                  />
+                );
+              }
               return (
-                <BlogFeedCard
-                  key={item.data.id}
+                <PostCard
+                  key={`post-${item.data.id}`}
                   post={item.data}
-                  blog={blogData}
                   currentUserId={me?.id || null}
                   isAdmin={isAdmin}
+                  currentUserCredits={credits}
+                  currentUserName={myName}
+                  currentUserAvatar={myAvatar}
+                  onCreditsUpdated={(newBal) => updateCreditsBalance(newBal)}
+                  onNavigateToFunding={() => onNavigate?.('funding')}
                   onReact={react}
                   onDelete={deletePost}
                   onEdit={(p) => setEditingPost(p)}
+                  onTagClick={(t) => { setActiveTag(t); setFilterQuery(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                  onImageOpen={(url) => setLightboxUrl(url)}
                   onPromote={(p) => {
                     setTaskPrefill({
-                      title: (blogData.title || 'Promote my blog').slice(0, 80),
-                      description: blogData.subtitle || blogData.title || '',
-                      url: '',
-                      flyer_url: blogData.cover_image || p.image_url || null,
-                      goal: 'share',
+                      title: (p.content || 'Promote my post').slice(0, 80),
+                      description: p.content || '',
+                      url: p.link_url || p.video_url || '',
+                      flyer_url: p.image_url || null,
+                      goal: p.video_url ? 'youtube_views' : p.link_url ? 'website_visit' : 'share',
                     });
                     setTaskComposerOpen(true);
                   }}
-                  timeAgoStr={timeAgo(item.data.created_at)}
                 />
               );
-            }
-            return (
-              <PostCard
-                key={item.data.id}
-                post={item.data}
-                currentUserId={me?.id || null}
-                isAdmin={isAdmin}
-                currentUserCredits={credits}
-                currentUserName={myName}
-                currentUserAvatar={myAvatar}
-                onCreditsUpdated={(newBal) => updateCreditsBalance(newBal)}
-                onNavigateToFunding={() => onNavigate?.('funding')}
-                onReact={react}
-                onDelete={deletePost}
-                onEdit={(p) => setEditingPost(p)}
-                onTagClick={(t) => { setActiveTag(t); setFilterQuery(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                onImageOpen={(url) => setLightboxUrl(url)}
-                onPromote={(p) => {
-                  setTaskPrefill({
-                    title: (p.content || 'Promote my post').slice(0, 80),
-                    description: p.content || '',
-                    url: p.link_url || p.video_url || '',
-                    flyer_url: p.image_url || null,
-                    goal: p.video_url ? 'youtube_views' : p.link_url ? 'website_visit' : 'share',
-                  });
-                  setTaskComposerOpen(true);
-                }}
-              />
-            );
-          })()
-        ) : (
-          <TaskFeedCard
-            key={`task-${item.data.id}`}
-            task={item.data}
-            creatorActor={creatorActors[item.data.creator_id] || null}
-            currentUserId={me?.id || null}
-            completed={completedTaskIds.includes(item.data.id) || myProofs[item.data.id]?.status === 'approved'}
-            completedAtIso={completedAtMap[item.data.id] || myProofs[item.data.id]?.reviewedAt || null}
-            proofInfo={myProofs[item.data.id]}
-            acceptedRecord={acceptedTasks[item.data.id]}
-            exchangeRate={exchangeRate}
-            claimingYt={claimingYtTaskId === item.data.id}
-            onAccept={acceptTask}
-            onOpenWorkstation={(t) => setWorkstationTask(t)}
-            onOpenSubmitProof={(t) => {
-              if (!requireActivation('submit credit task proofs')) return;
-              setProofTask(t);
-            }}
-            onNativeYouTubeComplete={(t) => completeYouTubeTask(t, false)}
-          />
-        ))
+            })()
+          ) : (
+            <TaskFeedCard
+              key={`task-${item.data.id}`}
+              task={item.data}
+              creatorActor={creatorActors[item.data.creator_id] || null}
+              currentUserId={me?.id || null}
+              completed={completedTaskIds.includes(item.data.id) || myProofs[item.data.id]?.status === 'approved'}
+              completedAtIso={completedAtMap[item.data.id] || myProofs[item.data.id]?.reviewedAt || null}
+              proofInfo={myProofs[item.data.id]}
+              acceptedRecord={acceptedTasks[item.data.id]}
+              exchangeRate={exchangeRate}
+              claimingYt={claimingYtTaskId === item.data.id}
+              onAccept={acceptTask}
+              onOpenWorkstation={(t) => setWorkstationTask(t)}
+              onOpenSubmitProof={(t) => {
+                if (!requireActivation('submit credit task proofs')) return;
+                setProofTask(t);
+              }}
+              onNativeYouTubeComplete={(t) => completeYouTubeTask(t, false)}
+            />
+          ))}
+
+          {canLoadMore && (
+            <div ref={loadMoreSentinelRef} className="pt-2 pb-4 flex justify-center">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleLoadMore}
+                disabled={loadingMore}
+                className="rounded-full h-10 px-6 text-xs font-bold border-border/80 bg-card hover:bg-muted"
+              >
+                {loadingMore ? (
+                  <><Loader2 className="h-3.5 w-3.5 mr-2 animate-spin text-orange-500" /> Loading more…</>
+                ) : (
+                  <>Load more feed items</>
+                )}
+              </Button>
+            </div>
+          )}
+        </>
       )}
 
       {/* Inline Credit Task creation from the feed */}
@@ -1697,6 +1815,8 @@ const TaskFeedCard: React.FC<TaskFeedCardProps> = ({
   const vid = task.share_url ? youtubeId(task.share_url) : null;
   const isYouTubeTask = isYouTubeCreditTask(task);
   const goal = findGoal(task.task_type);
+  const categoryMeta = getTaskCategoryMeta(task);
+  const CategoryIcon = categoryMeta.icon;
   const needSecs = requiredWatchSeconds(task);
   const [eligible, setEligible] = React.useState(false);
   const [copiedText, setCopiedText] = React.useState(false);
@@ -1785,13 +1905,19 @@ const TaskFeedCard: React.FC<TaskFeedCardProps> = ({
               <span className="text-[9px] font-black px-2 py-0.5 rounded-full bg-green-500/15 text-green-600 dark:text-green-400 shrink-0">
                 EARN CREDITS
               </span>
+              <span
+                className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border inline-flex items-center gap-1 shrink-0 ${categoryMeta.badgeClassName}`}
+              >
+                <CategoryIcon className="h-2.5 w-2.5 shrink-0" />
+                {categoryMeta.label}
+              </span>
             </div>
             <div className="flex items-center flex-wrap gap-2 mt-1 text-[11px] text-muted-foreground tabular-nums">
               <span>{timeAgo(task.created_at)}</span>
               <span className="font-bold text-emerald-600 dark:text-emerald-400">
                 +{rewardCredits} cr (₦{rewardNaira.toLocaleString()})
               </span>
-              {goal && <span>· {goal.label}</span>}
+              {goal && goal.label !== categoryMeta.label && <span>· {goal.label}</span>}
               {(() => {
                 const targetBadge = formatTaskTargetBadge(task);
                 return (
@@ -1834,9 +1960,14 @@ const TaskFeedCard: React.FC<TaskFeedCardProps> = ({
         {/* Description / Ad Copy */}
         {task.description && (
           <div className="mx-3.5 mb-2.5 bg-muted/40 rounded-xl p-2.5 border border-border/40 space-y-1.5">
-            <p className="text-[12.5px] whitespace-pre-wrap break-words leading-snug text-foreground">
-              {task.description}
-            </p>
+            <ExpandablePostText
+              key={`task-desc-${task.id}`}
+              itemKey={`task-desc-${task.id}`}
+              text={task.description}
+              maxChars={220}
+              maxLines={4}
+              className="text-[12.5px] whitespace-pre-wrap break-words leading-snug text-foreground"
+            />
             <div className="flex items-center justify-between pt-1 border-t border-border/30">
               <span className="text-[9.5px] text-muted-foreground">Promotion text copy</span>
               <Button
@@ -2410,15 +2541,32 @@ const PostCard: React.FC<PostCardProps> = ({
             className={`mx-3 mb-2 rounded-xl flex items-center justify-center min-h-[180px] p-5 ${template.isAnimated ? 'animated-post-bg' : ''}`}
             style={{ background: template.background }}
           >
-            <p className={`text-center font-extrabold text-lg sm:text-xl leading-snug whitespace-pre-wrap break-words ${template.textColor}`}>
-              {post.content && <RichContent text={post.content} onTagClick={onTagClick} />}
-            </p>
+            {post.content && (
+              <ExpandablePostText
+                key={`tpl-${post.id}`}
+                itemKey={`tpl-${post.id}`}
+                text={post.content}
+                maxChars={180}
+                maxLines={4}
+                className={`text-center font-extrabold text-lg sm:text-xl leading-snug whitespace-pre-wrap break-words ${template.textColor}`}
+                buttonClassName={`mt-2 mx-auto block text-xs font-black underline underline-offset-2 opacity-90 hover:opacity-100 cursor-pointer ${template.textColor}`}
+                renderText={(visibleText) => <RichContent text={visibleText} onTagClick={onTagClick} />}
+              />
+            )}
           </div>
         ) : (
           post.content && (
-            <p className="px-3 pb-2 text-[14px] whitespace-pre-wrap break-words leading-snug">
-              <RichContent text={post.content} onTagClick={onTagClick} />
-            </p>
+            <div className="px-3 pb-2">
+              <ExpandablePostText
+                key={`post-${post.id}`}
+                itemKey={`post-${post.id}`}
+                text={post.content}
+                maxChars={260}
+                maxLines={4}
+                className="text-[14px] whitespace-pre-wrap break-words leading-snug"
+                renderText={(visibleText) => <RichContent text={visibleText} onTagClick={onTagClick} />}
+              />
+            </div>
           )
         )}
 

@@ -31,6 +31,16 @@ import { parseDailyTaskRewardResult } from '@/lib/dailyTaskRewards';
 import DailyTaskStateTargetSelector from '@/components/tasks/DailyTaskStateTargetSelector';
 import TaskCreatorIdentityChip from '@/components/tasks/TaskCreatorIdentityChip';
 import TaskViewBeacon from '@/components/tasks/TaskViewBeacon';
+import ExpandablePostText from '@/components/feed/ExpandablePostText';
+import {
+  ALL_TASKS_CATEGORY_META,
+  TASK_CATEGORIES,
+  computeTaskCategoryCounts,
+  filterTasksByCategory,
+  getTaskCategoryMeta,
+  isTaskExpired,
+  type TaskCategoryKey,
+} from '@/lib/taskCategories';
 import {
   acceptTaskInDatabase,
   createOrBindTaskShortLink,
@@ -68,7 +78,7 @@ interface TaskListProps {
   onNavigate?: (tab: string) => void;
 }
 
-type TaskType = 'flyer_link' | 'description' | 'share' | 'youtube' | 'social';
+type TaskType = string;
 
 const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
   const { isEnabled } = useFeatureToggles();
@@ -97,6 +107,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
   const [acceptedTasks, setAcceptedTasks] = useState<Record<string, AcceptedTaskRecord>>({});
   const [workstationTask, setWorkstationTask] = useState<any | null>(null);
   const [activeSection, setActiveSection] = useState<TaskFilterSection>('all');
+  const [selectedCategory, setSelectedCategory] = useState<TaskCategoryKey>('all');
   const [selectedManageTaskId, setSelectedManageTaskId] = useState<string | null>(null);
   const [creatorPendingCount, setCreatorPendingCount] = useState<number>(0);
   const [showTaskWithdrawal, setShowTaskWithdrawal] = useState<boolean>(false);
@@ -433,6 +444,8 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       if (!newTask.share_url.trim()) { toast.error("Destination share link is required"); return; }
     } else if (selectedTaskType === 'description') {
       if (!newTask.description.trim()) { toast.error("Please provide the marketing text / description copy"); return; }
+    } else if (selectedTaskType === 'website_visit' || selectedTaskType === 'app_promo') {
+      if (!newTask.share_url.trim()) { toast.error("Destination link is required"); return; }
     } else if (isYtGoalType) {
       if (!newTask.share_url.trim()) { toast.error("YouTube URL required"); return; }
     }
@@ -469,7 +482,11 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       .eq('user_id', user.id);
     if (creditError) { toast.error("Failed to deduct credits"); return; }
 
-    const secs = goalMeta?.timed ? Math.max(5, safeNonNegativeInt(newTask.watch_seconds, 30)) : 0;
+    const secs = isYtGoalType
+      ? Math.max(5, safeNonNegativeInt(ytRequiredWatchSeconds, safeNonNegativeInt(newTask.watch_seconds, 30)))
+      : goalMeta?.timed
+      ? Math.max(5, safeNonNegativeInt(newTask.watch_seconds, 30))
+      : 0;
     const fullDescription = [newTask.description?.trim(), secs ? `⏱ Watch at least ${secs} seconds to earn.` : '']
       .filter(Boolean).join('\n');
 
@@ -717,6 +734,8 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     createdTasks,
     displayedTasks,
     performanceStats,
+    categoryCounts,
+    sectionTotalCount,
   } = useMemo(() => {
     const taskMap = new Map<string, any>();
     tasks.forEach((t) => {
@@ -767,7 +786,10 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
         uncompletedTasks.push(task);
         return;
       }
-      if (task.is_active) {
+
+      const spotsRemaining = getTaskSpotsRemaining(task);
+      const hasSpots = spotsRemaining === null || spotsRemaining > 0;
+      if (task.is_active !== false && task.funded !== false && !isTaskExpired(task) && hasSpots) {
         availableTasks.push(task);
       }
     });
@@ -800,15 +822,15 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       creatorPendingReviewCount: creatorPendingCount,
     };
 
-    let filtered: any[] = [];
+    let sectionBaseTasks: any[] = [];
     if (activeSection === 'uncompleted') {
-      filtered = uncompletedTasks;
+      sectionBaseTasks = uncompletedTasks;
     } else if (activeSection === 'pending_review') {
-      filtered = pendingReviewTasks;
+      sectionBaseTasks = pendingReviewTasks;
     } else if (activeSection === 'completed') {
-      filtered = completedTasks;
+      sectionBaseTasks = completedTasks;
     } else {
-      filtered = [
+      sectionBaseTasks = [
         ...ownerTasks,
         ...uncompletedTasks,
         ...pendingReviewTasks,
@@ -817,12 +839,17 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       ];
     }
 
+    const counts = computeTaskCategoryCounts(sectionBaseTasks);
+    const categoryFiltered = filterTasksByCategory(sectionBaseTasks, selectedCategory);
+
     return {
       createdTasks: ownerTasks,
-      displayedTasks: filtered,
+      displayedTasks: categoryFiltered,
       performanceStats: stats,
+      categoryCounts: counts,
+      sectionTotalCount: sectionBaseTasks.length,
     };
-  }, [tasks, historyTasks, completions, completedAtMap, myProofs, acceptedTasks, uid, userProfileState, activeSection, creatorPendingCount]);
+  }, [tasks, historyTasks, completions, completedAtMap, myProofs, acceptedTasks, uid, userProfileState, activeSection, selectedCategory, creatorPendingCount]);
 
   // Resolve deep-linked task management requests (from URL params, localStorage, or runtime notification click)
   const applyManageTarget = (target: { taskId?: string | null; taskTitle?: string | null }) => {
@@ -990,6 +1017,92 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
         onSelectSection={setActiveSection}
       />
 
+      {/* Category Filter Bar for Daily Task Discovery */}
+      {activeSection !== 'manage' && (
+        <div className="space-y-2" aria-label="Filter Daily Tasks by category">
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1 sm:flex-wrap sm:overflow-visible">
+            {(() => {
+              const AllIcon = ALL_TASKS_CATEGORY_META.icon;
+              const isAllActive = selectedCategory === 'all';
+              return (
+                <button
+                  type="button"
+                  aria-pressed={isAllActive}
+                  onClick={() => setSelectedCategory('all')}
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all min-h-[36px] ${
+                    isAllActive
+                      ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white border-transparent shadow-sm shadow-orange-500/20'
+                      : 'bg-card hover:bg-muted/60 text-foreground border-border/70'
+                  }`}
+                >
+                  <AllIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{ALL_TASKS_CATEGORY_META.label}</span>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.2 rounded-md tabular-nums ${
+                      isAllActive ? 'bg-white/20 text-white' : 'bg-muted text-muted-foreground'
+                    }`}
+                  >
+                    {categoryCounts.all}
+                  </span>
+                </button>
+              );
+            })()}
+
+            {TASK_CATEGORIES.map((cat) => {
+              const CatIcon = cat.icon;
+              const isActive = selectedCategory === cat.key;
+              const count = categoryCounts[cat.key] || 0;
+              return (
+                <button
+                  key={cat.key}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => setSelectedCategory(isActive ? 'all' : cat.key)}
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all min-h-[36px] ${
+                    isActive
+                      ? `${cat.chipActiveClassName} shadow-sm`
+                      : 'bg-card hover:bg-muted/60 text-foreground border-border/70'
+                  }`}
+                >
+                  <CatIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{cat.label}</span>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.2 rounded-md tabular-nums ${
+                      isActive ? 'bg-white/20 text-white' : 'bg-muted text-muted-foreground'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {selectedCategory !== 'all' && (() => {
+            const activeMeta = getTaskCategoryMeta(selectedCategory);
+            const ActiveIcon = activeMeta.icon;
+            return (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/30 px-3 py-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <ActiveIcon className="h-3.5 w-3.5 text-orange-500 shrink-0" />
+                  <span className="font-semibold text-foreground truncate">
+                    Showing {displayedTasks.length} {activeMeta.label} task{displayedTasks.length === 1 ? '' : 's'}
+                    {sectionTotalCount > displayedTasks.length ? ` of ${sectionTotalCount}` : ''}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory('all')}
+                  className="text-[11px] font-bold text-orange-500 hover:underline shrink-0"
+                >
+                  Clear filter
+                </button>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
       {/* Task Creation Modal Pop-up */}
       <Dialog open={showCreate} onOpenChange={(open) => { setShowCreate(open); if (!open) { setSelectedTaskType(null); setTargetScope('all'); setTargetStates([]); } }}>
         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl p-5 border border-orange-500/30 bg-card shadow-2xl">
@@ -1000,7 +1113,8 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
                 {selectedTaskType ? (
                   selectedTaskType === 'flyer_link' ? 'Create Main Flyer & Link Task' :
                   selectedTaskType === 'description' ? 'Create Description & Copy Task' :
-                  (selectedTaskType === 'youtube' || String(selectedTaskType).startsWith('youtube')) ? 'Create YouTube Video Task' :
+                  isYouTubeGoal(selectedTaskType) ? `Create ${findGoal(selectedTaskType)?.label || 'YouTube Video'} Task` :
+                  findGoal(selectedTaskType) ? `Create ${findGoal(selectedTaskType)!.label} Task` :
                   'Create Full Promo Campaign'
                 ) : 'Create Community Credit Task'}
               </DialogTitle>
@@ -1022,6 +1136,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
                 {CREDIT_TASK_GOALS.map((g) => {
                   const Icon = g.icon;
                   const isYt = g.youtube;
+                  const catMeta = getTaskCategoryMeta(g.categoryKey);
                   return (
                     <Card
                       key={g.key}
@@ -1030,7 +1145,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
                           ? 'border-red-500/30 hover:border-red-500/60 bg-gradient-to-br from-red-500/5 to-transparent'
                           : 'border-border/80 hover:border-orange-500/60 bg-gradient-to-br from-card to-muted/20'
                       }`}
-                      onClick={() => setSelectedTaskType(g.key as any)}
+                      onClick={() => setSelectedTaskType(g.key)}
                     >
                       <CardContent className="p-3.5 flex items-start gap-3">
                         <div className={`h-11 w-11 rounded-xl flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${
@@ -1041,7 +1156,9 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <h4 className="text-xs font-bold text-foreground">{g.label}</h4>
-                            {isYt && <span className="text-[8px] font-bold bg-red-500/15 text-red-500 px-1.5 py-0.5 rounded-full">YOUTUBE</span>}
+                            <span className={`text-[8.5px] font-bold px-1.5 py-0.5 rounded-full border ${catMeta.badgeClassName}`}>
+                              {catMeta.shortLabel}
+                            </span>
                           </div>
                           <p className="text-[10.5px] text-muted-foreground mt-0.5 leading-tight">{g.hint}</p>
                           <div className="flex items-center gap-2 mt-1 text-[9.5px] text-muted-foreground">
@@ -1063,14 +1180,21 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
           )}
 
           {/* Create Task Form — Same Flow for all options */}
-          {selectedTaskType && (
+          {selectedTaskType && (() => {
+            const isYtSelected = isYouTubeGoal(selectedTaskType);
+            const selectedGoalMeta = findGoal(selectedTaskType);
+            const selectedCatMeta = getTaskCategoryMeta({ task_type: selectedTaskType });
+            const SelectedCatIcon = selectedCatMeta.icon;
+            return (
         <Card className={`border overflow-hidden animate-in fade-in slide-in-from-right-4 duration-300 ${
-          selectedTaskType === 'flyer_link'
+          selectedTaskType === 'flyer_link' || selectedTaskType === 'website_visit'
             ? 'border-blue-500/30 bg-gradient-to-b from-blue-500/5 to-transparent'
             : selectedTaskType === 'description'
             ? 'border-purple-500/30 bg-gradient-to-b from-purple-500/5 to-transparent'
-            : selectedTaskType === 'youtube'
+            : isYtSelected
             ? 'border-red-500/30 bg-gradient-to-b from-red-500/5 to-transparent'
+            : selectedTaskType === 'app_promo'
+            ? 'border-emerald-500/30 bg-gradient-to-b from-emerald-500/5 to-transparent'
             : 'border-orange-500/30 bg-gradient-to-b from-orange-500/5 to-transparent'
         }`}>
           <CardContent className="p-4 space-y-4">
@@ -1080,10 +1204,10 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
                   <><ImageIcon className="h-4 w-4 text-blue-500" />Create Main Flyer & Link Task</>
                 ) : selectedTaskType === 'description' ? (
                   <><FileText className="h-4 w-4 text-purple-500" />Create Description & Text Copy Task</>
-                ) : selectedTaskType === 'youtube' ? (
-                  <><YouTubeLogo className="h-4 w-4" />Create YouTube Video Task</>
+                ) : isYtSelected ? (
+                  <><YouTubeLogo className="h-4 w-4" />{selectedGoalMeta?.label || 'Create YouTube Video Task'}</>
                 ) : (
-                  <><Share2 className="h-4 w-4 text-orange-500" />Create Full Promo Campaign</>
+                  <><SelectedCatIcon className="h-4 w-4 text-orange-500" />{selectedGoalMeta ? `Create ${selectedGoalMeta.label} Task` : 'Create Full Promo Campaign'}</>
                 )}
               </h3>
               <div className="flex items-center gap-1">
@@ -1098,20 +1222,22 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
 
             {/* Credit wallet info */}
             <div className={`flex items-center gap-2 rounded-xl px-3 py-2.5 ${
-              selectedTaskType === 'flyer_link'
+              selectedTaskType === 'flyer_link' || selectedTaskType === 'website_visit'
                 ? 'bg-blue-500/10'
                 : selectedTaskType === 'description'
                 ? 'bg-purple-500/10'
-                : selectedTaskType === 'youtube'
+                : isYtSelected
                 ? 'bg-red-500/10'
+                : selectedTaskType === 'app_promo'
+                ? 'bg-emerald-500/10'
                 : 'bg-orange-500/10'
             }`}>
               <Wallet className={`h-4 w-4 ${
-                selectedTaskType === 'flyer_link' ? 'text-blue-500' : selectedTaskType === 'description' ? 'text-purple-500' : selectedTaskType === 'youtube' ? 'text-red-500' : 'text-orange-500'
+                selectedTaskType === 'flyer_link' || selectedTaskType === 'website_visit' ? 'text-blue-500' : selectedTaskType === 'description' ? 'text-purple-500' : isYtSelected ? 'text-red-500' : selectedTaskType === 'app_promo' ? 'text-emerald-500' : 'text-orange-500'
               }`} />
               <span className="text-xs text-muted-foreground">Your balance:</span>
               <span className={`text-sm font-bold ${
-                selectedTaskType === 'flyer_link' ? 'text-blue-500' : selectedTaskType === 'description' ? 'text-purple-500' : selectedTaskType === 'youtube' ? 'text-red-500' : 'text-orange-500'
+                selectedTaskType === 'flyer_link' || selectedTaskType === 'website_visit' ? 'text-blue-500' : selectedTaskType === 'description' ? 'text-purple-500' : isYtSelected ? 'text-red-500' : selectedTaskType === 'app_promo' ? 'text-emerald-500' : 'text-orange-500'
               }`}>{credits} credits</span>
             </div>
 
@@ -1122,7 +1248,9 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
                 placeholder={
                   selectedTaskType === 'flyer_link' ? 'e.g., Share 50% Off Promo Flyer on WhatsApp & Facebook' :
                   selectedTaskType === 'description' ? 'e.g., Copy & Post New App Launch Caption' :
-                  selectedTaskType === 'youtube' ? 'e.g., Watch GGD Product Demo Video' :
+                  selectedTaskType === 'website_visit' ? 'e.g., Visit Our New Storefront & Screenshot Landing Page' :
+                  selectedTaskType === 'app_promo' ? 'e.g., Download & Sign Up on Our Mobile App' :
+                  isYtSelected ? 'e.g., Watch GGD Product Demo Video' :
                   'e.g., Share Special Offer on Social Media'
                 }
                 value={newTask.title}
@@ -1132,7 +1260,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
             </div>
 
             {/* Flyer / Image Upload */}
-            {(selectedTaskType === 'flyer_link' || selectedTaskType === 'share' || selectedTaskType === 'description') && (
+            {!isYtSelected && (
               <div>
                 <Label className="text-[10px] text-muted-foreground mb-1 block font-semibold uppercase tracking-wider">
                   {selectedTaskType === 'flyer_link' ? 'Main Promotional Flyer * (Required)' :
@@ -1189,7 +1317,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
             </div>
 
             {/* YouTube Boost Creator Enhancements */}
-            {selectedTaskType === 'youtube' && (
+            {isYtSelected && (
               <div className="space-y-3 bg-red-500/5 border border-red-500/20 rounded-2xl p-3">
                 <div className="flex items-center gap-3">
                   <img
@@ -1248,7 +1376,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
                 <Label className="text-[10px] text-muted-foreground mb-1 block font-semibold uppercase tracking-wider">Credits/Person</Label>
                 <div className="relative">
                   <Coins className={`absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 ${
-                    selectedTaskType === 'flyer_link' ? 'text-blue-500' : selectedTaskType === 'description' ? 'text-purple-500' : selectedTaskType === 'youtube' ? 'text-red-500' : 'text-orange-500'
+                    selectedTaskType === 'flyer_link' || selectedTaskType === 'website_visit' ? 'text-blue-500' : selectedTaskType === 'description' ? 'text-purple-500' : isYtSelected ? 'text-red-500' : selectedTaskType === 'app_promo' ? 'text-emerald-500' : 'text-orange-500'
                   }`} />
                   <Input
                     type="number"
@@ -1276,17 +1404,17 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
 
               <div>
                 <Label className="text-[10px] text-muted-foreground mb-1 block font-semibold uppercase tracking-wider">
-                  {selectedTaskType === 'youtube' ? 'YouTube URL *' : selectedTaskType === 'description' ? 'Destination Link (Optional)' : 'Destination Link *'}
+                  {isYtSelected ? 'YouTube URL *' : selectedTaskType === 'description' ? 'Destination Link (Optional)' : 'Destination Link *'}
                 </Label>
-                {selectedTaskType !== 'youtube' && (
+                {!isYtSelected && (
                   <div className="flex gap-1 mb-1">
                     <button type="button" onClick={() => setShareLinkMode('manual')} className={`flex-1 text-[9px] py-0.5 rounded-md font-semibold ${shareLinkMode === 'manual' ? 'bg-orange-500 text-white' : 'bg-muted text-muted-foreground'}`}>URL</button>
                     <button type="button" onClick={() => setShareLinkMode('smart')} className={`flex-1 text-[9px] py-0.5 rounded-md font-semibold ${shareLinkMode === 'smart' ? 'bg-orange-500 text-white' : 'bg-muted text-muted-foreground'}`}>Smart Links</button>
                   </div>
                 )}
-                {shareLinkMode === 'manual' || selectedTaskType === 'youtube' ? (
+                {shareLinkMode === 'manual' || isYtSelected ? (
                   <Input
-                    placeholder={selectedTaskType === 'youtube' ? 'https://youtube.com/watch?v=...' : 'https://...'}
+                    placeholder={isYtSelected ? 'https://youtube.com/watch?v=...' : 'https://...'}
                     value={newTask.share_url}
                     onChange={e => setNewTask({ ...newTask, share_url: e.target.value })}
                     className="h-11 text-sm rounded-2xl border-border/40 bg-muted/30"
@@ -1308,7 +1436,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
               </div>
             </div>
 
-            {selectedTaskType !== 'youtube' && shareLinkMode === 'manual' && (
+            {!isYtSelected && shareLinkMode === 'manual' && (
               <label className="flex items-start gap-2.5 rounded-xl border border-border/60 bg-muted/30 px-3 py-2.5 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -1339,9 +1467,10 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
 
             {/* Cost Summary */}
             <div className={`rounded-xl px-3 py-2.5 border ${
-              selectedTaskType === 'flyer_link' ? 'bg-blue-500/5 border-blue-500/20' :
+              selectedTaskType === 'flyer_link' || selectedTaskType === 'website_visit' ? 'bg-blue-500/5 border-blue-500/20' :
               selectedTaskType === 'description' ? 'bg-purple-500/5 border-purple-500/20' :
-              selectedTaskType === 'youtube' ? 'bg-red-500/5 border-red-500/20' :
+              isYtSelected ? 'bg-red-500/5 border-red-500/20' :
+              selectedTaskType === 'app_promo' ? 'bg-emerald-500/5 border-emerald-500/20' :
               'bg-orange-500/5 border-orange-500/20'
             }`}>
               <div className="flex justify-between items-center text-xs">
@@ -1356,9 +1485,10 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
               <div className="flex justify-between items-center text-sm">
                 <span className="font-bold text-foreground">Total Cost</span>
                 <span className={`font-black ${
-                  selectedTaskType === 'flyer_link' ? 'text-blue-600' :
+                  selectedTaskType === 'flyer_link' || selectedTaskType === 'website_visit' ? 'text-blue-600' :
                   selectedTaskType === 'description' ? 'text-purple-600' :
-                  selectedTaskType === 'youtube' ? 'text-red-600' :
+                  isYtSelected ? 'text-red-600' :
+                  selectedTaskType === 'app_promo' ? 'text-emerald-600' :
                   'text-orange-600'
                 }`}>{totalCost} credits</span>
               </div>
@@ -1375,12 +1505,14 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
               onClick={createTask}
               disabled={totalCost > credits || uploadingFlyer}
               className={`w-full text-white text-sm h-12 rounded-2xl font-bold shadow-lg transition-all ${
-                selectedTaskType === 'flyer_link'
+                selectedTaskType === 'flyer_link' || selectedTaskType === 'website_visit'
                   ? 'bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 shadow-blue-500/25'
                   : selectedTaskType === 'description'
                   ? 'bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-600 hover:to-pink-700 shadow-purple-500/25'
-                  : selectedTaskType === 'youtube'
+                  : isYtSelected
                   ? 'bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 shadow-red-500/25'
+                  : selectedTaskType === 'app_promo'
+                  ? 'bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 shadow-emerald-500/25'
                   : 'bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-600 hover:to-red-700 shadow-orange-500/25'
               }`}
             >
@@ -1390,7 +1522,8 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
             </Button>
           </CardContent>
         </Card>
-      )}
+            );
+          })()}
         </DialogContent>
       </Dialog>
 
@@ -1698,10 +1831,10 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
           const isPendingReview = !completed && proofStatus === 'pending';
           const isRejected = !completed && proofStatus === 'rejected';
           const isInProgress = !completed && !isPendingReview && !isRejected && acceptedRecord?.status === 'in_progress';
-          const isFlyerLink = task.task_type === 'flyer_link';
-          const isDescription = task.task_type === 'description';
-          const isYouTube = task.task_type === 'youtube' || task.task_type?.startsWith('youtube');
-          const isPremium = task.task_type === 'social';
+          const categoryMeta = getTaskCategoryMeta(task);
+          const CategoryIcon = categoryMeta.icon;
+          const goalMeta = findGoal(task.task_type);
+          const isYouTube = categoryMeta.key === 'youtube_video';
           const isVerifying = verifyingTaskId === task.id;
           const spotsLeft = getTaskSpotsRemaining(task);
           const isOwner = !!uid && task.creator_id === uid;
@@ -1715,10 +1848,10 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
               isRejected ? 'border-red-500/40' :
               isInProgress ? 'border-amber-500/40' :
               isPendingReview ? 'border-amber-500/35' :
-              isFlyerLink ? 'border-blue-500/20' :
-              isDescription ? 'border-purple-500/20' :
-              isYouTube ? 'border-red-500/20' :
-              isPremium ? 'border-purple-500/20' : ''
+              categoryMeta.key === 'website_visit' ? 'border-blue-500/20' :
+              categoryMeta.key === 'content_copy' ? 'border-purple-500/20' :
+              categoryMeta.key === 'youtube_video' ? 'border-red-500/20' :
+              categoryMeta.key === 'app_promo' ? 'border-emerald-500/20' : ''
             }`}>
               <CardContent className="p-3.5 space-y-3">
                 <TaskViewBeacon taskId={task.id} disabled={isOwner} />
@@ -1739,29 +1872,34 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
                         ? 'bg-red-500/15'
                         : isInProgress || isPendingReview
                         ? 'bg-amber-500/15'
-                        : isFlyerLink
+                        : categoryMeta.key === 'website_visit'
                         ? 'bg-blue-500/15'
-                        : isDescription
+                        : categoryMeta.key === 'content_copy'
                         ? 'bg-purple-500/15'
-                        : isYouTube
+                        : categoryMeta.key === 'youtube_video'
                         ? 'bg-red-500/15'
+                        : categoryMeta.key === 'app_promo'
+                        ? 'bg-emerald-500/15'
                         : 'bg-gradient-to-br from-orange-500/20 to-amber-600/20'
                   }`}>
                     {completed ? <CheckCircle className="h-4 w-4 text-emerald-500" /> :
                      isRejected ? <AlertCircle className="h-4 w-4 text-red-500" /> :
                      isInProgress || isPendingReview ? <Briefcase className="h-4 w-4 text-amber-500" /> :
-                     isFlyerLink ? <ImageIcon className="h-4 w-4 text-blue-500" /> :
-                     isDescription ? <FileText className="h-4 w-4 text-purple-500" /> :
                      isYouTube ? <YouTubeLogo className="h-4 w-4" /> :
-                     <Gift className="h-4 w-4 text-orange-500" />}
+                     <CategoryIcon className="h-4 w-4 text-orange-500" />}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <p className="text-xs sm:text-sm font-bold text-foreground leading-tight break-words">{task.title}</p>
-                      {isFlyerLink && <span className="text-[9px] font-bold bg-blue-500/15 text-blue-500 px-1.5 py-0.5 rounded-full">🖼️ FLYER & LINK</span>}
-                      {isDescription && <span className="text-[9px] font-bold bg-purple-500/15 text-purple-500 px-1.5 py-0.5 rounded-full">📝 COPY TEXT</span>}
-                      {isYouTube && <span className="text-[9px] font-bold bg-red-500/15 text-red-500 px-1.5 py-0.5 rounded-full flex items-center gap-1"><YouTubeLogo className="h-2.5 w-2.5 inline" /> YOUTUBE</span>}
-                      {task.task_type === 'share' && <span className="text-[9px] font-bold bg-orange-500/15 text-orange-500 px-1.5 py-0.5 rounded-full">🚀 FULL PROMO</span>}
+                      <span className={`text-[9.5px] font-bold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${categoryMeta.badgeClassName}`}>
+                        {isYouTube ? <YouTubeLogo className="h-2.5 w-2.5 inline shrink-0" /> : <CategoryIcon className="h-2.5 w-2.5 shrink-0" />}
+                        {categoryMeta.label}
+                      </span>
+                      {goalMeta && goalMeta.label !== categoryMeta.label && (
+                        <span className="text-[9px] font-semibold bg-muted text-muted-foreground px-1.5 py-0.5 rounded-md">
+                          {goalMeta.label}
+                        </span>
+                      )}
                       {(() => {
                         const targetBadge = formatTaskTargetBadge(task);
                         return (
@@ -1982,7 +2120,13 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
                 {/* Description Text Box with 1-Click Copy */}
                 {task.description && (
                   <div className="bg-muted/40 rounded-xl p-2.5 border border-border/40 space-y-1.5">
-                    <p className="text-[11.5px] text-foreground leading-relaxed whitespace-pre-wrap">{task.description}</p>
+                    <ExpandablePostText
+                      text={task.description}
+                      itemKey={`task-list-${task.id}`}
+                      maxChars={200}
+                      maxLines={4}
+                      className="text-[11.5px] text-foreground leading-relaxed"
+                    />
                     <div className="flex items-center justify-between pt-1 border-t border-border/30">
                       <span className="text-[9.5px] text-muted-foreground">Promotion text copy</span>
                       <Button
@@ -2045,7 +2189,30 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
         {displayedTasks.length === 0 && (
           <Card className="border border-dashed border-border bg-card/50">
             <CardContent className="text-center py-10 px-4 text-muted-foreground space-y-2.5">
-              {activeSection === 'uncompleted' ? (
+              {selectedCategory !== 'all' ? (
+                (() => {
+                  const activeCat = getTaskCategoryMeta(selectedCategory);
+                  const ActiveCatIcon = activeCat.icon;
+                  return (
+                    <>
+                      <ActiveCatIcon className="h-10 w-10 mx-auto text-orange-400/60" />
+                      <p className="text-sm font-bold text-foreground">
+                        No {activeCat.label} tasks available right now
+                      </p>
+                      <p className="text-xs max-w-xs mx-auto">
+                        Try another category or view all eligible Daily Tasks for your area.
+                      </p>
+                      <Button
+                        size="sm"
+                        onClick={() => setSelectedCategory('all')}
+                        className="mt-1 rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 text-white text-xs font-bold"
+                      >
+                        Show All Tasks
+                      </Button>
+                    </>
+                  );
+                })()
+              ) : activeSection === 'uncompleted' ? (
                 <>
                   <Briefcase className="h-10 w-10 mx-auto text-orange-400/50" />
                   <p className="text-sm font-bold text-foreground">No pending uncompleted tasks</p>
