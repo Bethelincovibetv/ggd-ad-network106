@@ -29,12 +29,14 @@ import {
   Image as ImageIcon,
   ExternalLink,
   AlertCircle,
+  MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { callRpc } from "@/lib/supabaseRpc";
 import { getOrCreateTaskShareUrl } from "@/lib/taskShare";
 import { notifyTaskStatusPush } from "@/services/pushNotificationService";
+import { formatTaskTargetBadge } from "@/lib/taskStateTargeting";
 
 interface TaskCreatorManagerProps {
   createdTasks: any[];
@@ -588,6 +590,16 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
                         <span className={task.is_active ? "text-emerald-400" : "text-muted-foreground"}>
                           {task.is_active ? "Active" : "Paused/Closed"}
                         </span>
+                        <span aria-hidden="true">·</span>
+                        <span
+                          title={formatTaskTargetBadge(task).fullList}
+                          className={`inline-flex items-center gap-0.5 font-semibold ${
+                            formatTaskTargetBadge(task).isTargeted ? "text-amber-400" : "text-muted-foreground"
+                          }`}
+                        >
+                          <MapPin className="h-2.5 w-2.5 shrink-0" />
+                          {formatTaskTargetBadge(task).label}
+                        </span>
                       </div>
                     </div>
 
@@ -650,6 +662,16 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
                   <span aria-hidden="true">·</span>
                   <span className={selectedTask.is_active ? "text-emerald-400 font-semibold" : "text-amber-400 font-semibold"}>
                     {selectedTask.is_active ? "Active" : "Paused / Completed"}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span
+                    title={formatTaskTargetBadge(selectedTask).fullList}
+                    className={`inline-flex items-center gap-1 font-semibold ${
+                      formatTaskTargetBadge(selectedTask).isTargeted ? "text-amber-400" : "text-muted-foreground"
+                    }`}
+                  >
+                    <MapPin className="h-3 w-3 shrink-0" />
+                    {formatTaskTargetBadge(selectedTask).label}
                   </span>
                 </div>
               </div>

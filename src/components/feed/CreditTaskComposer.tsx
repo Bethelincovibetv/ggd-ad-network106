@@ -10,6 +10,8 @@ import { toast } from 'sonner';
 import { CREDIT_TASK_GOALS, findGoal } from './creditTaskGoals';
 import { useActivationStatus } from '@/hooks/useActivationStatus';
 import { computeSafeCreditDeduction, safeNonNegativeInt } from '@/lib/taskWorkflow';
+import DailyTaskStateTargetSelector from '@/components/tasks/DailyTaskStateTargetSelector';
+import { resolveTaskTargetConfig, type TaskTargetScope } from '@/lib/taskStateTargeting';
 
 export interface CreditTaskPrefill {
   title?: string;
@@ -44,6 +46,8 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
   const [watchSeconds, setWatchSeconds] = useState('30');
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [targetScope, setTargetScope] = useState<TaskTargetScope>('all');
+  const [targetStates, setTargetStates] = useState<string[]>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -57,6 +61,8 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
     setReward('5');
     setPeople('10');
     setWatchSeconds('30');
+    setTargetScope('all');
+    setTargetStates([]);
   }, [open, prefill]);
 
   const active = findGoal(goal);
@@ -101,6 +107,15 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
     if (goal === 'flyer_link' && !url.trim()) { toast.error('Destination link is required'); return; }
     if (goal === 'description' && !description.trim()) { toast.error('Description / copy text is required'); return; }
     if (goal.startsWith('youtube') && !url.trim()) { toast.error('YouTube URL is required'); return; }
+    const targetConfig = resolveTaskTargetConfig({
+      scope: targetScope,
+      states: targetStates,
+    });
+    if (!targetConfig.valid) {
+      toast.error(targetConfig.error || 'Please select valid target state(s).');
+      return;
+    }
+
     const deduction = computeSafeCreditDeduction(credits, totalCost);
     if (!deduction.ok) {
       toast.error(deduction.reason);
@@ -139,12 +154,19 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
       funded: true,
       max_completions: maxPeople,
       flyer_url: finalFlyerUrl || null,
+      target_state_scope: targetConfig.target_state_scope,
+      target_states: targetConfig.target_states,
     }]);
     setSaving(false);
 
     if (error) {
       await supabase.from('profiles').update({ credits: deduction.current }).eq('user_id', user.id);
-      toast.error('Failed to create task');
+      const errMsg = error.message || '';
+      if (/target_state/i.test(errMsg)) {
+        toast.error('State targeting requires the latest database migration before creating targeted tasks.');
+      } else {
+        toast.error(errMsg || 'Failed to create task');
+      }
       return;
     }
     onCreated(deduction.nextCredits);
@@ -261,6 +283,16 @@ const CreditTaskComposer: React.FC<Props> = ({ open, onClose, credits, onCreated
               <Input id="ct-people" type="number" min={1} className="h-11 mt-1" value={people} onChange={e => setPeople(e.target.value)} />
             </div>
           </div>
+
+          <DailyTaskStateTargetSelector
+            scope={targetScope}
+            selectedStates={targetStates}
+            onChange={(nextScope, nextStates) => {
+              setTargetScope(nextScope);
+              setTargetStates(nextStates);
+            }}
+            compact
+          />
 
           <div className="rounded-xl bg-muted/50 p-3 text-sm flex items-center justify-between">
             <span className="text-muted-foreground">Total cost</span>

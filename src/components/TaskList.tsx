@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ClipboardList, Plus, Gift, CheckCircle, Share2, Coins, Wallet, ArrowRight, X, Crown, Zap, Lock, Megaphone, Users, Upload, Image, Loader2, Timer, Facebook, Instagram, Send, MessageCircle, Link as LinkIcon, Eye, Sparkles, FileText, Image as ImageIcon, Copy, Check, Layers, Bell, Play, Pause, ExternalLink, ThumbsUp, CheckCheck, TrendingUp, Radio, AlertCircle, Briefcase, Clock } from "lucide-react";
+import { ClipboardList, Plus, Gift, CheckCircle, Share2, Coins, Wallet, ArrowRight, X, Crown, Zap, Lock, Megaphone, Users, Upload, Image, Loader2, Timer, Facebook, Instagram, Send, MessageCircle, Link as LinkIcon, Eye, Sparkles, FileText, Image as ImageIcon, Copy, Check, Layers, Bell, Play, Pause, ExternalLink, ThumbsUp, CheckCheck, TrendingUp, Radio, AlertCircle, Briefcase, Clock, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import confetti from "canvas-confetti";
 import { supabase } from "@/integrations/supabase/client";
@@ -28,6 +28,13 @@ import { useActivationStatus } from "@/hooks/useActivationStatus";
 import flyerYtBoost from '@/assets/images/flyer_yt_boost_1789298427901.jpg';
 import { CREDIT_TASK_GOALS, findGoal, isYouTubeGoal } from '@/components/feed/creditTaskGoals';
 import { parseDailyTaskRewardResult } from '@/lib/dailyTaskRewards';
+import DailyTaskStateTargetSelector from '@/components/tasks/DailyTaskStateTargetSelector';
+import {
+  formatTaskTargetBadge,
+  isUserEligibleForTaskByState,
+  resolveTaskTargetConfig,
+  type TaskTargetScope,
+} from '@/lib/taskStateTargeting';
 import {
   MyProofInfo,
   TASK_WORKFLOW_UPDATED_EVENT,
@@ -84,6 +91,10 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
   const [selectedManageTaskId, setSelectedManageTaskId] = useState<string | null>(null);
   const [creatorPendingCount, setCreatorPendingCount] = useState<number>(0);
   const [showTaskWithdrawal, setShowTaskWithdrawal] = useState<boolean>(false);
+  const [userProfileState, setUserProfileState] = useState<string | null>(null);
+  const [profileStateLoaded, setProfileStateLoaded] = useState<boolean>(false);
+  const [targetScope, setTargetScope] = useState<TaskTargetScope>('all');
+  const [targetStates, setTargetStates] = useState<string[]>([]);
 
   // YouTube Dedicated Engagement State
   const [ytActiveTask, setYtActiveTask] = useState<any | null>(null);
@@ -136,6 +147,13 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
         toast.error("Please sign in to claim this task reward.");
+        return;
+      }
+
+      const eligibility = isUserEligibleForTaskByState(task, userProfileState, user.id);
+      if (!eligibility.eligible) {
+        toast.error(eligibility.message || "This task is restricted to another Nigerian state.");
+        setYtActiveTask(null);
         return;
       }
 
@@ -208,8 +226,10 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
   const checkBusinessStatus = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
-    const { data } = await supabase.from('profiles').select('business_name').eq('user_id', user.id).single();
+    const { data } = await supabase.from('profiles').select('business_name, state').eq('user_id', user.id).maybeSingle();
     setIsBusiness(!!data?.business_name);
+    setUserProfileState(data?.state || null);
+    setProfileStateLoaded(true);
   };
 
   const fetchTasks = async () => {
@@ -226,11 +246,13 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     // Also fetch completed tasks & submitted proofs joined with tasks(*) so closed
     // campaigns remain counted in earnings analytics and status sections.
     const [
+      { data: profileRow },
       { data: othersData },
       { data: mineData },
       { data: comps },
       { data: proofs },
     ] = await Promise.all([
+      supabase.from('profiles').select('business_name, state').eq('user_id', user.id).maybeSingle(),
       supabase.from('tasks').select('*').eq('is_active', true).neq('creator_id', user.id).order('created_at', { ascending: false }),
       supabase.from('tasks').select('*').eq('creator_id', user.id).order('created_at', { ascending: false }),
       supabase.from('task_completions').select('task_id, created_at, tasks(*)').eq('user_id', user.id),
@@ -239,6 +261,10 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
         .eq('user_id', user.id)
         .order('created_at', { ascending: true }),
     ]);
+
+    setIsBusiness(!!profileRow?.business_name);
+    setUserProfileState(profileRow?.state || null);
+    setProfileStateLoaded(true);
 
     const currentTasks = [...(mineData || []), ...(othersData || [])];
     setTasks(currentTasks);
@@ -351,14 +377,28 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     if (!newTask.title.trim()) { toast.error("Task title required"); return; }
     
     const goalMeta = findGoal(selectedTaskType);
+    const isYtGoalType = Boolean(
+      goalMeta?.youtube ||
+      selectedTaskType === 'youtube' ||
+      String(selectedTaskType || '').startsWith('youtube'),
+    );
     // Type-specific validation
     if (selectedTaskType === 'flyer_link' || selectedTaskType === 'share') {
       if (!flyerFile && !flyerPreview) { toast.error("Please upload your promotional flyer image"); return; }
       if (!newTask.share_url.trim()) { toast.error("Destination share link is required"); return; }
     } else if (selectedTaskType === 'description') {
       if (!newTask.description.trim()) { toast.error("Please provide the marketing text / description copy"); return; }
-    } else if (goalMeta?.youtube || selectedTaskType === 'youtube') {
+    } else if (isYtGoalType) {
       if (!newTask.share_url.trim()) { toast.error("YouTube URL required"); return; }
+    }
+
+    const targetConfig = resolveTaskTargetConfig({
+      scope: targetScope,
+      states: targetStates,
+    });
+    if (!targetConfig.valid) {
+      toast.error(targetConfig.error || "Please select valid target state(s).");
+      return;
     }
 
     const rewardPerPerson = Math.max(1, safeNonNegativeInt(newTask.reward_credits, 5));
@@ -397,11 +437,18 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       creator_id: user.id,
       funded: true,
       max_completions: maxPeople,
-      flyer_url: goalMeta?.youtube || selectedTaskType === 'youtube' ? (flyerUrl || flyerYtBoost) : (flyerUrl || null),
+      flyer_url: isYtGoalType ? (flyerUrl || flyerYtBoost) : (flyerUrl || null),
+      target_state_scope: targetConfig.target_state_scope,
+      target_states: targetConfig.target_states,
     }]);
     if (error) {
       await supabase.from('profiles').update({ credits: deduction.current }).eq('user_id', user.id);
-      toast.error("Failed to create task");
+      const errMsg = error.message || '';
+      if (/target_state/i.test(errMsg)) {
+        toast.error("State targeting requires the latest database migration before creating targeted tasks.");
+      } else {
+        toast.error(errMsg || "Failed to create task");
+      }
       return;
     }
 
@@ -410,6 +457,8 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     setNewTask({ title: '', description: '', reward_credits: '5', share_url: '', max_completions: '10', watch_seconds: '30' });
     setFlyerFile(null);
     setFlyerPreview(null);
+    setTargetScope('all');
+    setTargetStates([]);
     setShowCreate(false);
     setSelectedTaskType(null);
     notifyTaskWorkflowUpdated();
@@ -476,6 +525,12 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       return;
     }
 
+    const eligibility = isUserEligibleForTaskByState(task, userProfileState, user.id);
+    if (!eligibility.eligible) {
+      toast.error(eligibility.message || "This task is not available for your registered state.");
+      return;
+    }
+
     // Intercept YouTube Tasks: Launch dedicated interactive Watch & Subscribe player
     if (isYouTubeCreditTask(task)) {
       setYtActiveTask(task);
@@ -512,6 +567,12 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
 
   const handleOpenProofFromWorkstation = (task: any) => {
     if (!requireActivation('submit credit task proofs')) return;
+    const eligibility = isUserEligibleForTaskByState(task, userProfileState, uid);
+    if (!eligibility.eligible) {
+      toast.error(eligibility.message || "This task is restricted to another Nigerian state.");
+      setWorkstationTask(null);
+      return;
+    }
     setWorkstationTask(null);
     setProofTask(task);
   };
@@ -631,8 +692,18 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
         return;
       }
       const isRejected = myProofs[task.id]?.status === 'rejected';
+      if (isRejected) {
+        uncompletedTasks.push(task);
+        return;
+      }
+
+      const eligibility = isUserEligibleForTaskByState(task, userProfileState, uid);
+      if (!eligibility.eligible) {
+        return;
+      }
+
       const isInProgress = acceptedTasks[task.id]?.status === 'in_progress';
-      if (isRejected || isInProgress) {
+      if (isInProgress) {
         uncompletedTasks.push(task);
         return;
       }
@@ -691,7 +762,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       displayedTasks: filtered,
       performanceStats: stats,
     };
-  }, [tasks, historyTasks, completions, completedAtMap, myProofs, acceptedTasks, uid, activeSection, creatorPendingCount]);
+  }, [tasks, historyTasks, completions, completedAtMap, myProofs, acceptedTasks, uid, userProfileState, activeSection, creatorPendingCount]);
 
   // Resolve deep-linked task management requests (from URL params, localStorage, or runtime notification click)
   const applyManageTarget = (target: { taskId?: string | null; taskTitle?: string | null }) => {
@@ -800,6 +871,8 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
               if (!requireActivation('create credit task adverts')) return;
               setShowCreate((prev) => !prev);
               setSelectedTaskType(null);
+              setTargetScope('all');
+              setTargetStates([]);
             }}
             className="bg-white text-orange-600 hover:bg-white/90 text-xs rounded-full px-4 font-bold shadow-md cursor-pointer"
           >
@@ -817,11 +890,37 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
         />
       )}
 
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <h2 className="text-base font-bold text-foreground flex items-center gap-2">
           <Gift className="h-5 w-5 text-orange-500" />Credit Tasks (Community Promotion)
         </h2>
+        {profileStateLoaded && userProfileState && (
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground bg-muted/40 border border-border/50 px-2.5 py-1 rounded-lg">
+            <MapPin className="h-3 w-3 text-orange-500" />
+            Showing tasks for {userProfileState} &amp; All States
+          </span>
+        )}
       </div>
+
+      {profileStateLoaded && !userProfileState && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300 min-w-0">
+            <MapPin className="h-4 w-4 text-amber-500 shrink-0" />
+            <span>
+              Add your Nigerian state in Profile Settings to also see Daily Tasks targeted specifically to your state.
+            </span>
+          </div>
+          {onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate('profile')}
+              className="font-bold text-amber-600 dark:text-amber-200 underline underline-offset-2 shrink-0"
+            >
+              Update Profile State
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Task Performance Analytics & Section Switcher */}
       <TaskPerformancePanel
@@ -832,7 +931,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
       />
 
       {/* Task Creation Modal Pop-up */}
-      <Dialog open={showCreate} onOpenChange={(open) => { setShowCreate(open); if (!open) setSelectedTaskType(null); }}>
+      <Dialog open={showCreate} onOpenChange={(open) => { setShowCreate(open); if (!open) { setSelectedTaskType(null); setTargetScope('all'); setTargetStates([]); } }}>
         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl p-5 border border-orange-500/30 bg-card shadow-2xl">
           <DialogHeader className="space-y-1 pb-3 border-b border-border/40">
             <div className="flex items-center justify-between">
@@ -841,7 +940,7 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
                 {selectedTaskType ? (
                   selectedTaskType === 'flyer_link' ? 'Create Main Flyer & Link Task' :
                   selectedTaskType === 'description' ? 'Create Description & Copy Task' :
-                  selectedTaskType === 'youtube' ? 'Create YouTube Video Task' :
+                  (selectedTaskType === 'youtube' || String(selectedTaskType).startsWith('youtube')) ? 'Create YouTube Video Task' :
                   'Create Full Promo Campaign'
                 ) : 'Create Community Credit Task'}
               </DialogTitle>
@@ -1148,6 +1247,16 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
                 )}
               </div>
             </div>
+
+            {/* State-based Targeting */}
+            <DailyTaskStateTargetSelector
+              scope={targetScope}
+              selectedStates={targetStates}
+              onChange={(nextScope, nextStates) => {
+                setTargetScope(nextScope);
+                setTargetStates(nextStates);
+              }}
+            />
 
             {/* Cost Summary */}
             <div className={`rounded-xl px-3 py-2.5 border ${
@@ -1563,6 +1672,22 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
                       {isDescription && <span className="text-[9px] font-bold bg-purple-500/15 text-purple-500 px-1.5 py-0.5 rounded-full">📝 COPY TEXT</span>}
                       {isYouTube && <span className="text-[9px] font-bold bg-red-500/15 text-red-500 px-1.5 py-0.5 rounded-full flex items-center gap-1"><YouTubeLogo className="h-2.5 w-2.5 inline" /> YOUTUBE</span>}
                       {task.task_type === 'share' && <span className="text-[9px] font-bold bg-orange-500/15 text-orange-500 px-1.5 py-0.5 rounded-full">🚀 FULL PROMO</span>}
+                      {(() => {
+                        const targetBadge = formatTaskTargetBadge(task);
+                        return (
+                          <span
+                            title={targetBadge.fullList}
+                            className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md inline-flex items-center gap-1 ${
+                              targetBadge.isTargeted
+                                ? 'bg-orange-500/15 text-orange-600 dark:text-orange-400'
+                                : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                            }`}
+                          >
+                            <MapPin className="h-2.5 w-2.5 shrink-0" />
+                            {targetBadge.label}
+                          </span>
+                        );
+                      })()}
                       {isOwner && <span className="text-[9px] font-bold bg-blue-500 text-white px-1.5 py-0.5 rounded-full">CREATED BY YOU</span>}
                       {isOwner && !task.is_active && <span className="text-[9px] font-bold bg-muted text-muted-foreground px-1.5 py-0.5 rounded-full">PAUSED</span>}
                     </div>

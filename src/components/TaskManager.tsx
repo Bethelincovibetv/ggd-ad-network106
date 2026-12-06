@@ -10,10 +10,17 @@ import {
   ClipboardList, Plus, Trash2, Edit3, ExternalLink,
   Coins, Users, CheckCircle2, Play, Pause, Eye,
   Share2, Image as ImageIcon, Search, RefreshCw, Loader2,
-  AlertCircle
+  AlertCircle, MapPin
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import DailyTaskStateTargetSelector from "@/components/tasks/DailyTaskStateTargetSelector";
+import {
+  formatTaskTargetBadge,
+  getEffectiveTaskTargeting,
+  resolveTaskTargetConfig,
+  type TaskTargetScope,
+} from "@/lib/taskStateTargeting";
 
 interface CreditTask {
   id: string;
@@ -29,6 +36,8 @@ interface CreditTask {
   funded: boolean;
   financial_allocation_id?: string | null;
   creator_id: string | null;
+  target_state_scope?: string | null;
+  target_states?: string[] | null;
   created_at: string;
 }
 
@@ -54,6 +63,8 @@ const TaskManager = () => {
     flyer_url: '',
     max_completions: '100',
     is_unlimited: false,
+    target_state_scope: 'all' as TaskTargetScope,
+    target_states: [] as string[],
   });
 
   // Edit dialog state
@@ -136,6 +147,15 @@ const TaskManager = () => {
       return;
     }
 
+    const targetConfig = resolveTaskTargetConfig({
+      scope: newTask.target_state_scope,
+      states: newTask.target_states,
+    });
+    if (!targetConfig.valid) {
+      toast.error(targetConfig.error || "Please select valid target state(s)");
+      return;
+    }
+
     setCreating(true);
     try {
       const { error } = await supabase.from('tasks').insert({
@@ -148,6 +168,8 @@ const TaskManager = () => {
         max_completions: newTask.is_unlimited ? 999999 : (parseInt(newTask.max_completions, 10) || 100),
         is_active: true,
         funded: true,
+        target_state_scope: targetConfig.target_state_scope,
+        target_states: targetConfig.target_states,
       });
 
       if (error) throw error;
@@ -162,6 +184,8 @@ const TaskManager = () => {
         flyer_url: '',
         max_completions: '100',
         is_unlimited: false,
+        target_state_scope: 'all',
+        target_states: [],
       });
       setShowCreateCard(false);
       fetchTasks();
@@ -179,6 +203,16 @@ const TaskManager = () => {
       return;
     }
 
+    const effective = getEffectiveTaskTargeting(editingTask);
+    const targetConfig = resolveTaskTargetConfig({
+      scope: effective.scope,
+      states: effective.states,
+    });
+    if (!targetConfig.valid) {
+      toast.error(targetConfig.error || "Please select valid target state(s)");
+      return;
+    }
+
     setUpdating(true);
     try {
       const { error } = await supabase
@@ -192,6 +226,8 @@ const TaskManager = () => {
           flyer_url: editingTask.flyer_url ? editingTask.flyer_url.trim() : null,
           max_completions: Number(editingTask.max_completions) || 100,
           is_active: editingTask.is_active,
+          target_state_scope: targetConfig.target_state_scope,
+          target_states: targetConfig.target_states,
         })
         .eq('id', editingTask.id);
 
@@ -519,6 +555,19 @@ const TaskManager = () => {
               </div>
             </div>
 
+            <DailyTaskStateTargetSelector
+              scope={newTask.target_state_scope}
+              selectedStates={newTask.target_states}
+              onChange={(nextScope, nextStates) =>
+                setNewTask((prev) => ({
+                  ...prev,
+                  target_state_scope: nextScope,
+                  target_states: nextStates,
+                }))
+              }
+              compact
+            />
+
             <div className="flex justify-end gap-2 pt-2 border-t border-border/40">
               <Button
                 variant="ghost"
@@ -697,6 +746,22 @@ const TaskManager = () => {
                               Funded Pool
                             </Badge>
                           )}
+                          {(() => {
+                            const targetBadge = formatTaskTargetBadge(task);
+                            return (
+                              <Badge
+                                title={targetBadge.fullList}
+                                className={`text-[9px] font-bold border-0 shrink-0 inline-flex items-center gap-1 ${
+                                  targetBadge.isTargeted
+                                    ? 'bg-orange-500/15 text-orange-600 dark:text-orange-400'
+                                    : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                }`}
+                              >
+                                <MapPin className="h-2.5 w-2.5 shrink-0" />
+                                {targetBadge.label}
+                              </Badge>
+                            );
+                          })()}
                         </div>
 
                         {task.description && (
@@ -879,6 +944,23 @@ const TaskManager = () => {
                   </label>
                 </div>
               </div>
+
+              <DailyTaskStateTargetSelector
+                scope={getEffectiveTaskTargeting(editingTask).scope}
+                selectedStates={getEffectiveTaskTargeting(editingTask).states}
+                onChange={(nextScope, nextStates) =>
+                  setEditingTask((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          target_state_scope: nextScope,
+                          target_states: nextStates,
+                        }
+                      : null,
+                  )
+                }
+                compact
+              />
 
               <div className="flex items-center justify-between p-2.5 rounded-xl bg-muted/40 border border-border/50">
                 <Label className="text-xs font-bold cursor-pointer">Task Status (Active)</Label>

@@ -85,6 +85,13 @@
       "when": 1796623774153,
       "tag": "0011_user_location_and_state",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796710174153,
+      "tag": "0012_daily_tasks_state_targeting",
+      "breakpoints": true
     }
   ]
 }

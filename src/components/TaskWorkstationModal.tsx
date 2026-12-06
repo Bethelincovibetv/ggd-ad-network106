@@ -21,6 +21,7 @@ import {
   Facebook,
   Image as ImageIcon,
   Loader2,
+  MapPin,
   MessageCircle,
   Send,
   Share2,
@@ -28,6 +29,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { getOrCreateTaskShareUrl } from "@/lib/taskShare";
+import { formatTaskTargetBadge } from "@/lib/taskStateTargeting";
 
 export type AcceptedTaskStatus = "in_progress" | "submitted" | "rejected" | "completed";
 
@@ -158,6 +160,7 @@ export const TaskWorkstationModal: React.FC<TaskWorkstationModalProps> = ({
       ? Math.max(0, task.max_completions - (task.completions_count || 0))
       : null;
   const category = getCategoryMeta(task);
+  const targetBadge = formatTaskTargetBadge(task);
 
   const handleDownloadFlyer = async () => {
     if (!task.flyer_url || downloadingFlyer) return;
@@ -265,6 +268,18 @@ export const TaskWorkstationModal: React.FC<TaskWorkstationModalProps> = ({
           <div className="flex items-center flex-wrap gap-1.5">
             <Badge variant="outline" className={`text-[10px] font-semibold px-2 py-0.5 ${category.className}`}>
               {category.label}
+            </Badge>
+            <Badge
+              variant="outline"
+              title={targetBadge.fullList}
+              className={`text-[10px] font-semibold px-2 py-0.5 inline-flex items-center gap-1 ${
+                targetBadge.isTargeted
+                  ? "bg-orange-500/15 text-orange-400 border-orange-500/30"
+                  : "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+              }`}
+            >
+              <MapPin className="h-2.5 w-2.5 shrink-0" />
+              {targetBadge.label}
             </Badge>
             {taskState?.status === "in_progress" && (
               <Badge variant="outline" className="text-[10px] font-semibold px-2 py-0.5 bg-amber-500/15 text-amber-400 border-amber-500/30">

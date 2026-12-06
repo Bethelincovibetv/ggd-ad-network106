@@ -15,7 +15,7 @@ import {
   Coins, Gift, Youtube, Share2, ArrowRight, ArrowLeft, PenLine, Megaphone, ExternalLink,
   Store, BookOpen, MoreHorizontal, Edit3, Copy, Eye, Crown, ShoppingBag, Reply, Sparkles,
   ChevronDown, ChevronUp, MessageSquare, CornerDownRight,
-  CheckCircle, AlertCircle, Briefcase, Clock, Timer, Bell, CheckCheck, Check
+  CheckCircle, AlertCircle, Briefcase, Clock, Timer, Bell, CheckCheck, Check, MapPin
 } from 'lucide-react';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
@@ -73,6 +73,7 @@ import {
   safeNonNegativeInt,
   saveAcceptedTasksToStorage,
 } from '@/lib/taskWorkflow';
+import { formatTaskTargetBadge, isUserEligibleForTaskByState } from '@/lib/taskStateTargeting';
 
 type FeedFilter = 'all' | 'tasks' | 'featured' | 'products' | 'sponsored' | 'ads' | 'promotions' | 'blogs';
 
@@ -102,6 +103,7 @@ interface PostAuthor {
   business_logo_url: string | null;
   avatar_url: string | null;
   business_slug: string | null;
+  state?: string | null;
 }
 interface Post {
   id: string;
@@ -332,7 +334,7 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
     if (user) {
       const { data: profile } = await supabase
         .from('profiles')
-        .select('user_id, display_name, business_name, business_logo_url, avatar_url, business_slug, credits')
+        .select('user_id, display_name, business_name, business_logo_url, avatar_url, business_slug, credits, state')
         .eq('user_id', user.id)
         .maybeSingle();
       setMe({ id: user.id, profile: (profile as any) || undefined });
@@ -539,6 +541,12 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
       return;
     }
 
+    const eligibility = isUserEligibleForTaskByState(task, me?.profile?.state, user.id);
+    if (!eligibility.eligible) {
+      toast.error(eligibility.message || 'This task is not available for your registered state.');
+      return;
+    }
+
     if (isYouTubeCreditTask(task)) {
       setYtActiveTask(task);
       setYtElapsed(0);
@@ -569,6 +577,12 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
   // Step 3 (Task Page workflow): Transition from Workstation -> Screenshot Proof Submission Dialog
   const handleOpenProofFromWorkstation = (task: any) => {
     if (!requireActivation('submit credit task proofs')) return;
+    const eligibility = isUserEligibleForTaskByState(task, me?.profile?.state, me?.id);
+    if (!eligibility.eligible) {
+      toast.error(eligibility.message || 'This task is restricted to another Nigerian state.');
+      setWorkstationTask(null);
+      return;
+    }
     setWorkstationTask(null);
     setProofTask(task);
   };
@@ -594,6 +608,12 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       toast.error('Please sign in to claim this task reward.');
+      return;
+    }
+    const eligibility = isUserEligibleForTaskByState(task, me?.profile?.state, user.id);
+    if (!eligibility.eligible) {
+      toast.error(eligibility.message || 'This task is restricted to another Nigerian state.');
+      if (fromModal) setYtActiveTask(null);
       return;
     }
     if (fromModal) setYtClaiming(true);
@@ -786,11 +806,21 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
 
   const visibleTasks = useMemo(() => {
     if (activeTag) return [];
+    const stateEligible = taskPosts.filter((t) => {
+      const isCompletedOrSubmitted =
+        completedTaskIds.includes(t.id) ||
+        myProofs[t.id]?.status === 'approved' ||
+        myProofs[t.id]?.status === 'pending' ||
+        myProofs[t.id]?.status === 'rejected';
+      if (isCompletedOrSubmitted) return true;
+      return isUserEligibleForTaskByState(t, me?.profile?.state, me?.id).eligible;
+    });
+
     const q = filterQuery.trim().toLowerCase();
-    if (!q) return taskPosts;
-    return taskPosts.filter(t =>
+    if (!q) return stateEligible;
+    return stateEligible.filter(t =>
       (t.title || '').toLowerCase().includes(q) || (t.description || '').toLowerCase().includes(q));
-  }, [taskPosts, filterQuery, activeTag]);
+  }, [taskPosts, completedTaskIds, myProofs, me?.id, me?.profile?.state, filterQuery, activeTag]);
 
   const visibleListings = useMemo(() => {
     if (activeTag) return [];
@@ -1705,6 +1735,22 @@ const TaskFeedCard: React.FC<TaskFeedCardProps> = ({
                 +{rewardCredits} cr (₦{rewardNaira.toLocaleString()})
               </span>
               {goal && <span>· {goal.label}</span>}
+              {(() => {
+                const targetBadge = formatTaskTargetBadge(task);
+                return (
+                  <span
+                    title={targetBadge.fullList}
+                    className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md inline-flex items-center gap-1 ${
+                      targetBadge.isTargeted
+                        ? 'bg-orange-500/15 text-orange-600 dark:text-orange-400'
+                        : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                    }`}
+                  >
+                    <MapPin className="h-2.5 w-2.5 shrink-0" />
+                    {targetBadge.label}
+                  </span>
+                );
+              })()}
               {spotsLeft !== null && !completed && !isPendingReview && (
                 <span className="text-[10px] bg-muted/60 px-2 py-0.5 rounded-full">
                   {spotsLeft} spot{spotsLeft !== 1 ? 's' : ''} left

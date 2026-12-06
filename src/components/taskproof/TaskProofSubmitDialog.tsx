@@ -8,6 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { callRpc } from "@/lib/supabaseRpc";
 import { useActivationStatus } from "@/hooks/useActivationStatus";
 import { notifyAdminsSystemUpdate } from "@/services/adminNotificationHelper";
+import { isUserEligibleForTaskByState } from "@/lib/taskStateTargeting";
 
 interface Props {
   task: any | null;
@@ -40,6 +41,19 @@ const TaskProofSubmitDialog: React.FC<Props> = ({ task, onClose, onSubmitted }) 
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) { toast.error("Please sign in"); return; }
+
+      const { data: profileRow } = await supabase
+        .from('profiles')
+        .select('state')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      const eligibility = isUserEligibleForTaskByState(task, profileRow?.state, user.id);
+      if (!eligibility.eligible) {
+        toast.error(eligibility.message || "You are not eligible to submit proof for this state-targeted task.");
+        return;
+      }
+
       const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
       const path = `${user.id}/credit-tasks/${task.id}_${Date.now()}.${ext}`;
       const { error: upErr } = await supabase.storage.from('task-proofs').upload(path, file, { contentType: file.type });

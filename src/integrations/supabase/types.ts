@@ -2269,6 +2269,8 @@ export type Database = {
           max_completions: number
           reward_credits: number | null
           share_url: string | null
+          target_state_scope: string
+          target_states: string[]
           task_type: string | null
           title: string
         }
@@ -2286,6 +2288,8 @@ export type Database = {
           max_completions?: number
           reward_credits?: number | null
           share_url?: string | null
+          target_state_scope?: string
+          target_states?: string[]
           task_type?: string | null
           title: string
         }
@@ -2302,6 +2306,8 @@ export type Database = {
           max_completions?: number
           reward_credits?: number | null
           share_url?: string | null
+          target_state_scope?: string
+          target_states?: string[]
           task_type?: string | null
           title?: string
         }
