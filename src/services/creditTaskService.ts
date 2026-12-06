@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { callRpc } from "@/lib/supabaseRpc";
 import { notifyWalletCreditPush } from "@/services/pushNotificationService";
+import { parseDailyTaskRewardResult } from "@/lib/dailyTaskRewards";
 
 export interface CreditTask {
   id: string;
@@ -200,153 +201,44 @@ export async function executeCompleteTask(taskId: string): Promise<CompleteTaskR
     }
 
     const realTaskId = taskRecord.id;
-    const rewardCredits = Math.max(1, Number(taskRecord.reward_credits) || 5);
+    const isPlatformShareTask = taskRecord?.is_official === true || realTaskId === "platform-official-share-task";
+    const { data: rpcData, error: rpcError } = await callRpc<any>(
+      isPlatformShareTask ? "claim_platform_share_reward" : "complete_credit_task",
+      isPlatformShareTask ? {} : { p_task_id: realTaskId },
+    );
+    if (rpcError) return { success: false, error: rpcError.message };
 
-    // Use the server-authoritative function for real tasks. It locks the task,
-    // prevents duplicate completion, increments the counter, and credits the
-    // member's wallet in one transaction.
-    const isRealTaskUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(realTaskId);
-    if (isRealTaskUuid) {
-      try {
-        const { data: rpcData, error: rpcError } = await callRpc<{
-          success: boolean;
-          credits_awarded?: number;
-          error?: string;
-        }>('complete_credit_task', { p_task_id: realTaskId });
-
-        if (!rpcError && rpcData) {
-          if (rpcData.success) {
-            const awarded = Number(rpcData.credits_awarded) || rewardCredits;
-            const { data: refreshedProfile } = await supabase
-              .from("profiles")
-              .select("credits")
-              .eq("user_id", userId)
-              .maybeSingle();
-
-            notifyWalletCreditPush({
-              userId,
-              title: "🎉 Task Reward Credited!",
-              description: `You earned +${awarded.toLocaleString()} GGG Credits for completing "${taskRecord.title || 'Community Task'}".`,
-              type: "credit_task",
-              url: "/?tab=tasks",
-            }).catch(() => {});
-
-            return {
-              success: true,
-              rewardAwarded: awarded,
-              newBalance: Number(refreshedProfile?.credits) || 0,
-            };
-          } else if (rpcData.error) {
-            return { success: false, error: rpcData.error };
-          }
-        }
-
-        // If error is not a schema cache / missing RPC function error, return it
-        if (rpcError && rpcError.code !== "PGRST202" && !rpcError.message?.includes("schema cache") && !rpcError.message?.includes("Could not find the function")) {
-          return { success: false, error: rpcError.message };
-        }
-      } catch (err) {
-        console.warn("complete_credit_task RPC unavailable, proceeding to direct database fallback:", err);
-      }
+    const result = parseDailyTaskRewardResult(rpcData);
+    if (!result.success) {
+      return {
+        success: false,
+        alreadyCompleted: /already (completed|claimed|received)/i.test(result.error),
+        error: result.error,
+      };
     }
 
-    // 2. Check if already completed in task_completions
-    const isRealUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(realTaskId);
-    if (isRealUuid) {
-      const { data: existingComp } = await supabase
-        .from("task_completions")
-        .select("id")
-        .eq("task_id", realTaskId)
-        .eq("user_id", userId)
-        .maybeSingle();
-
-      if (existingComp) {
-        return { success: false, alreadyCompleted: true, error: "You have already completed this task!" };
-      }
-    } else {
-      // Fallback check in notifications
-      const { data: existingNotif } = await supabase
-        .from("notifications")
-        .select("id")
-        .eq("user_id", userId)
-        .eq("type", `task_comp_${realTaskId}`)
-        .limit(1);
-
-      if (existingNotif && existingNotif.length > 0) {
-        return { success: false, alreadyCompleted: true, error: "You have already completed this task!" };
-      }
-    }
-
-    // 3. Record completion in `task_completions` (or fallback notification if non-UUID)
-    if (isRealUuid) {
-      const { error: compError } = await supabase.from("task_completions").insert({
-        task_id: realTaskId,
-        user_id: userId,
-      });
-
-      if (compError) {
-        if (compError.code === "23505") {
-          return { success: false, alreadyCompleted: true, error: "You have already completed this task!" };
-        }
-        return { success: false, error: "Failed to record task completion: " + compError.message };
-      }
-    } else {
-      await supabase.from("notifications").insert({
-        user_id: userId,
-        title: "Task Completed",
-        message: `Task ${realTaskId} completed for ${rewardCredits} credits`,
-        type: `task_comp_${realTaskId}`,
-        is_read: true,
-      });
-    }
-
-    // 4. Fetch current user profile credits
-    const { data: profileData, error: profError } = await supabase
+    const { data: refreshedProfile, error: profileError } = await supabase
       .from("profiles")
       .select("credits")
       .eq("user_id", userId)
       .maybeSingle();
-
-    if (profError || !profileData) {
-      return { success: false, error: "Failed to fetch user profile" };
+    if (profileError || !refreshedProfile) {
+      return { success: false, error: "Reward was processed, but the updated balance could not be refreshed." };
     }
-
-    const currentCredits = Number(profileData.credits) || 0;
-    const newBalance = currentCredits + rewardCredits;
-
-    // 5. Update profile credits in database
-    const { error: updateError } = await supabase
-      .from("profiles")
-      .update({ credits: newBalance })
-      .eq("user_id", userId);
-
-    if (updateError) {
-      return { success: false, error: "Failed to credit wallet: " + updateError.message };
-    }
-
-    // 6. Increment task completions counter in tasks table
-    if (isRealUuid) {
-      const newCompletionsCount = (Number(taskRecord.completions_count) || 0) + 1;
-      const updates: any = { completions_count: newCompletionsCount };
-      if (taskRecord.max_completions && newCompletionsCount >= taskRecord.max_completions) {
-        updates.is_active = false;
-      }
-      await supabase.from("tasks").update(updates).eq("id", realTaskId);
+    const newBalance = Number(refreshedProfile.credits);
+    if (!Number.isSafeInteger(newBalance) || newBalance < 0) {
+      return { success: false, error: "Reward was processed, but the refreshed balance was invalid." };
     }
 
     notifyWalletCreditPush({
       userId,
       title: "🎉 Task Reward Credited!",
-      description: `You earned +${rewardCredits.toLocaleString()} GGG Credits for completing "${taskRecord.title || 'Community Task'}". New balance: ${newBalance.toLocaleString()} GGG.`,
+      description: `You earned +${result.creditsAwarded.toLocaleString()} GGG Credits for completing "${taskRecord.title || 'Community Task'}". New balance: ${newBalance.toLocaleString()} GGG.`,
       type: "credit_task",
       url: "/?tab=tasks",
     }).catch(() => {});
 
-    return {
-      success: true,
-      rewardAwarded: rewardCredits,
-      newBalance,
-    };
+    return { success: true, rewardAwarded: result.creditsAwarded, newBalance };
   } catch (err: any) {
     return { success: false, error: err?.message || "An unexpected error occurred while completing task" };
   }

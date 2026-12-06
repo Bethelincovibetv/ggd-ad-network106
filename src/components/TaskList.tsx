@@ -27,6 +27,7 @@ import { PENDING_MANAGE_TASK_STORAGE_KEY } from "@/lib/taskNotificationLink";
 import { useActivationStatus } from "@/hooks/useActivationStatus";
 import flyerYtBoost from '@/assets/images/flyer_yt_boost_1789298427901.jpg';
 import { CREDIT_TASK_GOALS, findGoal, isYouTubeGoal } from '@/components/feed/creditTaskGoals';
+import { parseDailyTaskRewardResult } from '@/lib/dailyTaskRewards';
 
 interface TaskListProps {
   onCreditsUpdate: (newCredits: number) => void;
@@ -137,58 +138,29 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
-        setYtClaiming(false);
+        toast.error("Please sign in to claim this task reward.");
         return;
       }
 
-      const { data, error } = await callRpc('complete_credit_task', {
+      const { data, error } = await callRpc<any>('complete_credit_task', {
         p_task_id: task.id,
       });
-
       if (error) {
-        if ((error as any).code === '23505') {
-          toast.info("You have already claimed this YouTube task!");
-          setCompletions(prev => Array.from(new Set([...prev, task.id])));
-          setYtActiveTask(null);
-          return;
-        }
-
-        // Fallback: direct database insertion
-        const { error: insErr } = await supabase.from('task_completions').insert({
-          task_id: task.id,
-          user_id: user.id,
-        });
-
-        if (insErr && (insErr as any).code !== '23505') {
-          toast.error(insErr.message || "Failed to complete task");
-          return;
-        }
-
-        const awarded = Number(task.reward_credits || 5);
-        const { data: prof } = await supabase.from('profiles').select('credits').eq('user_id', user.id).maybeSingle();
-        const currentCredits = Number(prof?.credits || 0);
-        const updatedCredits = currentCredits + awarded;
-        await supabase.from('profiles').update({ credits: updatedCredits }).eq('user_id', user.id);
-        await supabase.from('tasks').update({ completions_count: (task.completions_count || 0) + 1 }).eq('id', task.id);
-
-        onCreditsUpdate(updatedCredits);
-        setCompletions(prev => Array.from(new Set([...prev, task.id])));
-        playRewardSound();
-        try { confetti({ particleCount: 75, spread: 65, origin: { y: 0.6 } }); } catch {}
-        toast.success(`🎉 +${awarded} Credits added to your balance for YouTube engagement!`);
-        setYtActiveTask(null);
-        fetchTasks();
+        toast.error(error.message || "Could not claim the task reward.");
+        return;
+      }
+      const result = parseDailyTaskRewardResult(data);
+      if (!result.success) {
+        toast.info(result.error);
         return;
       }
 
-      const awarded = Number(task.reward_credits || 5);
-      const { data: prof } = await supabase.from('profiles').select('credits').eq('user_id', user.id).maybeSingle();
-      const updatedCredits = Number(prof?.credits || 0);
+      const updatedCredits = result.newBalance ?? credits + result.creditsAwarded;
       onCreditsUpdate(updatedCredits);
       setCompletions(prev => Array.from(new Set([...prev, task.id])));
       playRewardSound();
       try { confetti({ particleCount: 75, spread: 65, origin: { y: 0.6 } }); } catch {}
-      toast.success(`🎉 +${awarded} Credits added to your balance for YouTube engagement!`);
+      toast.success(`🎉 +${result.creditsAwarded} Credits added to your balance for YouTube engagement!`);
       setYtActiveTask(null);
       fetchTasks();
     } catch (err: any) {
@@ -633,119 +605,49 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
           return;
         }
 
-        // 1. Dedicated idempotent handler for official platform tasks
+        // 1. Official platform sharing uses its own idempotent server-side reward.
         if (task.is_official) {
-          const { data: existingClaims } = await supabase
-            .from('notifications')
-            .select('id')
-            .eq('user_id', user.id)
-            .eq('type', 'platform_share_100_completed')
-            .limit(1);
-
-          if (existingClaims && existingClaims.length > 0) {
+          const { data, error } = await callRpc<any>('claim_platform_share_reward', {});
+          if (error) {
             setVerifyingTaskId(null);
-            toast.info("100-credit sharing reward has already been claimed!");
-            setCompletions(prev => Array.from(new Set([...prev, task.id])));
+            toast.error(error.message || "Could not confirm the sharing reward.");
             return;
           }
-
-          // Persist the completion record idempotently
-          await supabase.from('notifications').insert({
-            user_id: user.id,
-            title: '100 Credits Awarded',
-            message: 'You earned 100 promotional credits for sharing GGD Ad Network!',
-            type: 'platform_share_100_completed',
-            is_read: true,
-          });
-
-          // Fetch fresh credits and add 100
-          const { data: prof } = await supabase
-            .from('profiles')
-            .select('credits')
-            .eq('user_id', user.id)
-            .maybeSingle();
-
-          const currentCredits = Number(prof?.credits || 0);
-          const updatedCredits = currentCredits + 100;
-
-          // Real-time update in database
-          await supabase
-            .from('profiles')
-            .update({ credits: updatedCredits })
-            .eq('user_id', user.id);
-
-          // Real-time update in UI state
+          const result = parseDailyTaskRewardResult(data);
+          if (!result.success) {
+            setVerifyingTaskId(null);
+            toast.info(result.error);
+            return;
+          }
+          const updatedCredits = result.newBalance ?? credits + result.creditsAwarded;
           onCreditsUpdate(updatedCredits);
           setCompletions(prev => Array.from(new Set([...prev, task.id])));
           setVerifyingTaskId(null);
           playRewardSound();
-          toast.success("🎉 Incredible! 100 Credits have been added to your balance!");
+          toast.success(`🎉 Incredible! ${result.creditsAwarded} Credits have been added to your balance!`);
           return;
         }
 
-        // 2. Handler for community and advertiser tasks via complete_credit_task RPC
-        let rpcSuccess = false;
-        try {
-          const { data: rpcData, error: rpcErr } = await callRpc<any>('complete_credit_task', {
-            p_task_id: task.id,
-          });
-
-          if (!rpcErr && rpcData) {
-            if (rpcData.success) {
-              rpcSuccess = true;
-              const awarded = Number(rpcData.credits_awarded) || Number(task.reward_credits) || 5;
-              const { data: prof } = await supabase.from('profiles').select('credits').eq('user_id', user.id).maybeSingle();
-              const updatedCredits = Number(prof?.credits || (credits + awarded));
-              onCreditsUpdate(updatedCredits);
-              setCompletions(prev => Array.from(new Set([...prev, task.id])));
-              setVerifyingTaskId(null);
-              playRewardSound();
-              toast.success(`🎉 Earned ${awarded} credits!`);
-              fetchTasks();
-              return;
-            } else if (rpcData.error) {
-              setVerifyingTaskId(null);
-              toast.info(rpcData.error || "Could not complete task");
-              return;
-            }
-          }
-        } catch (rpcCatch) {
-          console.warn("RPC complete_credit_task call failed, using direct database fallback:", rpcCatch);
-        }
-
-        // 3. Fallback: direct database insertion with unique constraint protection
-        const { error: insErr } = await supabase.from('task_completions').insert({
-          task_id: task.id,
-          user_id: user.id,
+        // 2. Community and advertiser completion stays inside one database transaction.
+        const { data: rpcData, error: rpcErr } = await callRpc<any>('complete_credit_task', {
+          p_task_id: task.id,
         });
-
-        if (insErr) {
+        if (rpcErr) {
           setVerifyingTaskId(null);
-          if ((insErr as any).code === '23505') {
-            toast.info("Already completed!");
-            setCompletions(prev => Array.from(new Set([...prev, task.id])));
-            return;
-          }
-          toast.error(insErr.message || "Failed to complete task");
+          toast.error(rpcErr.message || "Could not complete the task.");
           return;
         }
-
-        const awarded = Number(task.reward_credits) || 5;
-        const { data: prof } = await supabase.from('profiles').select('credits').eq('user_id', user.id).maybeSingle();
-        const currentCredits = Number(prof?.credits || 0);
-        const updatedCredits = currentCredits + awarded;
-        await supabase.from('profiles').update({ credits: updatedCredits }).eq('user_id', user.id);
-
-        await supabase.from('tasks').update({ completions_count: (task.completions_count || 0) + 1 }).eq('id', task.id);
-        if (task.max_completions && (task.completions_count || 0) + 1 >= task.max_completions) {
-          await supabase.from('tasks').update({ is_active: false }).eq('id', task.id);
+        const result = parseDailyTaskRewardResult(rpcData);
+        if (!result.success) {
+          setVerifyingTaskId(null);
+          toast.info(result.error);
+          return;
         }
-
-        onCreditsUpdate(updatedCredits);
+        onCreditsUpdate(result.newBalance ?? credits + result.creditsAwarded);
         setCompletions(prev => Array.from(new Set([...prev, task.id])));
         setVerifyingTaskId(null);
         playRewardSound();
-        toast.success(`🎉 Earned ${awarded} credits!`);
+        toast.success(`🎉 Earned ${result.creditsAwarded} credits!`);
         fetchTasks();
         return;
       } catch (err: any) {
