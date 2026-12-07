@@ -1150,7 +1150,7 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
       <CommunitySearchResults query={filterQuery} onClose={() => setFilterQuery('')} />
 
       {/* Composer (Facebook-style Default Open Box with Top Action Bar) */}
-      {me ? (
+      {me && (
         <Card className="border border-border/80 shadow-sm overflow-hidden bg-card rounded-2xl">
           {/* Top Post Type Selector Bar */}
           <div className="flex items-center justify-between border-b border-border/60 bg-muted/20 px-3 py-2">
@@ -1451,12 +1451,6 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
                 </div>
               </>
             )}
-          </CardContent>
-        </Card>
-      ) : (
-        <Card className="border-0 shadow-sm">
-          <CardContent className="p-4 text-center text-sm text-muted-foreground">
-            Sign in to share posts with the community.
           </CardContent>
         </Card>
       )}
