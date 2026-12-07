@@ -15,6 +15,12 @@ import { CommunityBlogPostData } from '@/types/blog';
 import BlogArticleReaderModal from './BlogArticleReaderModal';
 import { recordPostView, formatViewsCount } from '@/lib/postViews';
 import ExpandablePostText from './ExpandablePostText';
+import {
+  buildCommunityPostSharePayload,
+  triggerUniversalShare,
+  type UniversalSharePayload,
+} from '@/lib/universalShare';
+import UniversalShareFallbackDialog from './UniversalShareFallbackDialog';
 
 interface BlogFeedCardProps {
   post: any;
@@ -70,15 +76,29 @@ export const BlogFeedCard: React.FC<BlogFeedCardProps> = ({
   const isOwner = currentUserId === post.user_id;
 
   const [viewsCount, setViewsCount] = useState<number>(0);
+  const [shareFallbackPayload, setShareFallbackPayload] = useState<UniversalSharePayload | null>(null);
 
   useEffect(() => {
     const v = recordPostView(post);
     setViewsCount(v);
   }, [post.id]);
 
+  const handleUniversalShare = async () => {
+    const payload = buildCommunityPostSharePayload({
+      postId: post.id,
+      authorName,
+      blogTitle: blog.title,
+      content: blog.subtitle || post.content,
+    });
+    const result = await triggerUniversalShare(payload);
+    if (result.status === 'fallback') {
+      setShareFallbackPayload(payload);
+    }
+  };
+
   return (
     <>
-      <Card className="border border-purple-500/20 shadow-md hover:shadow-lg transition-all overflow-hidden rounded-2xl bg-card">
+      <Card id={`post-${post.id}`} className="border border-purple-500/20 shadow-md hover:shadow-lg transition-all overflow-hidden rounded-2xl bg-card">
         <CardContent className="p-0">
           {/* Top Publication Header */}
           <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-3 border-b border-border/50 bg-gradient-to-r from-purple-500/5 via-transparent to-transparent">
@@ -344,52 +364,16 @@ export const BlogFeedCard: React.FC<BlogFeedCardProps> = ({
               <span>Read</span>
             </Button>
 
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="ghost" size="sm" className="gap-1.5 h-9 text-[12px] truncate">
-                  <Share2 className="h-4 w-4" />
-                  <span>Share</span>
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-52 p-2 space-y-1" side="top">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="w-full justify-start text-xs font-normal"
-                  onClick={() => {
-                    const url = `${window.location.origin}/post/${post.id}`;
-                    const text = `📰 "${blog.title || 'Article'}" by ${authorName} on GGD Ad Network`;
-                    window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`, '_blank');
-                  }}
-                >
-                  <span className="mr-2">💬</span> WhatsApp
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="w-full justify-start text-xs font-normal"
-                  onClick={() => {
-                    const url = `${window.location.origin}/post/${post.id}`;
-                    const text = `📰 "${blog.title || 'Article'}" by ${authorName} on GGD Ad Network`;
-                    window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank');
-                  }}
-                >
-                  <span className="mr-2">🐦</span> X / Twitter
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="w-full justify-start text-xs font-normal"
-                  onClick={() => {
-                    const url = `${window.location.origin}/post/${post.id}`;
-                    navigator.clipboard.writeText(url);
-                    toast.success('Article link copied to clipboard!');
-                  }}
-                >
-                  <Copy className="h-3.5 w-3.5 mr-2" /> Copy Link
-                </Button>
-              </PopoverContent>
-            </Popover>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleUniversalShare}
+              className="gap-1.5 h-9 text-[12px] truncate"
+            >
+              <Share2 className="h-4 w-4" />
+              <span>Share</span>
+            </Button>
           </div>
         </CardContent>
       </Card>
@@ -403,6 +387,14 @@ export const BlogFeedCard: React.FC<BlogFeedCardProps> = ({
         currentUserId={currentUserId}
         onReact={onReact}
         timeAgoStr={timeAgoStr}
+      />
+
+      <UniversalShareFallbackDialog
+        open={Boolean(shareFallbackPayload)}
+        onOpenChange={(open) => {
+          if (!open) setShareFallbackPayload(null);
+        }}
+        payload={shareFallbackPayload}
       />
     </>
   );

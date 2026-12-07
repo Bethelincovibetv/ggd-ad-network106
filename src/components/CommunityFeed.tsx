@@ -92,6 +92,12 @@ import {
 } from '@/lib/communityFeedEngine';
 import { getTaskCategoryMeta } from '@/lib/taskCategories';
 import { isBannerAdvert, isBannerExpired } from '@/lib/bannerAds';
+import {
+  buildCommunityPostSharePayload,
+  triggerUniversalShare,
+  type UniversalSharePayload,
+} from '@/lib/universalShare';
+import UniversalShareFallbackDialog from '@/components/feed/UniversalShareFallbackDialog';
 
 type FeedFilter = FeedFilterMode;
 const FEED_PAGE_SIZE = 12;
@@ -1026,6 +1032,21 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
     observer.observe(node);
     return () => observer.disconnect();
   });
+
+  const scrolledHashRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hash = window.location.hash;
+    if (!hash || !hash.startsWith('#post-') || scrolledHashRef.current === hash) return;
+    const targetId = hash.slice(1);
+    const el = document.getElementById(targetId);
+    if (el) {
+      scrolledHashRef.current = hash;
+      setTimeout(() => {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 150);
+    }
+  }, [paginatedFeed.visible.length]);
 
   const myAvatar = me?.profile?.business_logo_url || me?.profile?.avatar_url;
   const myName = me?.profile?.business_name || me?.profile?.display_name || 'You';
@@ -2259,6 +2280,7 @@ const PostCard: React.FC<PostCardProps> = ({
   const [expandedThreads, setExpandedThreads] = useState<Record<string, boolean>>({});
   const [activeThreadModalComment, setActiveThreadModalComment] = useState<any | null>(null);
   const [threadModalReplyText, setThreadModalReplyText] = useState('');
+  const [shareFallbackPayload, setShareFallbackPayload] = useState<UniversalSharePayload | null>(null);
 
   const commentInputRef = useRef<HTMLInputElement>(null);
   const inlineInputRef = useRef<HTMLInputElement>(null);
@@ -2477,8 +2499,20 @@ const PostCard: React.FC<PostCardProps> = ({
     }
   };
 
+  const handleUniversalShare = async () => {
+    const payload = buildCommunityPostSharePayload({
+      postId: post.id,
+      authorName,
+      content: post.content,
+    });
+    const result = await triggerUniversalShare(payload);
+    if (result.status === 'fallback') {
+      setShareFallbackPayload(payload);
+    }
+  };
+
   return (
-    <Card ref={postCardRef} className="border border-border/80 shadow-xs overflow-hidden rounded-xl bg-card">
+    <Card id={`post-${post.id}`} ref={postCardRef} className="border border-border/80 shadow-xs overflow-hidden rounded-xl bg-card">
       <CardContent className="p-0">
         {/* Header */}
         <div className="px-3 pt-3 pb-2 flex items-center justify-between gap-2.5">
@@ -2709,64 +2743,25 @@ const PostCard: React.FC<PostCardProps> = ({
             {commentCount > 0 && <span className="text-[11px] font-bold">({commentCount})</span>}
           </Button>
 
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button variant="ghost" size="sm" className="gap-1.5 h-9 text-[12px] truncate">
-                <Share2 className="h-4 w-4" />
-                <span>Share</span>
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-52 p-2 space-y-1" side="top">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full justify-start text-xs font-normal"
-                onClick={() => {
-                  const url = `${window.location.origin}/#post-${post.id}`;
-                  const text = post.content ? post.content.slice(0, 100) : 'Check this post out on GGD';
-                  window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`, '_blank');
-                }}
-              >
-                <span className="mr-2">💬</span> WhatsApp
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full justify-start text-xs font-normal"
-                onClick={() => {
-                  const url = `${window.location.origin}/#post-${post.id}`;
-                  const text = post.content ? post.content.slice(0, 100) : 'Check this post out on GGD';
-                  window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, '_blank');
-                }}
-              >
-                <span className="mr-2">🐦</span> X / Twitter
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full justify-start text-xs font-normal"
-                onClick={() => {
-                  const url = `${window.location.origin}/#post-${post.id}`;
-                  window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`, '_blank');
-                }}
-              >
-                <span className="mr-2">📘</span> Facebook
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full justify-start text-xs font-normal"
-                onClick={() => {
-                  const url = `${window.location.origin}/#post-${post.id}`;
-                  navigator.clipboard.writeText(url);
-                  toast.success('Post link copied to clipboard!');
-                }}
-              >
-                <Copy className="h-3.5 w-3.5 mr-2" /> Copy Link
-              </Button>
-            </PopoverContent>
-          </Popover>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={handleUniversalShare}
+            className="gap-1.5 h-9 text-[12px] truncate"
+          >
+            <Share2 className="h-4 w-4" />
+            <span>Share</span>
+          </Button>
         </div>
+
+        <UniversalShareFallbackDialog
+          open={Boolean(shareFallbackPayload)}
+          onOpenChange={(open) => {
+            if (!open) setShareFallbackPayload(null);
+          }}
+          payload={shareFallbackPayload}
+        />
 
         {/* Facebook-style Collapsible Comments & Threaded Replies Section */}
         {showComments && (

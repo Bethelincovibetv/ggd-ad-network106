@@ -14,6 +14,12 @@ import { Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { CommunityBlogPostData } from '@/types/blog';
 import EmojiReactionBar from '@/components/EmojiReactionBar';
+import {
+  buildCommunityPostSharePayload,
+  triggerUniversalShare,
+  type UniversalSharePayload,
+} from '@/lib/universalShare';
+import UniversalShareFallbackDialog from './UniversalShareFallbackDialog';
 
 interface BlogArticleReaderModalProps {
   open: boolean;
@@ -48,6 +54,7 @@ export const BlogArticleReaderModal: React.FC<BlogArticleReaderModalProps> = ({
   const [commentText, setCommentText] = useState('');
   const [copied, setCopied] = useState(false);
   const [commentCount, setCommentCount] = useState(post?.commentCount || 0);
+  const [shareFallbackPayload, setShareFallbackPayload] = useState<UniversalSharePayload | null>(null);
 
   const author = post?.author;
   const authorName = author?.business_name || author?.display_name || 'GGD Creator';
@@ -110,26 +117,37 @@ export const BlogArticleReaderModal: React.FC<BlogArticleReaderModalProps> = ({
     }
   };
 
-  const handleShare = (platform?: 'whatsapp' | 'twitter' | 'copy') => {
-    const url = typeof window !== 'undefined' ? `${window.location.origin}/#feed` : '';
-    const shareText = `📰 "${blog.title}" by ${authorName} on GGD Ad Network`;
-
-    if (platform === 'whatsapp') {
-      window.open(`https://wa.me/?text=${encodeURIComponent(`${shareText}\n${url}`)}`, '_blank');
-    } else if (platform === 'twitter') {
-      window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(url)}`, '_blank');
-    } else {
-      navigator.clipboard.writeText(`${shareText} — ${url}`);
-      setCopied(true);
-      toast.success('Article link copied to clipboard!');
-      setTimeout(() => setCopied(false), 2500);
+  const handleUniversalShare = async () => {
+    const payload = buildCommunityPostSharePayload({
+      postId: post?.id || '',
+      authorName,
+      blogTitle: blog.title,
+      content: blog.subtitle || post?.content,
+    });
+    const result = await triggerUniversalShare(payload);
+    if (result.status === 'fallback') {
+      setShareFallbackPayload(payload);
     }
+  };
+
+  const handleCopyShareLink = () => {
+    const payload = buildCommunityPostSharePayload({
+      postId: post?.id || '',
+      authorName,
+      blogTitle: blog.title,
+      content: blog.subtitle || post?.content,
+    });
+    navigator.clipboard?.writeText(`${payload.text} — ${payload.url}`).catch(() => {});
+    setCopied(true);
+    toast.success('Article link copied to clipboard!');
+    setTimeout(() => setCopied(false), 2500);
   };
 
   const totalReactions: number = Object.values((post?.reactions || {}) as Record<string, number>).reduce((a: number, b: any) => a + Number(b || 0), 0);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl p-0 max-h-[92vh] overflow-y-auto rounded-2xl sm:rounded-3xl border-border bg-card text-card-foreground shadow-2xl">
         {/* Cover Photo Header */}
         <div className="relative w-full aspect-[16/9] sm:aspect-[21/9] max-h-[380px] bg-slate-900 overflow-hidden">
@@ -227,19 +245,20 @@ export const BlogArticleReaderModal: React.FC<BlogArticleReaderModalProps> = ({
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => handleShare('whatsapp')}
-                className="rounded-full text-xs font-bold text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 border-emerald-500/30"
+                onClick={handleUniversalShare}
+                className="rounded-full text-xs font-bold text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/20 border-purple-500/30"
               >
-                WhatsApp
+                <Share2 className="h-3.5 w-3.5 mr-1" />
+                Share
               </Button>
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => handleShare('copy')}
+                onClick={handleCopyShareLink}
                 className="rounded-full text-xs font-bold"
               >
-                {copied ? <Check className="h-3.5 w-3.5 mr-1 text-green-600" /> : <Share2 className="h-3.5 w-3.5 mr-1" />}
-                {copied ? 'Copied' : 'Share'}
+                {copied ? <Check className="h-3.5 w-3.5 mr-1 text-green-600" /> : <ExternalLink className="h-3.5 w-3.5 mr-1" />}
+                {copied ? 'Copied' : 'Copy Link'}
               </Button>
             </div>
           </div>
@@ -360,7 +379,7 @@ export const BlogArticleReaderModal: React.FC<BlogArticleReaderModalProps> = ({
 
             <Button
               size="sm"
-              onClick={() => handleShare('whatsapp')}
+              onClick={handleUniversalShare}
               className="w-full sm:w-auto bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white rounded-full text-xs font-bold shadow-md"
             >
               <Share2 className="h-3.5 w-3.5 mr-1.5" /> Share Full Article
@@ -444,6 +463,15 @@ export const BlogArticleReaderModal: React.FC<BlogArticleReaderModalProps> = ({
         </div>
       </DialogContent>
     </Dialog>
+
+    <UniversalShareFallbackDialog
+      open={Boolean(shareFallbackPayload)}
+      onOpenChange={(isOpen) => {
+        if (!isOpen) setShareFallbackPayload(null);
+      }}
+      payload={shareFallbackPayload}
+    />
+    </>
   );
 };
 export default BlogArticleReaderModal;
