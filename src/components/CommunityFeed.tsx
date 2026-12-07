@@ -19,7 +19,17 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
-import { POST_TEMPLATES, TEMPLATE_CATEGORIES, findTemplate, extractHashtags } from '@/lib/postTemplates';
+import {
+  CHRISTMAS_CATEGORY,
+  CHRISTMAS_WISHES,
+  TEMPLATE_CATEGORIES,
+  findTemplate,
+  extractHashtags,
+  getTemplateAnimationClass,
+  getVisiblePostTemplates,
+  getVisibleTemplateCategories,
+  isChristmasSeason,
+} from '@/lib/postTemplates';
 import EmojiReactionBar from '@/components/EmojiReactionBar';
 import GifPickerPopover from '@/components/chat/GifPickerPopover';
 import { getOrCreateTaskShareUrl } from '@/lib/taskShare';
@@ -261,7 +271,10 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
   const [posting, setPosting] = useState(false);
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [showTemplatePicker, setShowTemplatePicker] = useState(false);
-  const [activeTplCategory, setActiveTplCategory] = useState<string>(TEMPLATE_CATEGORIES[0]);
+  const christmasActive = useMemo(() => isChristmasSeason(), []);
+  const visibleTemplateCategories = useMemo(() => getVisibleTemplateCategories(), []);
+  const visibleTemplates = useMemo(() => getVisiblePostTemplates(), []);
+  const [activeTplCategory, setActiveTplCategory] = useState<string>(visibleTemplateCategories[0] || TEMPLATE_CATEGORIES[0]);
   const [filterQuery, setFilterQuery] = useState('');
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
@@ -1200,6 +1213,28 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
                   Earn
                 </span>
               </button>
+
+              {christmasActive && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setComposerMode('normal');
+                    setShowTemplatePicker(true);
+                    setActiveTplCategory(CHRISTMAS_CATEGORY);
+                    if (!activeTpl || activeTpl.seasonal !== 'christmas') {
+                      setTemplateId('xmas-snowfall');
+                    }
+                  }}
+                  className={`flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl transition-all ${
+                    activeTpl?.seasonal === 'christmas' || (showTemplatePicker && activeTplCategory === CHRISTMAS_CATEGORY)
+                      ? 'bg-gradient-to-r from-red-600 to-emerald-700 text-white shadow-sm'
+                      : 'text-red-600 dark:text-red-400 bg-red-500/10 hover:bg-red-500/15 border border-red-500/20'
+                  }`}
+                >
+                  <span>🎄</span>
+                  <span>Christmas Wishes</span>
+                </button>
+              )}
             </div>
 
             {composerMode === 'blog' && (
@@ -1236,21 +1271,21 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
 
                   {activeTpl && !imagePreview ? (
                     <div
-                      className={`flex-1 rounded-2xl flex items-center justify-center min-h-[140px] p-4 relative overflow-hidden shadow-inner ${activeTpl.isAnimated ? 'animated-post-bg' : ''}`}
+                      className={`flex-1 rounded-2xl flex items-center justify-center min-h-[140px] p-4 relative overflow-hidden shadow-inner ${getTemplateAnimationClass(activeTpl)}`}
                       style={{ background: activeTpl.background }}
                     >
                       <textarea
                         value={content}
                         onChange={e => setContent(e.target.value)}
-                        placeholder="Type something inspiring…"
+                        placeholder={activeTpl.seasonal === 'christmas' ? 'Write a Merry Christmas wish or pick one below… 🎄' : 'Type something inspiring…'}
                         rows={3}
                         maxLength={300}
-                        className={`w-full bg-transparent border-0 outline-none text-center font-bold text-lg sm:text-xl resize-none placeholder:opacity-70 ${activeTpl.textColor}`}
+                        className={`relative z-[1] w-full bg-transparent border-0 outline-none text-center font-bold text-lg sm:text-xl resize-none placeholder:opacity-70 ${activeTpl.textColor}`}
                       />
                       <button
                         onClick={() => setTemplateId(null)}
                         type="button"
-                        className="absolute top-2 right-2 bg-black/50 hover:bg-black/70 text-white rounded-full p-1 transition-colors"
+                        className="absolute top-2 right-2 z-10 bg-black/50 hover:bg-black/70 text-white rounded-full p-1 transition-colors"
                         aria-label="Remove template"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -1319,15 +1354,18 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
 
                 {/* Template picker */}
                 {showTemplatePicker && !imagePreview && (
-                  <div className="border border-border/60 rounded-2xl p-3 bg-muted/30 space-y-2">
+                  <div className="border border-border/60 rounded-2xl p-3 bg-muted/30 space-y-2.5">
                     <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-                      {TEMPLATE_CATEGORIES.map(cat => (
+                      {visibleTemplateCategories.map(cat => (
                         <button
                           key={cat}
+                          type="button"
                           onClick={() => setActiveTplCategory(cat)}
                           className={`flex-shrink-0 text-[11px] font-bold px-3 py-1 rounded-full transition-colors ${
                             activeTplCategory === cat
-                              ? 'bg-orange-500 text-white'
+                              ? cat === CHRISTMAS_CATEGORY
+                                ? 'bg-gradient-to-r from-red-600 to-emerald-700 text-white'
+                                : 'bg-orange-500 text-white'
                               : 'bg-background text-muted-foreground hover:text-foreground'
                           }`}
                         >
@@ -1337,6 +1375,7 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
                     </div>
                     <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
                       <button
+                        type="button"
                         onClick={() => setTemplateId(null)}
                         className={`aspect-square rounded-xl border-2 flex items-center justify-center text-[10px] font-bold transition-all ${
                           !templateId ? 'border-orange-500 text-orange-500 bg-orange-500/10' : 'border-border text-muted-foreground'
@@ -1344,22 +1383,50 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
                       >
                         Standard
                       </button>
-                      {POST_TEMPLATES.filter(t => t.category === activeTplCategory).map(t => (
+                      {visibleTemplates.filter(t => t.category === activeTplCategory).map(t => (
                         <button
                           key={t.id}
+                          type="button"
                           onClick={() => setTemplateId(t.id)}
-                          className={`aspect-square rounded-xl border-2 overflow-hidden relative transition-transform hover:scale-105 ${
+                          className={`aspect-square rounded-xl border-2 overflow-hidden relative transition-transform hover:scale-105 ${getTemplateAnimationClass(t)} ${
                             templateId === t.id ? 'border-orange-500 ring-2 ring-orange-300' : 'border-transparent'
                           }`}
                           style={{ background: t.background }}
                           title={t.name}
                         >
-                          <span className={`absolute inset-x-0 bottom-0 text-[9px] font-bold py-0.5 bg-black/40 text-center ${t.textColor}`}>
+                          <span className={`relative z-[1] absolute inset-x-0 bottom-0 text-[9px] font-bold py-0.5 bg-black/45 text-center ${t.textColor}`}>
                             {t.name}
                           </span>
                         </button>
                       ))}
                     </div>
+
+                    {christmasActive && (activeTplCategory === CHRISTMAS_CATEGORY || activeTpl?.seasonal === 'christmas') && (
+                      <div className="pt-2 border-t border-border/50 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-black text-foreground flex items-center gap-1">
+                            🎁 Christmas Wishes <span className="font-normal text-muted-foreground">(Tap to fill post)</span>
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {CHRISTMAS_WISHES.map((wish) => (
+                            <button
+                              key={wish.id}
+                              type="button"
+                              onClick={() => {
+                                setContent(wish.text);
+                                if (!activeTpl || activeTpl.seasonal !== 'christmas') {
+                                  setTemplateId(wish.suggestedTemplateId);
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-gradient-to-r from-red-500/10 via-amber-500/10 to-emerald-500/10 hover:from-red-500/20 hover:to-emerald-500/20 border border-red-500/25 text-foreground transition-all text-left"
+                            >
+                              {wish.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -2599,7 +2666,7 @@ const PostCard: React.FC<PostCardProps> = ({
         {/* Templated text post */}
         {template && !post.image_url ? (
           <div
-            className={`mx-3 mb-2 rounded-xl flex items-center justify-center min-h-[180px] p-5 ${template.isAnimated ? 'animated-post-bg' : ''}`}
+            className={`mx-3 mb-2 rounded-xl flex items-center justify-center min-h-[180px] p-5 relative overflow-hidden ${getTemplateAnimationClass(template)}`}
             style={{ background: template.background }}
           >
             {post.content && (
@@ -2609,8 +2676,8 @@ const PostCard: React.FC<PostCardProps> = ({
                 text={post.content}
                 maxChars={180}
                 maxLines={4}
-                className={`text-center font-extrabold text-lg sm:text-xl leading-snug whitespace-pre-wrap break-words ${template.textColor}`}
-                buttonClassName={`mt-2 mx-auto block text-xs font-black underline underline-offset-2 opacity-90 hover:opacity-100 cursor-pointer ${template.textColor}`}
+                className={`relative z-[1] text-center font-extrabold text-lg sm:text-xl leading-snug whitespace-pre-wrap break-words ${template.textColor}`}
+                buttonClassName={`relative z-[1] mt-2 mx-auto block text-xs font-black underline underline-offset-2 opacity-90 hover:opacity-100 cursor-pointer ${template.textColor}`}
                 renderText={(visibleText) => <RichContent text={visibleText} onTagClick={onTagClick} />}
               />
             )}

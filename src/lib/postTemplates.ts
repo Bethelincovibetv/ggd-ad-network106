@@ -11,9 +11,129 @@ export interface PostTemplate {
   textColor: string;      // tailwind text color class
   font?: string;          // optional tailwind font class
   isAnimated?: boolean;
+  animationClass?: string;
+  seasonal?: 'christmas';
 }
 
+export interface ChristmasWish {
+  id: string;
+  label: string;
+  text: string;
+  suggestedTemplateId: string;
+}
+
+export const CHRISTMAS_CATEGORY = '🎄 Christmas';
+
+/**
+ * Returns true throughout the Christmas season (December 1 – December 31),
+ * and automatically shifts back out after Christmas on January 1.
+ */
+export function isChristmasSeason(date: Date = new Date()): boolean {
+  return date.getMonth() === 11;
+}
+
+export const CHRISTMAS_WISHES: ChristmasWish[] = [
+  {
+    id: 'wish-merry-peace',
+    label: '🎄 Merry Christmas & Peace',
+    text: '🎄 Merry Christmas! Wishing you and your loved ones peace, joy, and abundant blessings this festive season! ✨',
+    suggestedTemplateId: 'xmas-snowfall',
+  },
+  {
+    id: 'wish-brand-thanks',
+    label: '🎁 Thank You Customers',
+    text: '🎁 Merry Christmas from us to you! Thank you for supporting and growing with us all year long. Wishing you a joyful holiday! ❤️🎄',
+    suggestedTemplateId: 'xmas-santa-red',
+  },
+  {
+    id: 'wish-community-prosper',
+    label: '🌟 Community & Success',
+    text: '🌟 Wishing everyone in the GGD community a wonderful Merry Christmas and a bright, prosperous New Year ahead! 🥳🎄',
+    suggestedTemplateId: 'xmas-pine-gold',
+  },
+  {
+    id: 'wish-love-warmth',
+    label: '🕯️ Love & Warmth',
+    text: '✨ Season’s Greetings! May your home overflow with warmth, laughter, and unforgettable Christmas memories today and always. ❄️❤️',
+    suggestedTemplateId: 'xmas-festive-lights',
+  },
+  {
+    id: 'wish-festive-cheers',
+    label: '🍬 Festive Cheer',
+    text: '🎅 It’s the most wonderful time of the year! Sending big festive hugs, happiness, and Christmas cheer your way! 🍬🎄',
+    suggestedTemplateId: 'xmas-frost-candy',
+  },
+  {
+    id: 'wish-blessed-holiday',
+    label: '🙏 Blessed Christmas',
+    text: '🌟 Rejoice! May the light and grace of Christmas shine over your family, business, and goals in the coming year. Merry Christmas! 🙏✨',
+    suggestedTemplateId: 'xmas-starlight-eve',
+  },
+];
+
 export const POST_TEMPLATES: PostTemplate[] = [
+  // 0. Seasonal Animated Christmas Themes (Auto-active through Christmas, auto-hidden after)
+  {
+    id: 'xmas-snowfall',
+    name: '❄️ Snowfall Night',
+    category: CHRISTMAS_CATEGORY,
+    background: 'linear-gradient(135deg, #061826 0%, #0f3d3e 45%, #1d4e89 75%, #091e3a 100%)',
+    textColor: 'text-white drop-shadow-sm',
+    isAnimated: true,
+    animationClass: 'animated-xmas-snow-bg',
+    seasonal: 'christmas',
+  },
+  {
+    id: 'xmas-santa-red',
+    name: '🎅 Santa Crimson',
+    category: CHRISTMAS_CATEGORY,
+    background: 'linear-gradient(135deg, #7f1d1d 0%, #dc2626 42%, #991b1b 75%, #450a0a 100%)',
+    textColor: 'text-white drop-shadow-sm',
+    isAnimated: true,
+    animationClass: 'animated-xmas-lights-bg',
+    seasonal: 'christmas',
+  },
+  {
+    id: 'xmas-pine-gold',
+    name: '🎄 Pine & Gold',
+    category: CHRISTMAS_CATEGORY,
+    background: 'linear-gradient(135deg, #064e3b 0%, #15803d 42%, #b45309 78%, #022c22 100%)',
+    textColor: 'text-amber-50 drop-shadow-sm',
+    isAnimated: true,
+    animationClass: 'animated-xmas-gold-bg',
+    seasonal: 'christmas',
+  },
+  {
+    id: 'xmas-festive-lights',
+    name: '✨ Twinkle Lights',
+    category: CHRISTMAS_CATEGORY,
+    background: 'linear-gradient(135deg, #1e1b4b 0%, #701a75 45%, #be123c 80%, #0f172a 100%)',
+    textColor: 'text-amber-100 drop-shadow-sm',
+    isAnimated: true,
+    animationClass: 'animated-xmas-lights-bg',
+    seasonal: 'christmas',
+  },
+  {
+    id: 'xmas-frost-candy',
+    name: '🍬 Candy Frost',
+    category: CHRISTMAS_CATEGORY,
+    background: 'linear-gradient(135deg, #be123c 0%, #e11d48 35%, #0f766e 72%, #134e4a 100%)',
+    textColor: 'text-white drop-shadow-sm',
+    isAnimated: true,
+    animationClass: 'animated-xmas-frost-bg',
+    seasonal: 'christmas',
+  },
+  {
+    id: 'xmas-starlight-eve',
+    name: '🌟 Bethlehem Gold',
+    category: CHRISTMAS_CATEGORY,
+    background: 'linear-gradient(135deg, #451a03 0%, #b45309 40%, #d97706 65%, #7f1d1d 100%)',
+    textColor: 'text-amber-50 drop-shadow-sm',
+    isAnimated: true,
+    animationClass: 'animated-xmas-gold-bg',
+    seasonal: 'christmas',
+  },
+
   // 1. Floral & Botanical Themes
   { 
     id: 'floral-blossom', 
@@ -157,6 +277,23 @@ export const POST_TEMPLATES: PostTemplate[] = [
 ];
 
 export const TEMPLATE_CATEGORIES = Array.from(new Set(POST_TEMPLATES.map(t => t.category)));
+
+export function getVisiblePostTemplates(date: Date = new Date()): PostTemplate[] {
+  const showChristmas = isChristmasSeason(date);
+  return POST_TEMPLATES.filter((t) => {
+    if (t.seasonal === 'christmas') return showChristmas;
+    return true;
+  });
+}
+
+export function getVisibleTemplateCategories(date: Date = new Date()): string[] {
+  return Array.from(new Set(getVisiblePostTemplates(date).map((t) => t.category)));
+}
+
+export function getTemplateAnimationClass(template: PostTemplate | null | undefined): string {
+  if (!template?.isAnimated) return '';
+  return template.animationClass ? `animated-post-bg ${template.animationClass}` : 'animated-post-bg';
+}
 
 export const findTemplate = (id: string | null | undefined): PostTemplate | null =>
   id ? POST_TEMPLATES.find(t => t.id === id) || null : null;

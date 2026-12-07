@@ -120,6 +120,103 @@ All colors MUST be HSL.
   animation: animatedThemeShift 7s ease infinite !important;
 }
 
+@keyframes xmasSnowfall {
+  0% { background-position: 0px 0px, 0px 0px, 0px 0px; }
+  100% { background-position: 60px 180px, -40px 140px, 30px 110px; }
+}
+
+@keyframes xmasTwinkle {
+  0%, 100% { opacity: 0.45; transform: scale(1); }
+  50% { opacity: 0.95; transform: scale(1.03); }
+}
+
+@keyframes xmasGoldSweep {
+  0% { background-position: -150% 0%; }
+  100% { background-position: 250% 0%; }
+}
+
+.animated-xmas-snow-bg,
+.animated-xmas-lights-bg,
+.animated-xmas-gold-bg,
+.animated-xmas-frost-bg {
+  position: relative;
+  overflow: hidden;
+  background-size: 240% 240% !important;
+  animation: animatedThemeShift 8s ease infinite !important;
+}
+
+.animated-xmas-snow-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 0.9) 1.5px, transparent 2px),
+    radial-gradient(circle, rgba(224, 242, 254, 0.75) 1px, transparent 1.6px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.65) 2px, transparent 2.6px);
+  background-size: 90px 90px, 65px 65px, 120px 120px;
+  background-position: 0 0, 25px 35px, 50px 15px;
+  animation: xmasSnowfall 6s linear infinite;
+}
+
+.animated-xmas-lights-bg::before {
+  content: "";
+  position: absolute;
+  inset: -4%;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    radial-gradient(circle at 12% 20%, rgba(253, 224, 71, 0.7) 0%, transparent 12%),
+    radial-gradient(circle at 86% 18%, rgba(248, 113, 113, 0.65) 0%, transparent 13%),
+    radial-gradient(circle at 22% 82%, rgba(74, 222, 128, 0.55) 0%, transparent 14%),
+    radial-gradient(circle at 78% 78%, rgba(253, 224, 71, 0.65) 0%, transparent 12%),
+    radial-gradient(circle at 50% 14%, rgba(255, 255, 255, 0.5) 0%, transparent 10%);
+  animation: xmasTwinkle 2.8s ease-in-out infinite;
+}
+
+.animated-xmas-gold-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    linear-gradient(115deg, transparent 20%, rgba(254, 240, 138, 0.32) 48%, rgba(255, 255, 255, 0.45) 50%, rgba(254, 240, 138, 0.32) 52%, transparent 80%),
+    radial-gradient(circle at 18% 25%, rgba(255, 255, 255, 0.75) 1.5px, transparent 3px),
+    radial-gradient(circle at 82% 72%, rgba(254, 240, 138, 0.85) 2px, transparent 3.5px);
+  background-size: 220% 100%, 100% 100%, 100% 100%;
+  animation: xmasGoldSweep 4.2s ease-in-out infinite;
+}
+
+.animated-xmas-frost-bg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 0.85) 1.5px, transparent 2.5px),
+    radial-gradient(circle, rgba(254, 205, 211, 0.75) 1.5px, transparent 2.5px);
+  background-size: 75px 75px, 105px 105px;
+  background-position: 0 0, 35px 45px;
+  animation: xmasSnowfall 5.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animated-post-bg,
+  .animated-xmas-snow-bg,
+  .animated-xmas-lights-bg,
+  .animated-xmas-gold-bg,
+  .animated-xmas-frost-bg,
+  .animated-xmas-snow-bg::before,
+  .animated-xmas-lights-bg::before,
+  .animated-xmas-gold-bg::before,
+  .animated-xmas-frost-bg::before {
+    animation: none !important;
+  }
+}
+
 /* Hide scrollbars on the floating bottom navigation */
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }

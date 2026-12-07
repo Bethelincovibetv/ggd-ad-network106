@@ -31,6 +31,7 @@ import { CommunityBlogPostData, parseBlogPost, serializeBlogPost, BlogSection } 
 import GifPickerPopover from '@/components/chat/GifPickerPopover';
 import FeedLinkPreview from '@/components/feed/FeedLinkPreview';
 import EmbeddedVideoPlayer from '@/components/feed/EmbeddedVideoPlayer';
+import { findTemplate, getTemplateAnimationClass, getVisiblePostTemplates } from '@/lib/postTemplates';
 
 export interface Template {
   id: string;
@@ -263,7 +264,19 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
     }
   };
 
-  const activeTemplate = templateId ? TEMPLATES.find(t => t.id === templateId) : null;
+  const editableTemplates = useMemo(() => {
+    const seasonalVisible = getVisiblePostTemplates();
+    const seen = new Set(seasonalVisible.map(t => t.id));
+    return [
+      ...seasonalVisible,
+      ...TEMPLATES.filter(t => !seen.has(t.id)),
+    ];
+  }, []);
+
+  const activeTemplate = useMemo(() => {
+    if (!templateId) return null;
+    return findTemplate(templateId) || TEMPLATES.find(t => t.id === templateId) || null;
+  }, [templateId]);
 
   if (!post) return null;
 
@@ -387,20 +400,22 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
                 <Label className="text-xs font-bold text-foreground mb-1 block">Post Text Content</Label>
                 {activeTemplate && !imagePreview ? (
                   <div
-                    className="rounded-xl p-4 min-h-[140px] flex items-center justify-center relative transition-all"
+                    className={`rounded-xl p-4 min-h-[140px] flex items-center justify-center relative overflow-hidden transition-all ${
+                      'isAnimated' in activeTemplate ? getTemplateAnimationClass(activeTemplate) : ''
+                    }`}
                     style={{ background: activeTemplate.background }}
                   >
                     <textarea
                       value={content}
                       onChange={e => setContent(e.target.value)}
                       placeholder="What's on your mind?..."
-                      className={`w-full bg-transparent border-0 resize-none text-center font-extrabold text-base focus:outline-none placeholder:text-white/60 ${activeTemplate.textColor}`}
+                      className={`relative z-[1] w-full bg-transparent border-0 resize-none text-center font-extrabold text-base focus:outline-none placeholder:text-white/60 ${activeTemplate.textColor}`}
                       rows={4}
                     />
                     <button
                       type="button"
                       onClick={() => setTemplateId(null)}
-                      className="absolute top-2 right-2 bg-black/40 hover:bg-black/60 text-white rounded-full p-1 transition"
+                      className="absolute top-2 right-2 z-10 bg-black/40 hover:bg-black/60 text-white rounded-full p-1 transition"
                       title="Clear Background Style"
                     >
                       <X className="h-3.5 w-3.5" />
@@ -435,12 +450,14 @@ export const EditPostModal: React.FC<EditPostModalProps> = ({
                     )}
                   </div>
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-                    {TEMPLATES.map(t => (
+                    {editableTemplates.map(t => (
                       <button
                         key={t.id}
                         type="button"
                         onClick={() => setTemplateId(t.id)}
                         className={`h-7 w-7 rounded-lg shrink-0 border-2 transition-transform hover:scale-105 ${
+                          'isAnimated' in t ? getTemplateAnimationClass(t) : ''
+                        } ${
                           templateId === t.id ? 'border-orange-500 scale-110 shadow-sm' : 'border-transparent'
                         }`}
                         style={{ background: t.background }}
