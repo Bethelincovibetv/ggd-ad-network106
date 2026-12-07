@@ -1,16 +1,17 @@
-import { GoogleAuthProvider, signInWithPopup, signOut, User } from 'firebase/auth';
+import { GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { 
   doc, 
   setDoc, 
-  getDoc, 
   getDocs, 
   collection, 
   query, 
   orderBy, 
+  where,
   getDocFromServer 
 } from 'firebase/firestore';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
-import { db, auth, app } from '@/lib/firebase';
+import { db, auth, app, ensureFirebaseAuth } from '@/lib/firebase';
+import { base64ToAudioBlob, uploadBlobToFirebaseStorage } from '@/services/firebaseMediaService';
 import { CreatedVideo, UserProfile, VideoTemplate, ContentRoadmap } from '../types';
 
 export interface FeatureAnnouncement {
@@ -278,6 +279,9 @@ export async function logoutUser() {
 export async function syncFirebaseSaveVideo(video: CreatedVideo): Promise<void> {
   const path = `videos/${video.id}`;
   try {
+    const user = await ensureFirebaseAuth();
+    const uid = user?.uid || auth.currentUser?.uid;
+    if (!uid) return;
     await setDoc(doc(db, 'videos', video.id), {
       id: video.id,
       topic: video.topic,
@@ -285,7 +289,7 @@ export async function syncFirebaseSaveVideo(video: CreatedVideo): Promise<void> 
       videoUrl: video.videoUrl || '',
       date: video.date || new Date().toISOString(),
       aspectRatio: video.aspectRatio || 'vertical',
-      userId: auth.currentUser?.uid || 'anonymous',
+      userId: uid,
       createdAt: new Date().toISOString()
     });
   } catch (error) {
@@ -295,11 +299,13 @@ export async function syncFirebaseSaveVideo(video: CreatedVideo): Promise<void> 
 }
 
 export async function syncFirebaseFetchVideos(): Promise<CreatedVideo[]> {
-  const path = 'videos';
   try {
-    const q = query(collection(db, 'videos'), orderBy('createdAt', 'desc'));
+    const user = await ensureFirebaseAuth();
+    const uid = user?.uid || auth.currentUser?.uid;
+    if (!uid) return [];
+    const q = query(collection(db, 'videos'), where('userId', '==', uid));
     const snapshot = await getDocs(q);
-    const videos: CreatedVideo[] = [];
+    const videos: Array<CreatedVideo & { createdAt?: string }> = [];
     snapshot.forEach(docSnap => {
       const data = docSnap.data();
       videos.push({
@@ -308,55 +314,81 @@ export async function syncFirebaseFetchVideos(): Promise<CreatedVideo[]> {
         scriptText: data.scriptText,
         videoUrl: data.videoUrl,
         date: data.date,
-        aspectRatio: data.aspectRatio || 'vertical'
+        aspectRatio: data.aspectRatio || 'vertical',
+        createdAt: data.createdAt,
       });
     });
-    return videos;
+    return videos.sort(
+      (a, b) => new Date(b.createdAt || b.date || 0).getTime() - new Date(a.createdAt || a.date || 0).getTime()
+    );
   } catch (error) {
     console.warn("Firestore fetch videos fallback:", error);
     return [];
   }
 }
 
-// --- VOICEOVER HISTORY SYNC TO FIRESTORE ---
-export async function syncFirebaseSaveVoiceover(voiceoverItem: { id: string; text: string; audioBase64: string; date: string }): Promise<void> {
-  const path = `voiceovers/${voiceoverItem.id}`;
+// --- VOICEOVER HISTORY SYNC TO FIRESTORE & FIREBASE STORAGE ---
+export async function syncFirebaseSaveVoiceover(voiceoverItem: { id: string; text: string; audioBase64: string; date: string }): Promise<string | undefined> {
   try {
-    // Firestore has a strict 1MB (1,048,576 bytes) document size limit.
-    // Base64 audio strings over ~500KB must not be sent directly to Firestore to prevent payload overflow.
-    const safeAudioBase64 = (voiceoverItem.audioBase64 && voiceoverItem.audioBase64.length < 500000)
+    const user = await ensureFirebaseAuth();
+    const uid = user?.uid || auth.currentUser?.uid;
+    if (!uid) return undefined;
+
+    let audioUrl = '';
+    let storagePath = '';
+    if (voiceoverItem.audioBase64) {
+      const blob = base64ToAudioBlob(voiceoverItem.audioBase64, 'audio/wav');
+      const uploaded = await uploadBlobToFirebaseStorage(`vixora_voiceovers/${uid}/${voiceoverItem.id}.wav`, blob, 'audio/wav');
+      if (uploaded) {
+        audioUrl = uploaded.downloadUrl;
+        storagePath = uploaded.storagePath;
+      }
+    }
+
+    // Never store large base64 payloads directly in Firestore documents (>500KB)
+    const safeAudioBase64 = (!audioUrl && voiceoverItem.audioBase64 && voiceoverItem.audioBase64.length < 400000)
       ? voiceoverItem.audioBase64
       : '';
 
     await setDoc(doc(db, 'voiceovers', voiceoverItem.id), {
       id: voiceoverItem.id,
       text: (voiceoverItem.text || '').slice(0, 10000),
+      audioUrl,
+      storagePath,
       audioBase64: safeAudioBase64,
       date: voiceoverItem.date || new Date().toISOString(),
-      userId: auth.currentUser?.uid || 'anonymous',
+      userId: uid,
       createdAt: new Date().toISOString()
     });
+    return audioUrl || undefined;
   } catch (error) {
     console.warn("Firestore save voiceover error (handled):", error);
+    return undefined;
   }
 }
 
-export async function syncFirebaseFetchVoiceovers(): Promise<Array<{ id: string; text: string; audioBase64: string; date: string }>> {
-  const path = 'voiceovers';
+export async function syncFirebaseFetchVoiceovers(): Promise<Array<{ id: string; text: string; audioBase64: string; audioUrl?: string; date: string }>> {
   try {
-    const q = query(collection(db, 'voiceovers'), orderBy('createdAt', 'desc'));
+    const user = await ensureFirebaseAuth();
+    const uid = user?.uid || auth.currentUser?.uid;
+    if (!uid) return [];
+    const q = query(collection(db, 'voiceovers'), where('userId', '==', uid));
     const snapshot = await getDocs(q);
-    const voiceovers: Array<{ id: string; text: string; audioBase64: string; date: string }> = [];
+    const voiceovers: Array<{ id: string; text: string; audioBase64: string; audioUrl?: string; date: string; createdAt?: string }> = [];
     snapshot.forEach(docSnap => {
       const data = docSnap.data();
       voiceovers.push({
         id: data.id || docSnap.id,
         text: data.text,
-        audioBase64: data.audioBase64,
-        date: data.date
+        audioBase64: data.audioBase64 || '',
+        audioUrl: data.audioUrl || undefined,
+        date: data.date,
+        createdAt: data.createdAt,
       });
     });
-    return voiceovers;
+    return voiceovers.sort(
+      (a, b) => new Date(b.createdAt || b.date || 0).getTime() - new Date(a.createdAt || a.date || 0).getTime()
+    );
   } catch (error) {
     console.warn("Firestore fetch voiceovers fallback:", error);
     return [];
@@ -440,6 +472,9 @@ export async function syncFirebaseFetchTemplates(): Promise<VideoTemplate[]> {
 export async function syncFirebaseSaveRoadmap(roadmap: ContentRoadmap): Promise<void> {
   const path = `roadmaps/${roadmap.id}`;
   try {
+    const user = await ensureFirebaseAuth();
+    const uid = user?.uid || auth.currentUser?.uid;
+    if (!uid) return;
     await setDoc(doc(db, 'roadmaps', roadmap.id), {
       id: roadmap.id,
       title: roadmap.title,
@@ -448,7 +483,7 @@ export async function syncFirebaseSaveRoadmap(roadmap: ContentRoadmap): Promise<
       goal: roadmap.goal || '',
       roadmapItemsJson: JSON.stringify(roadmap.roadmapItems || []),
       faithAlignment: roadmap.faithAlignment || '',
-      userId: auth.currentUser?.uid || 'anonymous',
+      userId: uid,
       createdAt: roadmap.createdAt || new Date().toISOString()
     });
   } catch (error) {
@@ -458,9 +493,11 @@ export async function syncFirebaseSaveRoadmap(roadmap: ContentRoadmap): Promise<
 }
 
 export async function syncFirebaseFetchRoadmaps(): Promise<ContentRoadmap[]> {
-  const path = 'roadmaps';
   try {
-    const q = query(collection(db, 'roadmaps'), orderBy('createdAt', 'desc'));
+    const user = await ensureFirebaseAuth();
+    const uid = user?.uid || auth.currentUser?.uid;
+    if (!uid) return [];
+    const q = query(collection(db, 'roadmaps'), where('userId', '==', uid));
     const snapshot = await getDocs(q);
     const roadmaps: ContentRoadmap[] = [];
     snapshot.forEach(docSnap => {
@@ -468,7 +505,7 @@ export async function syncFirebaseFetchRoadmaps(): Promise<ContentRoadmap[]> {
       let parsedItems = [];
       try {
         parsedItems = JSON.parse(data.roadmapItemsJson || '[]');
-      } catch (e) {
+      } catch {
         parsedItems = [];
       }
       roadmaps.push({
@@ -483,7 +520,9 @@ export async function syncFirebaseFetchRoadmaps(): Promise<ContentRoadmap[]> {
         createdAt: data.createdAt
       });
     });
-    return roadmaps;
+    return roadmaps.sort(
+      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    );
   } catch (error) {
     console.warn("Firestore fetch roadmaps fallback:", error);
     return [];

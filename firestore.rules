@@ -12,11 +12,59 @@ service cloud.firestore {
 
     function isAdmin() {
       return isSignedIn() && (
-        request.auth.token.email == 'accessa787@gmail.com' ||
-        request.auth.token.email == 'goodgiftdigital@gmail.com' ||
-        request.auth.token.email == 'bethelincovibetv@gmail.com' ||
+        (
+          request.auth.token.email_verified == true && (
+            request.auth.token.email == 'accessa787@gmail.com' ||
+            request.auth.token.email == 'goodgiftdigital@gmail.com' ||
+            request.auth.token.email == 'bethelincovibetv@gmail.com' ||
+            request.auth.token.email == 'bethelmbaneto@gmail.com'
+          )
+        ) ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-.:]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidBackgroundMusic(data, trackId) {
+      return isValidId(trackId)
+        && data.firebaseUid == request.auth.uid
+        && isValidString(data.id, 1, 128)
+        && isValidString(data.title, 1, 160)
+        && isValidString(data.mood, 1, 60)
+        && isValidString(data.audioUrl, 1, 2048)
+        && isValidString(data.createdAt, 1, 64)
+        && (!('description' in data) || isValidString(data.description, 0, 500))
+        && (!('storagePath' in data) || isValidString(data.storagePath, 0, 500))
+        && (!('bpm' in data) || (data.bpm is number && data.bpm >= 40 && data.bpm <= 240));
+    }
+
+    function isValidBrandJingle(data, jingleId) {
+      return isValidId(jingleId)
+        && data.firebaseUid == request.auth.uid
+        && isValidString(data.id, 1, 128)
+        && isValidString(data.title, 1, 160)
+        && isValidString(data.businessName, 1, 160)
+        && isValidString(data.spokenScript, 1, 4000)
+        && isValidString(data.styleId, 1, 50)
+        && isValidString(data.createdAt, 1, 64)
+        && (!('mixUrl' in data) || isValidString(data.mixUrl, 0, 2048))
+        && (!('vocalUrl' in data) || isValidString(data.vocalUrl, 0, 2048))
+        && (!('instrumentalUrl' in data) || isValidString(data.instrumentalUrl, 0, 2048));
+    }
+
+    function isValidChatHistory(data, historyId) {
+      return isValidId(historyId)
+        && data.firebaseUid == request.auth.uid
+        && isValidString(data.id, 1, 128)
+        && isValidString(data.messagesJson, 2, 800000)
+        && isValidString(data.updatedAt, 1, 64);
     }
 
     // Healthcheck and Test Connectivity
@@ -128,6 +176,59 @@ service cloud.firestore {
     // WhatsApp Share-to-Earn Broadcast Logs
     match /whatsapp_broadcasts/{broadcastId} {
       allow read, write: if isSignedIn();
+    }
+
+    // Firebase-Backed Background Music Library for AI Chat & Audio Studio
+    match /background_music/{trackId} {
+      allow read: if isSignedIn() && (resource.data.isPublic == true || resource.data.firebaseUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidBackgroundMusic(request.resource.data, trackId);
+      allow update: if isSignedIn() && (resource.data.firebaseUid == request.auth.uid || isAdmin()) && isValidBackgroundMusic(request.resource.data, trackId);
+      allow delete: if isSignedIn() && (resource.data.firebaseUid == request.auth.uid || isAdmin());
+    }
+
+    // Brand Jingles produced via Nigerian Brand Jingle Studio & Vixora AI
+    match /brand_jingles/{jingleId} {
+      allow read: if isSignedIn() && (resource.data.firebaseUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidBrandJingle(request.resource.data, jingleId);
+      allow update: if isSignedIn() && (resource.data.firebaseUid == request.auth.uid || isAdmin()) && isValidBrandJingle(request.resource.data, jingleId);
+      allow delete: if isSignedIn() && (resource.data.firebaseUid == request.auth.uid || isAdmin());
+    }
+
+    // Vixora AI Chat History synced per Firebase Auth user
+    match /ai_chat_histories/{historyId} {
+      allow read: if isSignedIn() && (historyId == request.auth.uid || resource.data.firebaseUid == request.auth.uid || isAdmin());
+      allow create, update: if isSignedIn() && (historyId == request.auth.uid || isAdmin()) && isValidChatHistory(request.resource.data, historyId);
+      allow delete: if isSignedIn() && (historyId == request.auth.uid || isAdmin());
+    }
+
+    // Vixora Studio Videos, Voiceovers, Templates, Roadmaps & Announcements
+    match /videos/{videoId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create, update: if isSignedIn() && request.resource.data.userId == request.auth.uid && isValidId(videoId);
+      allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    match /voiceovers/{voiceoverId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create, update: if isSignedIn() && request.resource.data.userId == request.auth.uid && isValidId(voiceoverId);
+      allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    match /templates/{templateId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && request.resource.data.createdBy == request.auth.uid && isValidId(templateId);
+      allow delete: if isSignedIn() && (resource.data.createdBy == request.auth.uid || isAdmin());
+    }
+
+    match /roadmaps/{roadmapId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create, update: if isSignedIn() && request.resource.data.userId == request.auth.uid && isValidId(roadmapId);
+      allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    match /announcements/{announcementId} {
+      allow read: if true;
+      allow write: if isAdmin();
     }
   }
 }

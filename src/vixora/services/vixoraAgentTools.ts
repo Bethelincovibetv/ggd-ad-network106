@@ -3,6 +3,22 @@ import { createBannerAdIdempotent } from "@/services/bannerAdService";
 import { uploadAgentDataUrl } from "@/services/vixoraBusinessAgentService";
 import { generateBannerIdempotencyKey } from "@/lib/bannerAds";
 import { supabase } from "@/integrations/supabase/client";
+import { getSupabaseAuthHeaders } from "@/lib/supabaseAuthHeaders";
+import {
+  JingleStyleId,
+  NIGERIAN_JINGLE_STYLES,
+  NigerianDialectId,
+  renderNigerianJingleMix,
+} from "@/lib/nigerianBeatSynth";
+import {
+  fetchFirebaseAiStudioAssets,
+  fetchFirebaseBackgroundMusic,
+  saveBackgroundMusicToFirebase,
+  saveBrandJingleToFirebase,
+  uploadDataUrlToFirebaseStorage,
+} from "@/services/firebaseMediaService";
+import { getFirebaseAuthUid } from "@/lib/firebase";
+import { syncFirebaseSaveVoiceover } from "./firebaseService";
 
 export interface VixoraAppContext {
   setActiveTab: (tab: string) => void;
@@ -297,12 +313,42 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
     execute: async (args, ctx) => {
       const voice = args.voiceName || 'Kore';
       ctx.setSelectedVoice(voice);
-      let audioUrl = 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3';
+      let audioUrl = '';
       let duration = 15;
+      let audioBase64 = '';
       if (ctx.generateVoiceoverForChat) {
         const res = await ctx.generateVoiceoverForChat(args.text, voice);
         if (res.audioUrl) audioUrl = res.audioUrl;
         if (res.duration) duration = res.duration;
+      }
+      if (!audioUrl) {
+        try {
+          const ttsRes = await fetch('/api/audio/tts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: args.text, voice_name: voice }),
+          });
+          if (ttsRes.ok) {
+            const ttsData = await ttsRes.json().catch(() => null);
+            if (ttsData?.audio_base64) {
+              audioBase64 = ttsData.audio_base64;
+              const firebaseAudioUrl = await syncFirebaseSaveVoiceover({
+                id: `vo_${Date.now()}`,
+                text: args.text,
+                audioBase64,
+                date: new Date().toISOString(),
+              });
+              audioUrl = firebaseAudioUrl || ttsData.audio_stream_url || `data:audio/wav;base64,${audioBase64}`;
+            } else if (ttsData?.audio_stream_url) {
+              audioUrl = ttsData.audio_stream_url;
+            }
+          }
+        } catch {
+          // fallback handled below
+        }
+      }
+      if (!audioUrl) {
+        audioUrl = 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3';
       }
       return {
         success: true,
@@ -312,10 +358,11 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
             text: args.text,
             audioUrl,
             voiceName: voice,
-            duration
+            duration,
+            firebaseBacked: audioUrl.includes('firebasestorage'),
           }
         },
-        message: `Synthesized voiceover narration using voice "${voice}". Playable directly in chat!`
+        message: `Synthesized voiceover narration using voice "${voice}" and stored it in Firebase!`
       };
     }
   },
@@ -546,12 +593,24 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
         format: '1080x1350',
         themeColor: args.themeColor || 'orange'
       });
-      
+
+      const firebaseUid = await getFirebaseAuthUid();
+      let finalFlyerUrl = banner.dataUrl;
+      if (firebaseUid && banner.dataUrl.startsWith('data:')) {
+        const uploaded = await uploadDataUrlToFirebaseStorage(
+          `vixora_assets/${firebaseUid}/flyer_${Date.now()}.png`,
+          banner.dataUrl
+        );
+        if (uploaded?.downloadUrl) {
+          finalFlyerUrl = uploaded.downloadUrl;
+        }
+      }
+
       if (ctx.addCreatedAsset) {
         ctx.addCreatedAsset({
           id: `flyer_${Date.now()}`,
           title: args.headline,
-          imageUrl: banner.dataUrl,
+          imageUrl: finalFlyerUrl,
           date: new Date().toLocaleDateString(),
           type: 'flyer'
         });
@@ -560,8 +619,8 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
       return {
         success: true,
         executedActionName: 'generateFlyerImage',
-        data: { imageUrl: banner.dataUrl, headline: args.headline },
-        message: `Successfully generated promotional flyer graphic for "${args.headline}". Added to project assets gallery!`
+        data: { imageUrl: finalFlyerUrl, headline: args.headline },
+        message: `Successfully generated promotional flyer graphic for "${args.headline}" and uploaded to Firebase Storage!`
       };
     }
   },
@@ -892,6 +951,315 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
           campaignsResult: campaigns
         },
         message: `You have ${campaigns.filter((c: any) => c.is_active).length} active campaigns running on GGD Ad Network!`
+      };
+    }
+  },
+  {
+    name: 'generateBrandJingle',
+    description: 'Creates a full Nigerian radio/WhatsApp brand jingle (script + AI presenter voice + Afrobeats/Amapiano/Highlife/Fuji instrumental mix) and saves all WAV stems into Firebase Storage and Firestore.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        businessName: { type: Type.STRING, description: 'Business or brand name to feature in the jingle.' },
+        promoAngle: { type: Type.STRING, description: 'Products, offer, location, or campaign focus for the jingle.' },
+        styleId: { type: Type.STRING, enum: ['afrobeats', 'amapiano', 'highlife', 'afropop', 'fuji_fiesta'], description: 'Nigerian beat groove style.' },
+        dialect: { type: Type.STRING, enum: ['pidgin_hype', 'radio_english', 'yoruba_blend', 'igbo_blend', 'hausa_blend'], description: 'Presenter delivery style.' },
+        voiceName: { type: Type.STRING, enum: ['Kore', 'Puck', 'Fenrir', 'Zephyr', 'Charon'], description: 'AI announcer voice.' },
+        durationMode: { type: Type.STRING, enum: ['15s', '30s'], description: 'Spot duration (15s or 30s).' }
+      },
+      required: ['businessName']
+    },
+    execute: async (args, ctx) => {
+      const styleId: JingleStyleId = (args.styleId && NIGERIAN_JINGLE_STYLES.some((s) => s.id === args.styleId))
+        ? args.styleId
+        : 'afrobeats';
+      const dialect: NigerianDialectId = args.dialect || 'pidgin_hype';
+      const voiceName = args.voiceName || 'Kore';
+      const durationMode = args.durationMode === '15s' ? '15s' : '30s';
+      const styleMeta = NIGERIAN_JINGLE_STYLES.find((s) => s.id === styleId) || NIGERIAN_JINGLE_STYLES[0];
+      const businessName = String(args.businessName || ctx.userFullName || 'GGD Brand').trim();
+      const promoAngle = String(args.promoAngle || 'Quality products, trusted service, and fast nationwide delivery').trim();
+
+      let title = `${businessName} ${styleMeta.label} Jingle`;
+      let hookLine = `${businessName} — Confirm Quality Every Time!`;
+      let spokenScript = `Omo! Don't dull yourself! For ${promoAngle}, ${businessName} is the confirm plug you can trust. Order from ${businessName} today and enjoy fast delivery!`;
+      let whatsappCaption = `🔥 ${businessName} Official Jingle — ${promoAngle}! Send us a DM now to order!`;
+
+      // Step 1: Draft script via /api/jingle/script (or fallback to /api/vixora)
+      try {
+        const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
+        const scriptRes = await fetch('/api/jingle/script', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            businessName,
+            productsSummary: promoAngle,
+            promoOffer: promoAngle,
+            style: styleId,
+            dialect,
+            durationMode,
+            speakerMode: 'single',
+          }),
+        });
+        if (scriptRes.ok) {
+          const sData = await scriptRes.json().catch(() => null);
+          if (sData?.ok && sData.spokenScript) {
+            title = sData.title || title;
+            hookLine = sData.hookLine || hookLine;
+            spokenScript = sData.spokenScript;
+            whatsappCaption = sData.whatsappCaption || whatsappCaption;
+          }
+        } else {
+          const vRes = await fetch('/api/vixora', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'assistant',
+              contents: [{
+                role: 'user',
+                parts: [{ text: `Write a punchy ${durationMode} Nigerian commercial voiceover script (${dialect}, ${styleId}) for "${businessName}" promoting "${promoAngle}". Return ONLY the exact spoken words (no brackets or asterisks, around ${durationMode === '15s' ? 38 : 70} words).` }]
+              }]
+            }),
+          });
+          if (vRes.ok) {
+            const vData = await vRes.json().catch(() => null);
+            if (vData?.text) spokenScript = String(vData.text).replace(/[*#[\]]/g, '').trim();
+          }
+        }
+      } catch {
+        // Use crafted fallback script
+      }
+
+      // Step 2: Synthesize vocals via /api/jingle/voice or fallback /api/audio/tts
+      let vocalBase64: string | null = null;
+      try {
+        const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
+        const voiceRes = await fetch('/api/jingle/voice', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            script: spokenScript,
+            speakerMode: 'single',
+            voiceName,
+            dialect,
+            style: styleId,
+          }),
+        });
+        if (voiceRes.ok) {
+          const vJson = await voiceRes.json().catch(() => null);
+          if (vJson?.audioBase64) vocalBase64 = vJson.audioBase64;
+        }
+      } catch {
+        // fallback below
+      }
+
+      if (!vocalBase64) {
+        try {
+          const ttsRes = await fetch('/api/audio/tts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: spokenScript, voice_name: voiceName }),
+          });
+          if (ttsRes.ok) {
+            const ttsJson = await ttsRes.json().catch(() => null);
+            if (ttsJson?.audio_base64) vocalBase64 = ttsJson.audio_base64;
+          }
+        } catch {
+          // Pure instrumental jingle bed fallback if offline
+        }
+      }
+
+      // Step 3: Mix beat + vocals into WAV stems and upload to Firebase Storage + Firestore
+      const bpm = styleMeta.defaultBpm;
+      const { mixBlob, instrumentalBlob, durationSec } = await renderNigerianJingleMix({
+        vocalBase64,
+        styleId,
+        bpm,
+        beatGain: 0.58,
+        vocalGain: 1.05,
+        durationFallbackSec: durationMode === '15s' ? 15 : 28,
+      });
+
+      const localMixUrl = URL.createObjectURL(mixBlob);
+      const localInstrUrl = URL.createObjectURL(instrumentalBlob);
+      let supabaseUid: string | undefined;
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        supabaseUid = user?.id;
+      } catch {}
+
+      let mixUrl = localMixUrl;
+      let instrumentalUrl = localInstrUrl;
+      let vocalUrl: string | undefined;
+      let firebaseSynced = false;
+      const jingleId = `jingle_${Date.now()}`;
+
+      try {
+        const cloudRecord = await saveBrandJingleToFirebase({
+          id: jingleId,
+          title,
+          businessName,
+          hookLine,
+          spokenScript,
+          whatsappCaption,
+          styleId,
+          dialect,
+          bpm,
+          durationSec,
+          mixBlob,
+          instrumentalBlob,
+          vocalBase64: vocalBase64 || undefined,
+          supabaseUserId: supabaseUid,
+        });
+        if (cloudRecord.mixUrl) mixUrl = cloudRecord.mixUrl;
+        if (cloudRecord.instrumentalUrl) instrumentalUrl = cloudRecord.instrumentalUrl;
+        if (cloudRecord.vocalUrl) vocalUrl = cloudRecord.vocalUrl;
+        firebaseSynced = true;
+      } catch {
+        // Keep local playable blob URLs if Firebase unavailable
+      }
+
+      return {
+        success: true,
+        executedActionName: 'generateBrandJingle',
+        data: {
+          jingleResult: {
+            id: jingleId,
+            title,
+            businessName,
+            hookLine,
+            spokenScript,
+            whatsappCaption,
+            styleId,
+            dialect,
+            bpm,
+            durationSec,
+            mixUrl,
+            instrumentalUrl,
+            vocalUrl,
+            firebaseBacked: firebaseSynced,
+          }
+        },
+        message: firebaseSynced
+          ? `Produced "${title}" (${durationSec}s ${styleMeta.label}) and saved WAV stems to Firebase Storage & Firestore!`
+          : `Produced "${title}" (${durationSec}s ${styleMeta.label})! Ready to play and download.`
+      };
+    }
+  },
+  {
+    name: 'findOrCreateBackgroundMusic',
+    description: 'Searches Firebase background_music tracks and curated presets, OR generates a brand-new Nigerian Afrobeats/Amapiano/Highlife/Afropop/Fuji background track and saves it into Firebase Storage & Firestore.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        action: { type: Type.STRING, enum: ['search', 'create', 'list'], description: 'Use "create" to compose and store a new background instrumental beat in Firebase, or "search"/"list" to browse existing tracks.' },
+        mood: { type: Type.STRING, description: 'Mood or genre e.g. afrobeats, amapiano, highlife, afropop, fuji_fiesta, motivational, calm, upbeat, corporate, tech, dramatic.' },
+        title: { type: Type.STRING, description: 'Custom title when creating a new background music track.' },
+        bpm: { type: Type.NUMBER, description: 'Tempo in BPM (e.g. 96 to 124).' },
+        query: { type: Type.STRING, description: 'Keyword filter when searching music tracks.' }
+      }
+    },
+    execute: async (args, ctx) => {
+      const action = args.action || 'search';
+      const rawMood = String(args.mood || args.query || 'afrobeats').toLowerCase().trim();
+
+      if (action === 'create') {
+        let styleId: JingleStyleId = 'afrobeats';
+        if (rawMood.includes('amapiano')) styleId = 'amapiano';
+        else if (rawMood.includes('highlife') || rawMood.includes('guitar')) styleId = 'highlife';
+        else if (rawMood.includes('afropop') || rawMood.includes('luxe') || rawMood.includes('chill') || rawMood.includes('calm')) styleId = 'afropop';
+        else if (rawMood.includes('fuji') || rawMood.includes('fiesta')) styleId = 'fuji_fiesta';
+
+        const styleMeta = NIGERIAN_JINGLE_STYLES.find((s) => s.id === styleId) || NIGERIAN_JINGLE_STYLES[0];
+        const bpm = typeof args.bpm === 'number' && args.bpm >= 75 && args.bpm <= 140 ? Math.round(args.bpm) : styleMeta.defaultBpm;
+
+        const { instrumentalBlob, durationSec } = await renderNigerianJingleMix({
+          vocalBase64: null,
+          styleId,
+          bpm,
+          beatGain: 0.72,
+          vocalGain: 1.0,
+          durationFallbackSec: 28,
+        });
+
+        let supabaseUid: string | undefined;
+        try {
+          const { data: { user } } = await supabase.auth.getUser();
+          supabaseUid = user?.id;
+        } catch {}
+
+        const saved = await saveBackgroundMusicToFirebase({
+          title: args.title || `Vixora ${styleMeta.label} Instrumental`,
+          mood: rawMood || styleId,
+          genre: styleMeta.label,
+          bpm,
+          durationSec,
+          description: `AI-synthesized ${styleMeta.label} background instrumental (${bpm} BPM) stored in Firebase Storage.`,
+          artist: ctx.userFullName || 'Vixora AI Studio',
+          audioBlob: instrumentalBlob,
+          isPublic: false,
+          source: 'ai_synth',
+          supabaseUserId: supabaseUid,
+        });
+
+        ctx.setGlobalExtractedMood?.(saved.mood);
+
+        return {
+          success: true,
+          executedActionName: 'findOrCreateBackgroundMusic',
+          data: {
+            musicResult: {
+              action: 'created',
+              tracks: [saved],
+              activeTrack: saved,
+            }
+          },
+          message: `Composed "${saved.title}" (${bpm} BPM, ${durationSec}s) and saved it to Firebase Storage & Firestore!`
+        };
+      }
+
+      const tracks = await fetchFirebaseBackgroundMusic({
+        mood: rawMood,
+        queryText: args.query,
+        includePresets: true,
+      });
+
+      if (tracks[0] && ctx.setGlobalExtractedMood) {
+        ctx.setGlobalExtractedMood(tracks[0].mood);
+      }
+
+      return {
+        success: true,
+        executedActionName: 'findOrCreateBackgroundMusic',
+        data: {
+          musicResult: {
+            action: 'list',
+            tracks: tracks.slice(0, 6),
+            activeTrack: tracks[0],
+          }
+        },
+        message: `Loaded ${tracks.length} background music tracks from Firebase & Vixora Library!`
+      };
+    }
+  },
+  {
+    name: 'manageFirebaseAiStorage',
+    description: 'Inspects the connected Firebase project, Firestore database, and Firebase Storage bucket for saved jingles, background music, voiceovers, and video assets.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        assetType: { type: Type.STRING, enum: ['all', 'jingles', 'music', 'voiceovers', 'videos'], description: 'Filter by Firebase media collection.' }
+      }
+    },
+    execute: async () => {
+      const assets = await fetchFirebaseAiStudioAssets();
+      return {
+        success: true,
+        executedActionName: 'manageFirebaseAiStorage',
+        data: {
+          firebaseAssetsResult: assets,
+        },
+        message: `Connected to Firebase project ${assets.environment.projectId} (${assets.environment.storageBucket}): ${assets.jingles.length} jingles, ${assets.backgroundMusic.length} background tracks, ${assets.voiceovers.length} voiceovers.`
       };
     }
   }

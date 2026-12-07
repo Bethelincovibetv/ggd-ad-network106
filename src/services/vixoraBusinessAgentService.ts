@@ -3,6 +3,8 @@ import { safeStorage } from "@/utils/safeStorage";
 import { generateBannerIdempotencyKey } from "@/lib/bannerAds";
 import { createBannerAdIdempotent } from "@/services/bannerAdService";
 import { buildBannerAdvertInput } from "@/lib/vixoraAdminTools";
+import { getFirebaseAuthUid } from "@/lib/firebase";
+import { uploadDataUrlToFirebaseStorage } from "@/services/firebaseMediaService";
 
 export interface BusinessListingItem {
   id: string;
@@ -263,6 +265,14 @@ export async function uploadAgentDataUrl(dataUrl: string, userId: string): Promi
     const uploaded = await uploadAgentMedia(file, userId);
     if (uploaded && uploaded.startsWith('http')) {
       return uploaded;
+    }
+    const uid = (await getFirebaseAuthUid()) || userId || 'anon';
+    const fbUploaded = await uploadDataUrlToFirebaseStorage(
+      `vixora_business_media/${uid}/vixora_banner_${Date.now()}.${ext}`,
+      dataUrl
+    );
+    if (fbUploaded?.downloadUrl) {
+      return fbUploaded.downloadUrl;
     }
     return null;
   } catch {

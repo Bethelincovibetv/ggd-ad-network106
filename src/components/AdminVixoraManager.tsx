@@ -9,12 +9,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { 
   Video, Key, Sparkles, RefreshCw, Copy, Trash2, Plus, CheckCircle2, 
   ExternalLink, Film, Shield, Settings2, Sliders, Cpu, Play, Download,
-  Volume2, Music, Layers, AlertCircle, Eye, EyeOff
+  Volume2, Music, Layers, AlertCircle, Eye, EyeOff, Cloud, Upload
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getSupabaseAuthHeaders } from "@/lib/supabaseAuthHeaders";
 import { VIXORA_CHAT_MODELS, DEFAULT_VIXORA_MODEL } from "@/lib/vixoraModels";
+import {
+  deleteBackgroundMusicFromFirebase,
+  fetchFirebaseAiEnvironmentConfig,
+  fetchFirebaseBackgroundMusic,
+  FirebaseBackgroundMusicTrack,
+  saveBackgroundMusicToFirebase,
+  saveFirebaseAiEnvironmentConfig,
+} from "@/services/firebaseMediaService";
+import { getFirebaseEnvironmentInfo } from "@/lib/firebase";
 
 interface VixoraApiKey {
   id: string;
@@ -66,6 +75,11 @@ const AdminVixoraManager: React.FC = () => {
   const [jobs, setJobs] = useState<VideoJob[]>([]);
   const [refreshingJobs, setRefreshingJobs] = useState(false);
 
+  // Firebase Environment & Background Music Library State
+  const firebaseEnv = getFirebaseEnvironmentInfo();
+  const [firebaseMusicTracks, setFirebaseMusicTracks] = useState<FirebaseBackgroundMusicTrack[]>([]);
+  const [uploadingMusic, setUploadingMusic] = useState(false);
+
   useEffect(() => {
     loadAllData();
   }, []);
@@ -75,9 +89,19 @@ const AdminVixoraManager: React.FC = () => {
     await Promise.all([
       fetchApiKeys(),
       fetchEngineConfig(),
-      fetchJobs()
+      fetchJobs(),
+      fetchFirebaseMusic(),
     ]);
     setLoading(false);
+  };
+
+  const fetchFirebaseMusic = async () => {
+    try {
+      const tracks = await fetchFirebaseBackgroundMusic({ includePresets: false });
+      setFirebaseMusicTracks(tracks);
+    } catch (err) {
+      console.warn('Notice loading Firebase music tracks:', err);
+    }
   };
 
   const fetchApiKeys = async () => {
@@ -94,7 +118,11 @@ const AdminVixoraManager: React.FC = () => {
 
   const fetchEngineConfig = async () => {
     try {
-      const { data } = await supabase.from('app_settings').select('key, value');
+      const [supaRes, firebaseEnvCfg] = await Promise.all([
+        supabase.from('app_settings').select('key, value'),
+        fetchFirebaseAiEnvironmentConfig(),
+      ]);
+      const data = supaRes.data;
       if (data) {
         const map: Record<string, string> = {};
         data.forEach((r: any) => { map[r.key] = r.value; });
@@ -107,6 +135,10 @@ const AdminVixoraManager: React.FC = () => {
         if (map['vixora_ai_model']) setDefaultModel(map['vixora_ai_model']);
         if (map['vixora_auto_sfx']) setAutoSfxEnabled(map['vixora_auto_sfx'] === 'true');
         if (map['vixora_public_api_enabled']) setAllowPublicApi(map['vixora_public_api_enabled'] !== 'false');
+      }
+      if (firebaseEnvCfg) {
+        if (firebaseEnvCfg.defaultModel) setDefaultModel(firebaseEnvCfg.defaultModel);
+        if (firebaseEnvCfg.defaultVoice) setDefaultVoice(firebaseEnvCfg.defaultVoice);
       }
     } catch (err) {
       console.warn('Error loading Vixora config:', err);
@@ -208,11 +240,49 @@ const AdminVixoraManager: React.FC = () => {
         console.warn('Notice syncing keys to backend:', syncErr);
       }
 
-      toast.success('Vixora AI Engine configuration saved and synced to backend successfully!');
+      // Sync non-secret AI runtime & storage config into Firebase Firestore admin_settings
+      try {
+        await saveFirebaseAiEnvironmentConfig({
+          defaultModel,
+          defaultVoice,
+          autoSfxEnabled,
+          allowPublicApi,
+          firebaseStorageEnabled: firebaseEnv.isConfigured,
+        });
+      } catch (fbErr) {
+        console.warn('Notice syncing Firebase AI environment:', fbErr);
+      }
+
+      toast.success('Vixora AI Engine & Firebase environment configuration saved!');
     } catch (err: any) {
       toast.error('Error saving configuration: ' + err?.message);
     } finally {
       setSavingConfig(false);
+    }
+  };
+
+  const handleAdminUploadBackgroundMusic = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingMusic(true);
+    try {
+      const saved = await saveBackgroundMusicToFirebase({
+        title: file.name.replace(/\.[^.]+$/, ''),
+        mood: 'motivational',
+        genre: 'Platform Audio',
+        description: `Admin-uploaded background music (${file.name}) synced to Firebase Storage.`,
+        artist: 'GGD Studio Library',
+        audioBlob: file,
+        isPublic: true,
+        source: 'upload',
+      });
+      setFirebaseMusicTracks((prev) => [saved, ...prev.filter((t) => t.id !== saved.id)]);
+      toast.success(`Published "${saved.title}" to Firebase Background Music!`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to upload track to Firebase Storage.');
+    } finally {
+      setUploadingMusic(false);
     }
   };
 
@@ -511,8 +581,64 @@ const AdminVixoraManager: React.FC = () => {
               className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer mt-2"
             >
               {savingConfig ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : <CheckCircle2 className="h-4 w-4 mr-2" />}
-              Save Vixora Master Engine Configuration
+              Save Vixora Master Engine &amp; Firebase Configuration
             </Button>
+
+            {/* FIREBASE ENVIRONMENT & BACKGROUND MUSIC STORAGE PANEL */}
+            <div className="pt-4 border-t space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-black text-foreground flex items-center gap-1.5">
+                    <Cloud className="h-4 w-4 text-sky-600" />
+                    Firebase AI Environment &amp; Background Music Storage
+                  </p>
+                  <p className="text-[10px] text-muted-foreground font-mono">
+                    Project: {firebaseEnv.projectId} · Bucket: {firebaseEnv.storageBucket}
+                  </p>
+                </div>
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border bg-background hover:bg-muted text-xs font-bold cursor-pointer shrink-0">
+                  <Upload className="h-3.5 w-3.5 text-sky-600" />
+                  <span>{uploadingMusic ? 'Uploading...' : 'Upload Public BG Music'}</span>
+                  <input
+                    type="file"
+                    accept="audio/*"
+                    onChange={handleAdminUploadBackgroundMusic}
+                    disabled={uploadingMusic}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {firebaseMusicTracks.length > 0 && (
+                <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                  {firebaseMusicTracks.map((track) => (
+                    <div key={track.id} className="p-2.5 rounded-xl border bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold truncate">{track.title}</p>
+                        <p className="text-[10px] text-muted-foreground truncate">
+                          {track.mood} · {track.isPublic ? 'Public Library' : 'Private'} · {track.source}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <audio controls src={track.audioUrl} className="h-8 w-48" />
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 text-destructive"
+                          onClick={async () => {
+                            await deleteBackgroundMusicFromFirebase(track);
+                            setFirebaseMusicTracks((prev) => prev.filter((t) => t.id !== track.id));
+                            toast.success('Removed background track from Firebase Storage');
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </CardContent>
         </Card>
       )}

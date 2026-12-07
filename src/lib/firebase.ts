@@ -1,6 +1,7 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, signInAnonymously } from 'firebase/auth';
 import { initializeFirestore, getFirestore, doc, getDocFromServer } from 'firebase/firestore';
+import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
@@ -21,7 +22,31 @@ export const db = (() => {
 })();
 
 export const auth = getAuth(app);
+export const storage = getStorage(app);
 export { app, firebaseConfig };
+
+export interface FirebaseEnvironmentInfo {
+  projectId: string;
+  firestoreDatabaseId: string;
+  storageBucket: string;
+  authDomain: string;
+  isConfigured: boolean;
+}
+
+export function getFirebaseEnvironmentInfo(): FirebaseEnvironmentInfo {
+  const cfg = firebaseConfig as Record<string, string | undefined>;
+  const projectId = String(cfg?.projectId || '').trim();
+  const firestoreDatabaseId = String(cfg?.firestoreDatabaseId || '(default)').trim();
+  const storageBucket = String(cfg?.storageBucket || '').trim();
+  const authDomain = String(cfg?.authDomain || '').trim();
+  return {
+    projectId,
+    firestoreDatabaseId,
+    storageBucket,
+    authDomain,
+    isConfigured: Boolean(projectId && storageBucket),
+  };
+}
 
 let isAuthInitializing = false;
 export async function ensureFirebaseAuth() {
@@ -31,12 +56,17 @@ export async function ensureFirebaseAuth() {
       await signInAnonymously(auth);
     }
     return auth.currentUser;
-  } catch (err) {
+  } catch {
     // Non-fatal: anonymous auth can gracefully retry in the background
     return null;
   } finally {
     isAuthInitializing = false;
   }
+}
+
+export async function getFirebaseAuthUid(): Promise<string | null> {
+  const user = await ensureFirebaseAuth();
+  return user?.uid || auth.currentUser?.uid || null;
 }
 
 // Background ensure auth

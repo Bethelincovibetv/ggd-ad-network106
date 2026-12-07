@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Building2,
   Check,
+  Cloud,
   Copy,
   Download,
   Loader2,
@@ -14,6 +15,7 @@ import {
   Sparkles,
   SwitchCamera,
   Trash2,
+  Upload,
   Volume2,
   Wand2,
 } from 'lucide-react';
@@ -52,6 +54,15 @@ import {
   PRESENTER_VOICES,
   renderNigerianJingleMix,
 } from '@/lib/nigerianBeatSynth';
+import {
+  deleteBrandJingleFromFirebase,
+  fetchBrandJinglesFromFirebase,
+  fetchFirebaseBackgroundMusic,
+  FirebaseBackgroundMusicTrack,
+  saveBackgroundMusicToFirebase,
+  saveBrandJingleToFirebase,
+} from '@/services/firebaseMediaService';
+import { ensureFirebaseAuth, getFirebaseEnvironmentInfo } from '@/lib/firebase';
 
 interface BrandJingleStudioProps {
   isAdminView?: boolean;
@@ -71,6 +82,13 @@ interface SavedJingleHistoryItem {
   durationSec: number;
   createdAt: string;
   vocalBase64?: string;
+  mixUrl?: string;
+  vocalUrl?: string;
+  instrumentalUrl?: string;
+  mixStoragePath?: string;
+  vocalStoragePath?: string;
+  instrumentalStoragePath?: string;
+  firebaseSynced?: boolean;
 }
 
 interface DirectoryBrandOption {
@@ -149,12 +167,19 @@ export const BrandJingleStudio: React.FC<BrandJingleStudioProps> = ({
   const [activeAudioTrack, setActiveAudioTrack] = useState<'mix' | 'vocal' | 'instrumental'>('mix');
   const [copiedCaption, setCopiedCaption] = useState(false);
   const [history, setHistory] = useState<SavedJingleHistoryItem[]>([]);
+  const [syncingFirebase, setSyncingFirebase] = useState(false);
+  const [savingBeatToBgMusic, setSavingBeatToBgMusic] = useState(false);
+  const [uploadingBgMusic, setUploadingBgMusic] = useState(false);
+  const [firebaseBgTracks, setFirebaseBgTracks] = useState<FirebaseBackgroundMusicTrack[]>([]);
 
   const audioUrlsRef = useRef<{ mix?: string; vocal?: string; instrumental?: string }>({});
+  const latestBlobsRef = useRef<{ mixBlob?: Blob; instrumentalBlob?: Blob; vocalBase64?: string | null }>({});
+  const bgMusicFileInputRef = useRef<HTMLInputElement>(null);
+  const firebaseEnv = getFirebaseEnvironmentInfo();
 
   const revokeAudioUrls = useCallback(() => {
     Object.values(audioUrlsRef.current).forEach((url) => {
-      if (url) URL.revokeObjectURL(url);
+      if (url && url.startsWith('blob:')) URL.revokeObjectURL(url);
     });
     audioUrlsRef.current = {};
   }, []);
@@ -163,37 +188,91 @@ export const BrandJingleStudio: React.FC<BrandJingleStudioProps> = ({
     return () => revokeAudioUrls();
   }, [revokeAudioUrls]);
 
-  // Load saved history per user
-  const loadHistory = useCallback((uid: string | null) => {
-    try {
-      const raw = localStorage.getItem(`${HISTORY_STORAGE_KEY}_${uid || 'guest'}`);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) setHistory(parsed);
-      }
-    } catch {
-      // Ignore storage read errors
-    }
-  }, []);
-
   const persistHistory = useCallback(
     (items: SavedJingleHistoryItem[], uid: string | null) => {
       setHistory(items);
       try {
-        // Store script/metadata cleanly; avoid overflowing localStorage with huge WAVs beyond latest 3
-        const compact = items.slice(0, 8).map((item, idx) =>
+        // Store script/metadata cleanly; avoid overflowing localStorage with huge WAVs beyond latest 2
+        const compact = items.slice(0, 12).map((item, idx) =>
           idx < 2 ? item : { ...item, vocalBase64: undefined }
         );
         localStorage.setItem(`${HISTORY_STORAGE_KEY}_${uid || 'guest'}`, JSON.stringify(compact));
       } catch {
         try {
-          const scriptsOnly = items.slice(0, 8).map((item) => ({ ...item, vocalBase64: undefined }));
+          const scriptsOnly = items.slice(0, 12).map((item) => ({ ...item, vocalBase64: undefined }));
           localStorage.setItem(`${HISTORY_STORAGE_KEY}_${uid || 'guest'}`, JSON.stringify(scriptsOnly));
         } catch {}
       }
     },
     []
   );
+
+  // Load saved history per user (localStorage + Firestore brand_jingles + background_music)
+  const loadHistory = useCallback(async (uid: string | null) => {
+    let localItems: SavedJingleHistoryItem[] = [];
+    try {
+      const raw = localStorage.getItem(`${HISTORY_STORAGE_KEY}_${uid || 'guest'}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) localItems = parsed;
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+
+    if (localItems.length > 0) {
+      setHistory(localItems);
+    }
+
+    try {
+      await ensureFirebaseAuth();
+      const [cloudJingles, bgTracks] = await Promise.all([
+        fetchBrandJinglesFromFirebase(15),
+        fetchFirebaseBackgroundMusic({ includePresets: false }),
+      ]);
+      setFirebaseBgTracks(bgTracks);
+
+      if (cloudJingles.length > 0) {
+        const mergedMap = new Map<string, SavedJingleHistoryItem>();
+        for (const cj of cloudJingles) {
+          mergedMap.set(cj.id, {
+            id: cj.id,
+            title: cj.title,
+            businessName: cj.businessName,
+            hookLine: cj.hookLine,
+            spokenScript: cj.spokenScript,
+            whatsappCaption: cj.whatsappCaption,
+            styleId: (cj.styleId as JingleStyleId) || 'afrobeats',
+            dialect: (cj.dialect as NigerianDialectId) || 'pidgin_hype',
+            bpm: cj.bpm || 106,
+            durationSec: cj.durationSec || 28,
+            createdAt: cj.createdAt,
+            mixUrl: cj.mixUrl,
+            vocalUrl: cj.vocalUrl,
+            instrumentalUrl: cj.instrumentalUrl,
+            mixStoragePath: cj.mixStoragePath,
+            vocalStoragePath: cj.vocalStoragePath,
+            instrumentalStoragePath: cj.instrumentalStoragePath,
+            firebaseSynced: true,
+          });
+        }
+        for (const loc of localItems) {
+          const existing = mergedMap.get(loc.id);
+          if (existing) {
+            mergedMap.set(loc.id, { ...loc, ...existing, firebaseSynced: true });
+          } else {
+            mergedMap.set(loc.id, loc);
+          }
+        }
+        const merged = Array.from(mergedMap.values())
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+          .slice(0, 12);
+        persistHistory(merged, uid);
+      }
+    } catch {
+      // Non-fatal if Firestore offline
+    }
+  }, [persistHistory]);
 
   // Sync user's saved business info automatically
   const loadUserBusinessInfo = useCallback(async (showToast = false) => {
@@ -207,7 +286,7 @@ export const BrandJingleStudio: React.FC<BrandJingleStudioProps> = ({
         return;
       }
       setUserId(user.id);
-      loadHistory(user.id);
+      void loadHistory(user.id);
 
       const [catsRes, profRes, bpRes, listingsRes, rolesRes] = await Promise.all([
         supabase.from('business_categories').select('id, name').order('name'),
@@ -391,6 +470,12 @@ export const BrandJingleStudio: React.FC<BrandJingleStudioProps> = ({
         durationFallbackSec: durationMode === '15s' ? 15 : 28,
       });
 
+      latestBlobsRef.current = {
+        mixBlob,
+        instrumentalBlob,
+        vocalBase64: vBase64,
+      };
+
       revokeAudioUrls();
       const nextMixUrl = URL.createObjectURL(mixBlob);
       const nextInstrUrl = URL.createObjectURL(instrumentalBlob);
@@ -412,7 +497,7 @@ export const BrandJingleStudio: React.FC<BrandJingleStudioProps> = ({
       setInstrumentalUrl(nextInstrUrl);
       setVocalUrl(nextVocalUrl);
       setMixDurationSec(durationSec);
-      return durationSec;
+      return { durationSec, mixBlob, instrumentalBlob };
     },
     [durationMode, revokeAudioUrls]
   );
@@ -492,7 +577,7 @@ export const BrandJingleStudio: React.FC<BrandJingleStudioProps> = ({
       }
 
       setVocalBase64(data.audioBase64);
-      const renderedSec = await buildAndSetAudioUrls(
+      const { durationSec: renderedSec, mixBlob, instrumentalBlob } = await buildAndSetAudioUrls(
         data.audioBase64,
         styleId,
         bpm,
@@ -501,9 +586,11 @@ export const BrandJingleStudio: React.FC<BrandJingleStudioProps> = ({
       );
       setActiveAudioTrack('mix');
 
-      const entry: SavedJingleHistoryItem = {
-        id: `jingle_${Date.now()}`,
-        title: jingleTitle || `${brandInfo.businessName || 'Brand'} ${durationMode} Jingle`,
+      const jingleId = `jingle_${Date.now()}`;
+      const resolvedTitle = jingleTitle || `${brandInfo.businessName || 'Brand'} ${durationMode} Jingle`;
+      const baseEntry: SavedJingleHistoryItem = {
+        id: jingleId,
+        title: resolvedTitle,
         businessName: brandInfo.businessName || 'GGD Brand',
         hookLine,
         spokenScript: scriptToPerform,
@@ -515,8 +602,49 @@ export const BrandJingleStudio: React.FC<BrandJingleStudioProps> = ({
         createdAt: new Date().toISOString(),
         vocalBase64: data.audioBase64,
       };
-      persistHistory([entry, ...history].slice(0, 8), userId);
-      toast.success('Your Nigerian brand jingle is mixed and ready to play!');
+
+      let nextHistory = [baseEntry, ...history].slice(0, 12);
+      persistHistory(nextHistory, userId);
+
+      // Sync mixed WAVs & stems to Firebase Storage + Firestore brand_jingles
+      setSyncingFirebase(true);
+      try {
+        const cloudRecord = await saveBrandJingleToFirebase({
+          id: jingleId,
+          title: resolvedTitle,
+          businessName: baseEntry.businessName,
+          hookLine: baseEntry.hookLine,
+          spokenScript: scriptToPerform,
+          whatsappCaption: baseEntry.whatsappCaption,
+          styleId,
+          dialect,
+          bpm,
+          durationSec: renderedSec,
+          mixBlob,
+          instrumentalBlob,
+          vocalBase64: data.audioBase64,
+          supabaseUserId: userId || undefined,
+        });
+        nextHistory = [
+          {
+            ...baseEntry,
+            mixUrl: cloudRecord.mixUrl,
+            vocalUrl: cloudRecord.vocalUrl,
+            instrumentalUrl: cloudRecord.instrumentalUrl,
+            mixStoragePath: cloudRecord.mixStoragePath,
+            vocalStoragePath: cloudRecord.vocalStoragePath,
+            instrumentalStoragePath: cloudRecord.instrumentalStoragePath,
+            firebaseSynced: true,
+          },
+          ...history,
+        ].slice(0, 12);
+        persistHistory(nextHistory, userId);
+        toast.success('Brand jingle mixed and saved to Firebase Storage!');
+      } catch {
+        toast.success('Your Nigerian brand jingle is mixed and ready to play!');
+      } finally {
+        setSyncingFirebase(false);
+      }
     } catch (err: any) {
       const msg = err?.message || 'Audio jingle production failed.';
       setStudioError(msg);
@@ -541,6 +669,87 @@ export const BrandJingleStudio: React.FC<BrandJingleStudioProps> = ({
     }
   };
 
+  const handleSaveBeatAsBackgroundMusic = async () => {
+    setSavingBeatToBgMusic(true);
+    try {
+      let instrBlob = latestBlobsRef.current.instrumentalBlob;
+      let durSec = mixDurationSec || 28;
+      if (!instrBlob) {
+        const built = await buildAndSetAudioUrls(null, styleId, bpm, beatGain, vocalGain);
+        instrBlob = built.instrumentalBlob;
+        durSec = built.durationSec;
+        setActiveAudioTrack('instrumental');
+      }
+      const styleMeta = NIGERIAN_JINGLE_STYLES.find((s) => s.id === styleId);
+      const trackTitle = jingleTitle
+        ? `${jingleTitle} (${styleMeta?.label || styleId} Instrumental)`
+        : `${brandInfo.businessName || 'GGD'} ${styleMeta?.label || styleId} Beat`;
+
+      const savedTrack = await saveBackgroundMusicToFirebase({
+        title: trackTitle,
+        mood: styleId === 'highlife' || styleId === 'afropop' ? 'upbeat' : 'motivational',
+        genre: styleMeta?.label || styleId,
+        bpm,
+        durationSec: durSec,
+        description: `Custom Nigerian ${styleMeta?.label || styleId} instrumental backing track (${bpm} BPM) saved from Brand Jingle Studio.`,
+        artist: brandInfo.businessName || 'GGD Brand Jingle Studio',
+        audioBlob: instrBlob,
+        isPublic: isAdminUser,
+        source: 'firebase_storage',
+        supabaseUserId: userId || undefined,
+      });
+
+      setFirebaseBgTracks((prev) => [savedTrack, ...prev.filter((t) => t.id !== savedTrack.id)]);
+      toast.success(`Saved "${savedTrack.title}" to Firebase Background Music for Vixora AI!`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not save beat to Firebase Background Music.');
+    } finally {
+      setSavingBeatToBgMusic(false);
+    }
+  };
+
+  const handleUploadCustomBackgroundMusic = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingBgMusic(true);
+    try {
+      const cleanName = file.name.replace(/\.[^.]+$/, '');
+      const savedTrack = await saveBackgroundMusicToFirebase({
+        title: cleanName,
+        mood: styleId === 'highlife' || styleId === 'afropop' ? 'upbeat' : 'motivational',
+        genre: styleId,
+        bpm,
+        durationSec: 30,
+        description: `Uploaded custom background music track (${file.name}).`,
+        artist: brandInfo.businessName || 'Creator Upload',
+        audioBlob: file,
+        isPublic: isAdminUser,
+        source: 'upload',
+        supabaseUserId: userId || undefined,
+      });
+      setFirebaseBgTracks((prev) => [savedTrack, ...prev.filter((t) => t.id !== savedTrack.id)]);
+      toast.success(`Uploaded "${savedTrack.title}" to Firebase Storage!`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to upload background music.');
+    } finally {
+      setUploadingBgMusic(false);
+    }
+  };
+
+  const handleDeleteHistoryItem = async (item: SavedJingleHistoryItem) => {
+    const remaining = history.filter((h) => h.id !== item.id);
+    persistHistory(remaining, userId);
+    if (item.firebaseSynced || item.mixStoragePath || item.mixUrl) {
+      try {
+        await deleteBrandJingleFromFirebase(item);
+      } catch {
+        // Non-fatal
+      }
+    }
+    toast.success(`Removed "${item.title}"`);
+  };
+
   const handleLoadHistoryItem = async (item: SavedJingleHistoryItem) => {
     setJingleTitle(item.title);
     setHookLine(item.hookLine);
@@ -555,6 +764,15 @@ export const BrandJingleStudio: React.FC<BrandJingleStudioProps> = ({
       await buildAndSetAudioUrls(item.vocalBase64, item.styleId, item.bpm, beatGain, vocalGain);
       setActiveAudioTrack('mix');
       toast.success(`Loaded "${item.title}" audio mix.`);
+    } else if (item.mixUrl || item.instrumentalUrl || item.vocalUrl) {
+      revokeAudioUrls();
+      setVocalBase64(null);
+      setMixUrl(item.mixUrl || null);
+      setVocalUrl(item.vocalUrl || null);
+      setInstrumentalUrl(item.instrumentalUrl || null);
+      setMixDurationSec(item.durationSec || 28);
+      setActiveAudioTrack(item.mixUrl ? 'mix' : item.instrumentalUrl ? 'instrumental' : 'vocal');
+      toast.success(`Loaded "${item.title}" from Firebase Storage.`);
     } else {
       setVocalBase64(null);
       toast.info(`Loaded script for "${item.title}". Click Produce Audio Jingle to re-render audio.`);
@@ -580,7 +798,7 @@ export const BrandJingleStudio: React.FC<BrandJingleStudioProps> = ({
       <div className="rounded-2xl border border-border bg-card p-5 sm:p-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span>Brand Tools</span>
               <span aria-hidden="true">/</span>
               <span>Nigerian Jingle Studio</span>
@@ -588,6 +806,15 @@ export const BrandJingleStudio: React.FC<BrandJingleStudioProps> = ({
               <span className="font-medium text-emerald-700 dark:text-emerald-400">
                 {publicEnabled ? 'Active for All Users' : 'Admin Preview Mode'}
               </span>
+              {firebaseEnv.isConfigured && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 font-medium text-sky-700 dark:text-sky-400">
+                    <Cloud className="h-3 w-3" />
+                    {syncingFirebase ? 'Syncing to Firebase…' : 'Firebase Storage Ready'}
+                  </span>
+                </>
+              )}
             </div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
               Nigerian Brand Jingle Studio
@@ -1111,21 +1338,39 @@ export const BrandJingleStudio: React.FC<BrandJingleStudioProps> = ({
                 </div>
               </div>
 
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleRemixOrPreviewBeat}
-                disabled={remixingBeat || producingAudio}
-                className="h-8 px-3 text-xs font-semibold rounded-xl whitespace-nowrap shrink-0"
-              >
-                {remixingBeat ? (
-                  <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-                ) : (
-                  <Sliders className="h-3.5 w-3.5 mr-1.5" />
-                )}
-                {vocalBase64 ? 'Re-mix Beat & Levels' : 'Preview Nigerian Beat'}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSaveBeatAsBackgroundMusic}
+                  disabled={savingBeatToBgMusic || producingAudio}
+                  className="h-8 px-3 text-xs font-semibold rounded-xl whitespace-nowrap"
+                >
+                  {savingBeatToBgMusic ? (
+                    <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                  ) : (
+                    <Cloud className="h-3.5 w-3.5 mr-1.5 text-sky-600" />
+                  )}
+                  Save Beat to AI Music
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleRemixOrPreviewBeat}
+                  disabled={remixingBeat || producingAudio}
+                  className="h-8 px-3 text-xs font-semibold rounded-xl whitespace-nowrap"
+                >
+                  {remixingBeat ? (
+                    <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                  ) : (
+                    <Sliders className="h-3.5 w-3.5 mr-1.5" />
+                  )}
+                  {vocalBase64 ? 'Re-mix Beat & Levels' : 'Preview Nigerian Beat'}
+                </Button>
+              </div>
             </div>
 
             {/* Tempo & Mix Balance Controls */}
@@ -1250,6 +1495,69 @@ export const BrandJingleStudio: React.FC<BrandJingleStudioProps> = ({
             )}
           </section>
 
+          {/* Firebase Background Music Library connected to AI */}
+          <section className="rounded-2xl border border-border bg-card p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-border">
+              <div>
+                <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
+                  <Music className="h-4 w-4 text-orange-600" />
+                  <span>05. Firebase Background Music Library ({firebaseBgTracks.length})</span>
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Background tracks &amp; saved grooves stored in Firebase Storage so Vixora AI can play and apply them in chat.
+                </p>
+              </div>
+
+              <div className="shrink-0">
+                <input
+                  ref={bgMusicFileInputRef}
+                  type="file"
+                  accept="audio/*"
+                  onChange={handleUploadCustomBackgroundMusic}
+                  className="hidden"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={uploadingBgMusic}
+                  onClick={() => bgMusicFileInputRef.current?.click()}
+                  className="h-8 px-3 text-xs font-semibold rounded-xl whitespace-nowrap"
+                >
+                  {uploadingBgMusic ? (
+                    <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                  ) : (
+                    <Upload className="h-3.5 w-3.5 mr-1.5" />
+                  )}
+                  Upload Background Track
+                </Button>
+              </div>
+            </div>
+
+            {firebaseBgTracks.length === 0 ? (
+              <p className="text-xs text-muted-foreground py-2">
+                Click "Save Beat to AI Music" above or upload an audio track to store custom background music in Firebase Storage.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                {firebaseBgTracks.map((track) => (
+                  <div
+                    key={track.id}
+                    className="p-2.5 rounded-xl border border-border bg-muted/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-foreground truncate">{track.title}</p>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        {track.mood} · {track.bpm ? `${track.bpm} BPM` : track.source}
+                      </p>
+                    </div>
+                    <audio controls src={track.audioUrl} className="h-8 w-full sm:w-56" />
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
           {/* Saved Jingles History */}
           {history.length > 0 && (
             <section className="rounded-2xl border border-border bg-card p-5 space-y-3">
@@ -1275,19 +1583,50 @@ export const BrandJingleStudio: React.FC<BrandJingleStudioProps> = ({
                       <p className="text-[11px] text-muted-foreground truncate">
                         {item.businessName} · {item.styleId} ·{' '}
                         <span className="font-mono tabular-nums">{item.durationSec}s</span>
-                        {item.vocalBase64 ? ' · Audio saved' : ' · Script saved'}
+                        {item.firebaseSynced || item.mixUrl
+                          ? ' · Firebase Cloud'
+                          : item.vocalBase64
+                          ? ' · Audio saved'
+                          : ' · Script saved'}
                       </p>
                     </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleLoadHistoryItem(item)}
-                      className="h-8 px-3 text-xs rounded-lg whitespace-nowrap shrink-0"
-                    >
-                      <Sparkles className="h-3 w-3 mr-1" />
-                      Load
-                    </Button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {item.mixUrl && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(item.mixUrl!);
+                            toast.success('Copied Firebase Storage audio URL!');
+                          }}
+                          title="Copy Firebase Audio URL"
+                          className="h-8 px-2 text-xs rounded-lg"
+                        >
+                          <Copy className="h-3 w-3" />
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleLoadHistoryItem(item)}
+                        className="h-8 px-3 text-xs rounded-lg whitespace-nowrap"
+                      >
+                        <Sparkles className="h-3 w-3 mr-1" />
+                        Load
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => handleDeleteHistoryItem(item)}
+                        aria-label={`Delete ${item.title}`}
+                        className="h-8 px-2 text-xs text-muted-foreground hover:text-red-600 rounded-lg"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>

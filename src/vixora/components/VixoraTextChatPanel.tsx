@@ -17,6 +17,15 @@ import {
 } from '@/lib/vixoraModels';
 import { InlineMessageEditor, MessageActionButtons } from '@/components/chat/MessageEditAndCopyControls';
 import { MAX_CHAT_MESSAGE_LENGTH } from '@/lib/chatMessageActions';
+import {
+  clearAiChatHistoryInFirebase,
+  fetchFirebaseAiEnvironmentConfig,
+  FirebaseAiStudioAssetsSummary,
+  FirebaseBackgroundMusicTrack,
+  loadAiChatHistoryFromFirebase,
+  syncAiChatHistoryToFirebase,
+} from '@/services/firebaseMediaService';
+import { ensureFirebaseAuth, getFirebaseEnvironmentInfo } from '@/lib/firebase';
 
 export interface ChatMessage {
   id: string;
@@ -94,6 +103,28 @@ export interface ChatMessage {
     clicks: number;
     is_active: boolean;
   }>;
+  jingleResult?: {
+    id: string;
+    title: string;
+    businessName: string;
+    hookLine: string;
+    spokenScript: string;
+    whatsappCaption?: string;
+    styleId: string;
+    dialect: string;
+    bpm: number;
+    durationSec: number;
+    mixUrl: string;
+    instrumentalUrl?: string;
+    vocalUrl?: string;
+    firebaseBacked?: boolean;
+  };
+  musicResult?: {
+    action: 'list' | 'created' | 'search';
+    tracks: FirebaseBackgroundMusicTrack[];
+    activeTrack?: FirebaseBackgroundMusicTrack;
+  };
+  firebaseAssetsResult?: FirebaseAiStudioAssetsSummary;
 }
 
 // Clean formatting component without asterisks and with prominent readable typography
@@ -220,11 +251,47 @@ export const VixoraTextChatPanel: React.FC<VixoraTextChatPanelProps> = ({
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
   const [attachedFile, setAttachedFile] = useState<{ name: string; text: string } | null>(null);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [jingleTrackChoice, setJingleTrackChoice] = useState<Record<string, 'mix' | 'instrumental' | 'vocal'>>({});
+  const [firebaseConnected, setFirebaseConnected] = useState<boolean>(() => getFirebaseEnvironmentInfo().isConfigured);
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const firebaseHydratedRef = useRef(false);
+
+  // Sync Firebase auth, default environment config, and remote chat history on mount
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const user = await ensureFirebaseAuth();
+        if (!active) return;
+        setFirebaseConnected(Boolean(user || getFirebaseEnvironmentInfo().isConfigured));
+
+        const envCfg = await fetchFirebaseAiEnvironmentConfig();
+        if (active && envCfg?.defaultModel && !localStorage.getItem('vixora_selected_model')) {
+          const saved = setStoredVixoraModel(envCfg.defaultModel);
+          setSelectedModel(saved);
+        }
+
+        const remoteHistory = await loadAiChatHistoryFromFirebase<ChatMessage>();
+        if (active && remoteHistory?.messages && remoteHistory.messages.length > 1) {
+          setMessages((prev) => {
+            if (prev.length <= 1) return remoteHistory.messages;
+            return prev;
+          });
+        }
+      } catch {
+        // Non-fatal if offline
+      } finally {
+        firebaseHydratedRef.current = true;
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const syncModel = (evt: any) => {
@@ -249,8 +316,19 @@ export const VixoraTextChatPanel: React.FC<VixoraTextChatPanelProps> = ({
   useEffect(() => {
     try {
       localStorage.setItem('vixora_text_chat_history', JSON.stringify(messages));
-    } catch (e) {}
-  }, [messages]);
+    } catch {}
+    if (!firebaseHydratedRef.current) return;
+    const cleanToSync = messages.filter((m) => !m.isThinking);
+    if (cleanToSync.length === 0) return;
+    const timer = window.setTimeout(() => {
+      supabase.auth.getUser().then(({ data: { user } }) => {
+        syncAiChatHistoryToFirebase(cleanToSync, selectedModel, user?.id).catch(() => {});
+      }).catch(() => {
+        syncAiChatHistoryToFirebase(cleanToSync, selectedModel).catch(() => {});
+      });
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [messages, selectedModel]);
 
   useEffect(() => {
     if (isOpen || isFullTab) {
@@ -342,13 +420,18 @@ export const VixoraTextChatPanel: React.FC<VixoraTextChatPanelProps> = ({
     setIsProcessing(true);
 
     try {
+      const firebaseEnvInfo = getFirebaseEnvironmentInfo();
       const systemInstruction = `You are Vixora AI, a concise, helpful Nigerian digital marketing and business assistant on GGD Ad Network. Address the user as ${appContext.userFullName || 'Creator'}.
 
 RESPONSE FORMAT:
 Give clear, direct, legacy-style plain-text responses. Keep answers structured, concise, and practical without unnecessary fluff, without markdown asterisks (* or **), and without markdown heading hashes (#).
 
-CAPABILITIES:
-You can answer questions directly, inspect account overview and active campaigns, list or add storefront products, generate GGD banner adverts, and draft marketing copy or SEO tags using your tools. All AI execution runs server-side—never ask the user to enter API keys or mention any video studio.`;
+FIREBASE & AUDIO CAPABILITIES:
+- You are connected to Firebase Storage & Firestore (${firebaseEnvInfo.projectId || 'gen-lang-client-0716279602'} / ${firebaseEnvInfo.storageBucket || 'firebasestorage'}).
+- When users ask for background music or beats, call "findOrCreateBackgroundMusic" (action "create" to compose and store an Afrobeats/Amapiano/Highlife/Afropop/Fuji beat in Firebase Storage, or "search" to browse tracks).
+- When users ask for a brand jingle, commercial audio ad, or radio spot, call "generateBrandJingle" to write the script, synthesize voiceover, mix with beat, and save stems into Firebase Storage & Firestore.
+- When users ask to view their saved jingles, music, voiceovers, or Firebase storage status, call "manageFirebaseAiStorage".
+- You can also inspect GGD account overview, manage storefront products, generate GGD banner adverts, generate voiceovers ("generateVoiceoverAudio"), draft ad copy, and create SEO tags. All AI execution runs server-side—never ask the user to enter API keys.`;
 
       // Build conversation history turns for Gemini
       const historyTurns: any[] = messages
@@ -390,6 +473,9 @@ You can answer questions directly, inspect account overview and active campaigns
       let accountOverviewResultData: any = undefined;
       let productsResultData: any = undefined;
       let campaignsResultData: any = undefined;
+      let jingleResultData: any = undefined;
+      let musicResultData: any = undefined;
+      let firebaseAssetsResultData: any = undefined;
 
       if (currentController.signal.aborted) return;
 
@@ -398,8 +484,14 @@ You can answer questions directly, inspect account overview and active campaigns
         'manageUserProducts',
         'manageGgdAdsAndCampaigns',
         'generateBannerAdvert',
+        'generateFlyerImage',
         'generateScriptInChat',
         'generateSeoTagsAndHooks',
+        'generateVoiceoverAudio',
+        'generateBrandJingle',
+        'findOrCreateBackgroundMusic',
+        'manageFirebaseAiStorage',
+        'changeMusicSettings',
         'learnUserCustomSkill',
         'navigateToTab',
       ]);
@@ -466,6 +558,15 @@ You can answer questions directly, inspect account overview and active campaigns
                 }
                 if (toolResult.data?.campaignsResult) {
                   campaignsResultData = toolResult.data.campaignsResult;
+                }
+                if (toolResult.data?.jingleResult) {
+                  jingleResultData = toolResult.data.jingleResult;
+                }
+                if (toolResult.data?.musicResult) {
+                  musicResultData = toolResult.data.musicResult;
+                }
+                if (toolResult.data?.firebaseAssetsResult) {
+                  firebaseAssetsResultData = toolResult.data.firebaseAssetsResult;
                 }
                 if (fc.name === 'navigateToTab' && fc.args?.tab) {
                   targetNavTab = String(fc.args.tab);
@@ -679,16 +780,112 @@ You can answer questions directly, inspect account overview and active campaigns
         }
       }
 
+      // Brand Jingle Creator (NLP fallback + Firebase Storage sync)
+      else if ((lower.includes('jingle') || lower.includes('radio spot') || lower.includes('theme song') || lower.includes('audio ad')) && !jingleResultData) {
+        const jingleTool = VIXORA_AGENT_TOOLS.find((t) => t.name === 'generateBrandJingle');
+        if (jingleTool) {
+          const styleId = lower.includes('amapiano')
+            ? 'amapiano'
+            : lower.includes('highlife')
+            ? 'highlife'
+            : lower.includes('fuji')
+            ? 'fuji_fiesta'
+            : lower.includes('afropop')
+            ? 'afropop'
+            : 'afrobeats';
+          const dialect = lower.includes('yoruba')
+            ? 'yoruba_blend'
+            : lower.includes('igbo')
+            ? 'igbo_blend'
+            : lower.includes('hausa')
+            ? 'hausa_blend'
+            : lower.includes('english')
+            ? 'radio_english'
+            : 'pidgin_hype';
+          const cleanBiz = textToSend
+            .replace(/^(can you |please |vixora |create |make |generate |produce )*(a |an )*(brand |nigerian )*(jingle|radio spot|audio ad|theme song)\s*(for )*/i, '')
+            .slice(0, 80)
+            .trim();
+          const toolRes = await jingleTool.execute(
+            {
+              businessName: cleanBiz || appContext.userFullName || 'My Brand',
+              promoAngle: textToSend,
+              styleId,
+              dialect,
+            },
+            appContext
+          );
+          if (toolRes.data?.jingleResult) {
+            jingleResultData = toolRes.data.jingleResult;
+            actionBadgeText = `⚡ ${toolRes.message}`;
+            if (!responseText) responseText = toolRes.message;
+          }
+        }
+      }
+
+      // Background Music Selector & Composer (NLP fallback + Firebase Storage sync)
+      else if ((lower.includes('background music') || lower.includes('bg music') || lower.includes('soundtrack') || lower.includes('instrumental') || lower.includes('beat') || lower.includes('music')) && !musicResultData) {
+        const musicTool = VIXORA_AGENT_TOOLS.find((t) => t.name === 'findOrCreateBackgroundMusic');
+        if (musicTool) {
+          const shouldCreate = lower.includes('create') || lower.includes('make') || lower.includes('compose') || lower.includes('generate') || lower.includes('new beat') || lower.includes('synthesize');
+          const mood = lower.includes('amapiano')
+            ? 'amapiano'
+            : lower.includes('highlife')
+            ? 'highlife'
+            : lower.includes('fuji')
+            ? 'fuji_fiesta'
+            : lower.includes('afropop')
+            ? 'afropop'
+            : lower.includes('afrobeats')
+            ? 'afrobeats'
+            : lower.includes('calm') || lower.includes('chill') || lower.includes('lofi')
+            ? 'calm'
+            : lower.includes('corporate')
+            ? 'corporate'
+            : lower.includes('epic') || lower.includes('dramatic')
+            ? 'dramatic'
+            : lower.includes('upbeat')
+            ? 'upbeat'
+            : 'motivational';
+          const toolRes = await musicTool.execute(
+            {
+              action: shouldCreate ? 'create' : 'search',
+              mood,
+              query: textToSend,
+            },
+            appContext
+          );
+          if (toolRes.data?.musicResult) {
+            musicResultData = toolRes.data.musicResult;
+            actionBadgeText = `⚡ ${toolRes.message}`;
+            if (!responseText) responseText = toolRes.message;
+          }
+        }
+      }
+
+      // Firebase Storage & Environment Inspector
+      else if ((lower.includes('firebase') || lower.includes('cloud storage') || lower.includes('my saved audio') || lower.includes('saved jingles') || lower.includes('storage status')) && !firebaseAssetsResultData) {
+        const fbTool = VIXORA_AGENT_TOOLS.find((t) => t.name === 'manageFirebaseAiStorage');
+        if (fbTool) {
+          const toolRes = await fbTool.execute({ assetType: 'all' }, appContext);
+          if (toolRes.data?.firebaseAssetsResult) {
+            firebaseAssetsResultData = toolRes.data.firebaseAssetsResult;
+            actionBadgeText = `⚡ ${toolRes.message}`;
+            if (!responseText) responseText = toolRes.message;
+          }
+        }
+      }
+
       // Platform fallback replies
       else if (!responseText) {
         if (lower.includes('key') || lower.includes('setting') || lower.includes('developer') || lower.includes('fish.audio') || lower.includes('fish audio')) {
           actionBadgeText = '⚡ Server-Side AI Active';
-          responseText = `All Vixora AI calls run securely on the server using the ${getVixoraModelOption(selectedModel).label} model. You can switch between Gemini 3.8 Flash, 3.6 Flash, 3.5 Flash Lite, 3.1 Flash Lite, and Gemma 4 31B IT right from the chat header.`;
+          responseText = `All Vixora AI calls run securely on the server using the ${getVixoraModelOption(selectedModel).label} model with Firebase Storage & Firestore connected. You can switch between Gemini and Gemma models right from the chat header.`;
         } else if (missingKeyError) {
           actionBadgeText = '⚠️ Server Setup Required (GEMINI_API_KEY)';
           responseText = missingKeyError;
         } else {
-          responseText = "Ready to assist! Ask me anything directly, check your GGD account stats, list or add storefront products, generate a 300x250 banner advert, or switch models in the header.";
+          responseText = "Ready to assist! Ask me anything directly, compose a Nigerian brand jingle, load or create Firebase background music, check your GGD account stats, or generate a banner advert.";
         }
       }
 
@@ -707,7 +904,10 @@ You can answer questions directly, inspect account overview and active campaigns
         seoResult: seoResultData,
         accountOverviewResult: accountOverviewResultData,
         productsResult: productsResultData,
-        campaignsResult: campaignsResultData
+        campaignsResult: campaignsResultData,
+        jingleResult: jingleResultData,
+        musicResult: musicResultData,
+        firebaseAssetsResult: firebaseAssetsResultData,
       };
 
       setMessages(prev => prev.filter(m => m.id !== thinkingMsgId).concat(agentMsg));
@@ -763,6 +963,7 @@ You can answer questions directly, inspect account overview and active campaigns
     try {
       localStorage.removeItem('vixora_text_chat_history');
     } catch {}
+    clearAiChatHistoryInFirebase().catch(() => {});
     setConfirmClearHistoryOpen(false);
   };
 
@@ -984,7 +1185,13 @@ You can answer questions directly, inspect account overview and active campaigns
               ⚡ GGD Banners
             </span>
             <span className="px-2 py-0.5 rounded-md bg-orange-500/15 border border-orange-500/30 text-orange-300 shrink-0">
-              📜 Ad Copy &amp; Scripts
+              🎙️ Brand Jingles
+            </span>
+            <span className="px-2 py-0.5 rounded-md bg-pink-500/15 border border-pink-500/30 text-pink-300 shrink-0">
+              🎵 Background Music
+            </span>
+            <span className={`px-2 py-0.5 rounded-md border shrink-0 ${firebaseConnected ? 'bg-sky-500/15 border-sky-500/30 text-sky-300' : 'bg-white/5 border-white/10 text-slate-400'}`}>
+              ☁️ Firebase Storage
             </span>
             <span className="px-2 py-0.5 rounded-md bg-blue-500/15 border border-blue-500/30 text-blue-300 shrink-0">
               👁️ Vision &amp; Docs
@@ -997,12 +1204,13 @@ You can answer questions directly, inspect account overview and active campaigns
           themeMode === 'light' ? 'bg-slate-100/80 border-slate-200' : 'bg-slate-950/40 border-white/5'
         }`}>
           {[
+            { label: '🎙️ Brand Jingle', cmd: 'Create a 30s Afrobeats Nigerian brand jingle for my business' },
+            { label: '🎵 Background Music', cmd: 'Create an upbeat Afrobeats background music track and save it to Firebase' },
+            { label: '☁️ Firebase Studio', cmd: 'Show my saved jingles and background music in Firebase Storage' },
             { label: '📊 Account Stats', cmd: 'What is happening in my GGD account right now?' },
             { label: '🛍️ My Products', cmd: 'Show all my products in my GGD Storefront' },
             { label: '⚡ 300x250 Banner Ad', cmd: 'Generate a high-converting 300x250 banner advert for GGD Ad Network' },
             { label: '📜 Ad Script Copy', cmd: 'Write a direct high-converting ad script for my business on WhatsApp' },
-            { label: '📈 SEO & Hooks', cmd: 'Generate SEO tags and marketing hooks for Nigerian e-commerce' },
-            { label: '🎨 Promo Flyer', cmd: 'Generate a promotional flyer banner for my business launch' }
           ].map((chip, idx) => (
             <button
               key={idx}
@@ -1500,6 +1708,213 @@ You can answer questions directly, inspect account overview and active campaigns
                   </div>
                 )}
 
+                {/* 5.5 FIREBASE BRAND JINGLE AUDIO CARD */}
+                {msg.jingleResult && (() => {
+                  const jr = msg.jingleResult;
+                  const stem = jingleTrackChoice[msg.id] || 'mix';
+                  const activeSrc =
+                    stem === 'instrumental' && jr.instrumentalUrl
+                      ? jr.instrumentalUrl
+                      : stem === 'vocal' && jr.vocalUrl
+                      ? jr.vocalUrl
+                      : jr.mixUrl;
+                  return (
+                    <div className="mt-3 p-3.5 rounded-2xl bg-black/50 border border-orange-500/40 space-y-2.5 shadow-xl text-left">
+                      <div className="flex items-center justify-between gap-2 text-[9px] font-black uppercase tracking-wider flex-wrap">
+                        <span className="text-ggd-orange flex items-center gap-1.5">
+                          <i className="fa-solid fa-radio"></i>
+                          <span>{jr.title}</span>
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-300 border border-orange-500/30">
+                            {jr.styleId} · {jr.bpm} BPM · {jr.durationSec}s
+                          </span>
+                          {jr.firebaseBacked && (
+                            <span className="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                              ☁️ Firebase Storage
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {jr.hookLine && (
+                        <p className="text-[11px] font-bold text-amber-300">“{jr.hookLine}”</p>
+                      )}
+
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => setJingleTrackChoice((p) => ({ ...p, [msg.id]: 'mix' }))}
+                          className={`px-2.5 py-1 rounded-lg text-[9.5px] font-bold cursor-pointer ${
+                            stem === 'mix' ? 'bg-ggd-orange text-white' : 'bg-white/10 text-slate-300'
+                          }`}
+                        >
+                          Full Mix
+                        </button>
+                        {jr.instrumentalUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setJingleTrackChoice((p) => ({ ...p, [msg.id]: 'instrumental' }))}
+                            className={`px-2.5 py-1 rounded-lg text-[9.5px] font-bold cursor-pointer ${
+                              stem === 'instrumental' ? 'bg-ggd-orange text-white' : 'bg-white/10 text-slate-300'
+                            }`}
+                          >
+                            Beat Only
+                          </button>
+                        )}
+                        {jr.vocalUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setJingleTrackChoice((p) => ({ ...p, [msg.id]: 'vocal' }))}
+                            className={`px-2.5 py-1 rounded-lg text-[9.5px] font-bold cursor-pointer ${
+                              stem === 'vocal' ? 'bg-ggd-orange text-white' : 'bg-white/10 text-slate-300'
+                            }`}
+                          >
+                            Vocals Only
+                          </button>
+                        )}
+                      </div>
+
+                      {activeSrc && <audio controls src={activeSrc} className="w-full rounded-xl" />}
+
+                      <div className="p-2.5 rounded-xl bg-slate-950/80 border border-white/10 text-[10px] text-slate-300 whitespace-pre-wrap max-h-28 overflow-y-auto">
+                        {jr.spokenScript}
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+                        {activeSrc && (
+                          <a
+                            href={activeSrc}
+                            download={`${jr.businessName.replace(/\s+/g, '_')}_${stem}.wav`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="py-2 px-3 rounded-xl bg-ggd-orange hover:bg-orange-500 text-white font-bold text-[10px] uppercase flex items-center justify-center gap-1.5 text-center"
+                          >
+                            <i className="fa-solid fa-download"></i>
+                            <span>Download WAV</span>
+                          </a>
+                        )}
+                        {jr.mixUrl && jr.mixUrl.startsWith('http') && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(jr.mixUrl);
+                              toast.success('Copied Firebase Storage URL!');
+                            }}
+                            className="py-2 px-3 rounded-xl bg-sky-600/30 hover:bg-sky-600/50 text-sky-200 border border-sky-500/30 font-bold text-[10px] uppercase flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <i className="fa-solid fa-link"></i>
+                            <span>Copy Cloud URL</span>
+                          </button>
+                        )}
+                        {jr.whatsappCaption && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(jr.whatsappCaption || '');
+                              toast.success('Copied WhatsApp jingle caption!');
+                            }}
+                            className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 font-bold text-[10px] uppercase flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <i className="fa-solid fa-copy"></i>
+                            <span>Copy Caption</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* 5.6 FIREBASE BACKGROUND MUSIC TRACKS CARD */}
+                {msg.musicResult && (
+                  <div className="mt-3 p-3.5 rounded-2xl bg-black/50 border border-pink-500/40 space-y-2.5 shadow-xl text-left">
+                    <div className="flex items-center justify-between gap-2 text-[9px] font-black uppercase tracking-wider">
+                      <span className="text-pink-400 flex items-center gap-1.5">
+                        <i className="fa-solid fa-music"></i>
+                        <span>
+                          {msg.musicResult.action === 'created'
+                            ? 'New Background Music Track Created'
+                            : 'Firebase Background Music Library'}
+                        </span>
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                        {msg.musicResult.tracks.length} Tracks
+                      </span>
+                    </div>
+
+                    <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                      {msg.musicResult.tracks.map((track) => (
+                        <div
+                          key={track.id}
+                          className="p-2.5 rounded-xl bg-white/5 border border-white/10 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-[11px] font-black text-white truncate">{track.title}</p>
+                              <p className="text-[9.5px] text-slate-400 truncate">
+                                {track.mood} {track.bpm ? `· ${track.bpm} BPM` : ''} · {track.source === 'preset' ? 'Vixora Library' : 'Firebase Storage'}
+                              </p>
+                            </div>
+                            {track.audioUrl.startsWith('http') && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(track.audioUrl);
+                                  toast.success('Copied background track URL!');
+                                }}
+                                className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[9px] font-bold text-slate-200 shrink-0 cursor-pointer"
+                              >
+                                Copy URL
+                              </button>
+                            )}
+                          </div>
+                          <audio controls src={track.audioUrl} className="w-full h-8 rounded-lg" />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 5.7 FIREBASE ENVIRONMENT & CLOUD ASSETS SUMMARY CARD */}
+                {msg.firebaseAssetsResult && (
+                  <div className="mt-3 p-3.5 rounded-2xl bg-slate-950/90 border border-sky-500/40 space-y-3 shadow-xl text-left">
+                    <div className="flex items-center justify-between gap-2 text-[9px] font-black uppercase tracking-wider">
+                      <span className="text-sky-400 flex items-center gap-1.5">
+                        <i className="fa-solid fa-cloud"></i>
+                        <span>Firebase AI Environment &amp; Storage</span>
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                        {msg.firebaseAssetsResult.environment.projectId}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="p-2 rounded-xl bg-white/5 border border-white/10">
+                        <p className="text-[8.5px] font-bold text-slate-400 uppercase">Jingles</p>
+                        <p className="text-sm font-black text-orange-400">{msg.firebaseAssetsResult.jingles.length}</p>
+                      </div>
+                      <div className="p-2 rounded-xl bg-white/5 border border-white/10">
+                        <p className="text-[8.5px] font-bold text-slate-400 uppercase">BG Music</p>
+                        <p className="text-sm font-black text-pink-400">{msg.firebaseAssetsResult.backgroundMusic.length}</p>
+                      </div>
+                      <div className="p-2 rounded-xl bg-white/5 border border-white/10">
+                        <p className="text-[8.5px] font-bold text-slate-400 uppercase">Voiceovers</p>
+                        <p className="text-sm font-black text-cyan-400">{msg.firebaseAssetsResult.voiceovers.length}</p>
+                      </div>
+                    </div>
+
+                    {msg.firebaseAssetsResult.jingles.slice(0, 3).map((j) => (
+                      <div key={j.id} className="p-2 rounded-xl bg-white/5 border border-white/10 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10.5px] font-bold text-white truncate">{j.title}</span>
+                          <span className="text-[9px] text-slate-400 shrink-0">{j.styleId} · {j.durationSec}s</span>
+                        </div>
+                        {j.mixUrl && <audio controls src={j.mixUrl} className="w-full h-8" />}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 {/* 5. VIRAL SEO SUITE CARD */}
                 {msg.seoResult && (
                   <div className="mt-3 p-3.5 rounded-2xl bg-black/50 border border-emerald-500/40 space-y-2.5 shadow-xl text-left">
@@ -1757,6 +2172,44 @@ You can answer questions directly, inspect account overview and active campaigns
                   <div>
                     <p className={`text-[10px] font-black ${themeMode === 'light' ? 'text-slate-900' : 'text-white'}`}>Promo Flyer</p>
                     <p className="text-[8px] text-slate-400">1080x1350 Poster</p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAddMenuOpen(false);
+                    handleSendMessage('Create a 30s Afrobeats Nigerian brand jingle for my business');
+                  }}
+                  className={`p-2.5 rounded-2xl border text-left flex items-center gap-2 active:scale-95 transition-all ${
+                    themeMode === 'light' ? 'bg-orange-50 hover:bg-orange-100 border-orange-200' : 'bg-orange-500/10 hover:bg-orange-500/20 border-orange-500/20'
+                  }`}
+                >
+                  <div className="w-7 h-7 rounded-lg bg-orange-500/20 text-orange-400 flex items-center justify-center text-xs">
+                    <i className="fa-solid fa-radio"></i>
+                  </div>
+                  <div>
+                    <p className={`text-[10px] font-black ${themeMode === 'light' ? 'text-slate-900' : 'text-white'}`}>Brand Jingle</p>
+                    <p className="text-[8px] text-slate-400">Mix + Firebase WAV</p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAddMenuOpen(false);
+                    handleSendMessage('Create an Afrobeats background music track and save it to Firebase');
+                  }}
+                  className={`p-2.5 rounded-2xl border text-left flex items-center gap-2 active:scale-95 transition-all ${
+                    themeMode === 'light' ? 'bg-sky-50 hover:bg-sky-100 border-sky-200' : 'bg-sky-500/10 hover:bg-sky-500/20 border-sky-500/20'
+                  }`}
+                >
+                  <div className="w-7 h-7 rounded-lg bg-sky-500/20 text-sky-400 flex items-center justify-center text-xs">
+                    <i className="fa-solid fa-music"></i>
+                  </div>
+                  <div>
+                    <p className={`text-[10px] font-black ${themeMode === 'light' ? 'text-slate-900' : 'text-white'}`}>BG Music Beat</p>
+                    <p className="text-[8px] text-slate-400">Firebase Audio</p>
                   </div>
                 </button>
               </div>

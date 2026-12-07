@@ -295,6 +295,156 @@
         "created_at": { "type": "string" }
       },
       "required": ["id", "business_user_id", "reviewer_name", "rating", "comment", "created_at"]
+    },
+    "BackgroundMusicTrack": {
+      "title": "BackgroundMusicTrack",
+      "description": "Background music track stored in Firebase Storage and indexed in Firestore for AI chat and studio production",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string", "maxLength": 160 },
+        "mood": { "type": "string", "maxLength": 60 },
+        "genre": { "type": "string", "maxLength": 60 },
+        "bpm": { "type": "number" },
+        "durationSec": { "type": "number" },
+        "description": { "type": "string", "maxLength": 500 },
+        "artist": { "type": "string", "maxLength": 120 },
+        "audioUrl": { "type": "string", "maxLength": 2048 },
+        "storagePath": { "type": "string", "maxLength": 500 },
+        "firebaseUid": { "type": "string", "maxLength": 128 },
+        "supabaseUserId": { "type": "string", "maxLength": 128 },
+        "isPublic": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["firebase_storage", "ai_synth", "preset", "upload"] },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "title", "mood", "audioUrl", "firebaseUid", "createdAt"]
+    },
+    "BrandJingleRecord": {
+      "title": "BrandJingleRecord",
+      "description": "Produced brand jingle with Firebase Storage WAV/MP3 stems and commercial script metadata",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string", "maxLength": 160 },
+        "businessName": { "type": "string", "maxLength": 160 },
+        "hookLine": { "type": "string", "maxLength": 300 },
+        "spokenScript": { "type": "string", "maxLength": 4000 },
+        "whatsappCaption": { "type": "string", "maxLength": 2000 },
+        "styleId": { "type": "string", "maxLength": 50 },
+        "dialect": { "type": "string", "maxLength": 50 },
+        "bpm": { "type": "number" },
+        "durationSec": { "type": "number" },
+        "mixUrl": { "type": "string", "maxLength": 2048 },
+        "vocalUrl": { "type": "string", "maxLength": 2048 },
+        "instrumentalUrl": { "type": "string", "maxLength": 2048 },
+        "mixStoragePath": { "type": "string", "maxLength": 500 },
+        "vocalStoragePath": { "type": "string", "maxLength": 500 },
+        "instrumentalStoragePath": { "type": "string", "maxLength": 500 },
+        "firebaseUid": { "type": "string", "maxLength": 128 },
+        "supabaseUserId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "title", "businessName", "spokenScript", "styleId", "firebaseUid", "createdAt"]
+    },
+    "AiChatHistory": {
+      "title": "AiChatHistory",
+      "description": "Vixora AI chat history and Firebase Storage asset references synchronized per user",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "firebaseUid": { "type": "string", "maxLength": 128 },
+        "supabaseUserId": { "type": "string", "maxLength": 128 },
+        "activeModel": { "type": "string", "maxLength": 120 },
+        "messagesJson": { "type": "string", "maxLength": 800000 },
+        "updatedAt": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "firebaseUid", "messagesJson", "updatedAt"]
+    },
+    "VixoraVideo": {
+      "title": "VixoraVideo",
+      "description": "AI video creation metadata synced to Firestore",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "topic": { "type": "string" },
+        "scriptText": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "date": { "type": "string" },
+        "aspectRatio": { "type": "string" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "topic", "userId", "createdAt"]
+    },
+    "VixoraVoiceover": {
+      "title": "VixoraVoiceover",
+      "description": "AI voiceover audio record stored in Firebase Storage and indexed in Firestore",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "text": { "type": "string" },
+        "audioUrl": { "type": "string" },
+        "storagePath": { "type": "string" },
+        "audioBase64": { "type": "string" },
+        "date": { "type": "string" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "text", "userId", "createdAt"]
+    },
+    "VixoraTemplate": {
+      "title": "VixoraTemplate",
+      "description": "Reusable video and audio template definition",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "niche": { "type": "string" },
+        "aspectRatio": { "type": "string" },
+        "targetDuration": { "type": "string" },
+        "captionTemplate": { "type": "string" },
+        "sfxEnabled": { "type": "string" },
+        "bgMusicUrl": { "type": "string" },
+        "scriptStyle": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "title", "createdBy", "createdAt"]
+    },
+    "VixoraRoadmap": {
+      "title": "VixoraRoadmap",
+      "description": "AI content roadmap items per creator",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "niche": { "type": "string" },
+        "platform": { "type": "string" },
+        "goal": { "type": "string" },
+        "roadmapItemsJson": { "type": "string" },
+        "faithAlignment": { "type": "string" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "title", "userId", "createdAt"]
+    },
+    "FeatureAnnouncement": {
+      "title": "FeatureAnnouncement",
+      "description": "Platform feature announcement banner synced to Firestore",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "tag": { "type": "string" },
+        "badgeText": { "type": "string" },
+        "actionUrl": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "title", "message", "createdAt"]
     }
   },
   "firestore": {
@@ -373,6 +523,38 @@
     "/business_reviews/{reviewId}": {
       "schema": { "$ref": "#/entities/BusinessReview" },
       "description": "Real verified customer reviews and star ratings for merchants and business websites"
+    },
+    "/background_music/{trackId}": {
+      "schema": { "$ref": "#/entities/BackgroundMusicTrack" },
+      "description": "Background music tracks backed by Firebase Storage for AI chat and studio production"
+    },
+    "/brand_jingles/{jingleId}": {
+      "schema": { "$ref": "#/entities/BrandJingleRecord" },
+      "description": "User brand jingles with Firebase Storage audio stems and commercial scripts"
+    },
+    "/ai_chat_histories/{historyId}": {
+      "schema": { "$ref": "#/entities/AiChatHistory" },
+      "description": "Per-user AI conversation history and active model state in Firestore"
+    },
+    "/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/VixoraVideo" },
+      "description": "Creator video generation records"
+    },
+    "/voiceovers/{voiceoverId}": {
+      "schema": { "$ref": "#/entities/VixoraVoiceover" },
+      "description": "Synthesized AI voiceover records with Firebase Storage URLs"
+    },
+    "/templates/{templateId}": {
+      "schema": { "$ref": "#/entities/VixoraTemplate" },
+      "description": "Creator studio templates and background music references"
+    },
+    "/roadmaps/{roadmapId}": {
+      "schema": { "$ref": "#/entities/VixoraRoadmap" },
+      "description": "Creator content roadmaps"
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/FeatureAnnouncement" },
+      "description": "Platform announcements"
     }
   }
 }

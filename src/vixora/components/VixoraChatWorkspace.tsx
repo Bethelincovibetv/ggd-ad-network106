@@ -75,6 +75,17 @@ export const VixoraChatWorkspace: React.FC<VixoraChatWorkspaceProps> = ({
       setSelectedVoice: () => {},
       setVideoRatio: () => {},
       setTargetVideoDuration: () => {},
+      setGlobalMusicVolume: (vol: number) => {
+        try {
+          localStorage.setItem('vixora_music_volume', String(vol));
+        } catch {}
+      },
+      setGlobalExtractedMood: (mood: string) => {
+        try {
+          localStorage.setItem('vixora_music_mood', mood);
+          window.dispatchEvent(new CustomEvent('vixora-music-changed', { detail: { mood } }));
+        } catch {}
+      },
       saveCustomLearnedSkill: (name: string, desc: string) => {
         try {
           const saved = JSON.parse(localStorage.getItem('vixora_learned_skills') || '[]');
