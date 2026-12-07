@@ -33,7 +33,10 @@ import { StructuredChatMessage } from "@/components/chat/StructuredChatMessage";
 import { p2pImageTransfer } from "@/services/webrtcDataChannel";
 import { getEphemeralImagesForPeer, EphemeralImageRecord } from "@/utils/ephemeralImageDB";
 import { EphemeralImageBubble } from "@/components/chat/EphemeralImageBubble";
-import { Phone, PhoneCall } from "lucide-react";
+import { Phone, PhoneCall, Radio } from "lucide-react";
+import { usePresence } from "@/contexts/PresenceContext";
+import { OnlineStatusDot, OnlineStatusPill } from "@/components/presence/OnlineStatusBadge";
+import { OnlineNavigatorPanel } from "@/components/presence/OnlineNavigator";
 import {
   canCopyChatMessage,
   canEditChatMessage,
@@ -107,10 +110,11 @@ const tabTitles = {
 
 const GGDInbox: React.FC = () => {
   const { isEnabled } = useFeatureToggles();
+  const { isUserOnline, onlineCount } = usePresence();
   const globalChatEnabled = isEnabled("global_network_chat");
   const [me, setMe] = useState<string>("");
   const [myProfile, setMyProfile] = useState<Profile | null>(null);
-  const [inboxView, setInboxView] = useState<"messages" | "calls">("messages");
+  const [inboxView, setInboxView] = useState<"messages" | "online" | "calls">("messages");
   const [tab, setTab] = useState<"business" | "syndicate" | "global">("global");
   const [threads, setThreads] = useState<Thread[]>([]);
   const [activeOther, setActiveOther] = useState<string | null>(null);
@@ -917,10 +921,17 @@ const GGDInbox: React.FC = () => {
             href={`/user/${activeOther}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="h-9 w-9 rounded-full bg-white/20 flex items-center justify-center overflow-hidden shrink-0 hover:ring-2 hover:ring-white transition"
+            className="relative h-9 w-9 shrink-0 block"
             title="View User / Business Profile"
           >
-            {otherProfile?.avatar_url ? <img loading="lazy" src={otherProfile.avatar_url} className="h-full w-full object-cover" /> : <User className="h-4 w-4" />}
+            <div className="h-9 w-9 rounded-full bg-white/20 flex items-center justify-center overflow-hidden hover:ring-2 hover:ring-white transition">
+              {otherProfile?.avatar_url ? <img loading="lazy" src={otherProfile.avatar_url} className="h-full w-full object-cover" /> : <User className="h-4 w-4" />}
+            </div>
+            <OnlineStatusDot
+              online={isUserOnline(activeOther)}
+              size="sm"
+              className="absolute -bottom-0.5 -right-0.5 border-red-500"
+            />
           </a>
           <a
             href={`/user/${activeOther}`}
@@ -930,10 +941,16 @@ const GGDInbox: React.FC = () => {
             title="Open Business Website & Public Storefront"
           >
             <p className="font-bold text-sm truncate flex items-center gap-1.5">
-              <span>{otherProfile?.business_name || otherProfile?.display_name || "Member"}</span>
-              <ExternalLink className="h-3 w-3 opacity-70" />
+              <span className="truncate">{otherProfile?.business_name || otherProfile?.display_name || "Member"}</span>
+              <ExternalLink className="h-3 w-3 opacity-70 shrink-0" />
             </p>
-            {taskTitle && <p className="text-[10px] text-orange-100 truncate">{taskTitle}</p>}
+            <p className="text-[10px] text-orange-100 truncate flex items-center gap-1.5">
+              <span className={`inline-flex items-center gap-1 font-bold ${isUserOnline(activeOther) ? "text-emerald-200" : "text-white/75"}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${isUserOnline(activeOther) ? "bg-emerald-300" : "bg-white/50"}`} />
+                {isUserOnline(activeOther) ? "Online" : "Offline"}
+              </span>
+              {taskTitle ? <span>· {taskTitle}</span> : null}
+            </p>
           </a>
 
           {/* Quick Business Site / Storefront Button */}
@@ -1357,12 +1374,12 @@ const GGDInbox: React.FC = () => {
           </div>
         </div>
 
-        {/* View Switcher: Messages vs Call History (Large 44px Mobile Targets) */}
-        <div className="grid grid-cols-2 sm:inline-flex items-center gap-1.5 p-1 rounded-2xl inbox-card-3d w-full sm:w-auto shrink-0">
+        {/* View Switcher: Messages vs Online Navigator vs Call History */}
+        <div className="grid grid-cols-3 sm:inline-flex items-center gap-1.5 p-1 rounded-2xl inbox-card-3d w-full sm:w-auto shrink-0">
           <button
             type="button"
             onClick={() => setInboxView("messages")}
-            className={`h-11 sm:h-9 min-h-[44px] sm:min-h-[36px] flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-transform duration-150 active:translate-y-[1px] ${
+            className={`h-11 sm:h-9 min-h-[44px] sm:min-h-[36px] flex items-center justify-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-transform duration-150 active:translate-y-[1px] ${
               inboxView === "messages"
                 ? "inbox-key-3d-orange"
                 : "text-muted-foreground hover:text-foreground"
@@ -1373,20 +1390,43 @@ const GGDInbox: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setInboxView("calls")}
-            className={`h-11 sm:h-9 min-h-[44px] sm:min-h-[36px] flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-transform duration-150 active:translate-y-[1px] ${
-              inboxView === "calls"
+            onClick={() => setInboxView("online")}
+            className={`h-11 sm:h-9 min-h-[44px] sm:min-h-[36px] flex items-center justify-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-transform duration-150 active:translate-y-[1px] ${
+              inboxView === "online"
                 ? "inbox-key-3d-emerald"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <PhoneCall className={`h-4 w-4 shrink-0 ${inboxView === "calls" ? "text-white" : "text-emerald-500"}`} />
+            <Radio className={`h-4 w-4 shrink-0 ${inboxView === "online" ? "text-white" : "text-emerald-500"}`} />
+            <span>Online ({onlineCount})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setInboxView("calls")}
+            className={`h-11 sm:h-9 min-h-[44px] sm:min-h-[36px] flex items-center justify-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-transform duration-150 active:translate-y-[1px] ${
+              inboxView === "calls"
+                ? "inbox-key-3d-blue"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <PhoneCall className={`h-4 w-4 shrink-0 ${inboxView === "calls" ? "text-white" : "text-blue-500"}`} />
             <span>Call History</span>
           </button>
         </div>
       </div>
 
-      {inboxView === "calls" ? (
+      {inboxView === "online" ? (
+        <OnlineNavigatorPanel
+          compact
+          onChatWithUser={(targetId, targetName, targetAvatar) => {
+            setInboxView("messages");
+            void openThread(targetId, null, {
+              display_name: targetName,
+              avatar_url: targetAvatar,
+            });
+          }}
+        />
+      ) : inboxView === "calls" ? (
         <CallHistoryList
           userId={me}
           onChatWithUser={(targetId, targetName, targetAvatar) => {
@@ -1443,17 +1483,27 @@ const GGDInbox: React.FC = () => {
                       }}
                       className="w-full min-w-0 overflow-hidden text-left flex items-center gap-2 sm:gap-2.5 p-2 sm:p-2.5 rounded-2xl inbox-card-3d inbox-card-3d-interactive cursor-pointer"
                     >
-                      <div className="h-10 w-10 rounded-full bg-orange-100 dark:bg-orange-950/50 flex items-center justify-center overflow-hidden shrink-0 border border-border">
-                        {p.avatar_url ? (
-                          <img loading="lazy" src={p.avatar_url} className="h-full w-full object-cover" />
-                        ) : (
-                          <User className="h-5 w-5 text-orange-600" />
-                        )}
+                      <div className="relative shrink-0">
+                        <div className="h-10 w-10 rounded-full bg-orange-100 dark:bg-orange-950/50 flex items-center justify-center overflow-hidden border border-border">
+                          {p.avatar_url ? (
+                            <img loading="lazy" src={p.avatar_url} className="h-full w-full object-cover" />
+                          ) : (
+                            <User className="h-5 w-5 text-orange-600" />
+                          )}
+                        </div>
+                        <OnlineStatusDot
+                          online={isUserOnline(p.user_id)}
+                          size="sm"
+                          className="absolute -bottom-0.5 -right-0.5"
+                        />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="font-bold text-xs sm:text-sm truncate leading-tight">
-                          {memberName}
-                        </p>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <p className="font-bold text-xs sm:text-sm truncate leading-tight">
+                            {memberName}
+                          </p>
+                          <OnlineStatusPill online={isUserOnline(p.user_id)} />
+                        </div>
                         <p className="text-[11px] text-muted-foreground truncate mt-0.5">
                           {p.email || "Tap to start direct chat"}
                         </p>
@@ -1523,7 +1573,7 @@ const GGDInbox: React.FC = () => {
                   }}
                   className="w-full min-w-0 overflow-hidden flex items-center gap-2 sm:gap-2.5 p-2 sm:p-2.5 rounded-2xl inbox-card-3d inbox-card-3d-interactive group cursor-pointer"
                 >
-                  {/* Avatar + Compact Unread Counter */}
+                  {/* Avatar + Online Presence + Unread Counter */}
                   <div className="relative shrink-0">
                     <div className="h-10 w-10 rounded-full bg-orange-100 dark:bg-orange-950/50 flex items-center justify-center overflow-hidden border border-border">
                       {t.avatarUrl ? (
@@ -1532,6 +1582,11 @@ const GGDInbox: React.FC = () => {
                         <User className="h-5 w-5 text-orange-600" />
                       )}
                     </div>
+                    <OnlineStatusDot
+                      online={isUserOnline(t.otherId)}
+                      size="sm"
+                      className="absolute -bottom-0.5 -right-0.5"
+                    />
                     {t.unread > 0 && (
                       <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center ring-2 ring-background shadow-xs">
                         {t.unread > 99 ? "99+" : t.unread}
@@ -1542,9 +1597,12 @@ const GGDInbox: React.FC = () => {
                   {/* Conversation Summary */}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1.5">
-                      <p className="font-bold text-xs sm:text-sm truncate group-hover:text-orange-600 transition-colors leading-tight">
-                        {t.displayName}
-                      </p>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <p className="font-bold text-xs sm:text-sm truncate group-hover:text-orange-600 transition-colors leading-tight">
+                          {t.displayName}
+                        </p>
+                        <OnlineStatusPill online={isUserOnline(t.otherId)} />
+                      </div>
                       <span className="text-[10px] text-muted-foreground shrink-0 whitespace-nowrap">
                         {formatCompactTime(t.lastAt)}
                       </span>

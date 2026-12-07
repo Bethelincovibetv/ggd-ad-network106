@@ -25,8 +25,9 @@ import {
 import { useWebRTCCall } from '@/contexts/CallContext';
 import {
   dispatchOpenDirectChat,
-  resolveCallLogCounterparty,
+  classifyCallLogForUser,
 } from '@/lib/callChatNavigation';
+import { usePresence } from '@/contexts/PresenceContext';
 
 interface CallHistoryListProps {
   userId: string;
@@ -44,9 +45,10 @@ export const CallHistoryList: React.FC<CallHistoryListProps> = ({
   onChatWithUser,
 }) => {
   const [logs, setLogs] = useState<CallLogRecord[]>([]);
-  const [filter, setFilter] = useState<'all' | 'missed' | 'incoming' | 'outgoing'>('all');
+  const [filter, setFilter] = useState<'all' | 'missed' | 'incoming' | 'dialed'>('all');
   const [loading, setLoading] = useState(true);
   const { startCall, callStatus } = useWebRTCCall();
+  const { isUserOnline } = usePresence();
 
   useEffect(() => {
     if (!userId) return;
@@ -67,7 +69,7 @@ export const CallHistoryList: React.FC<CallHistoryListProps> = ({
   };
 
   const handleCallBack = (log: CallLogRecord, type: 'audio' | 'video') => {
-    const { targetId, targetName, targetAvatar } = resolveCallLogCounterparty(log, userId);
+    const { targetId, targetName, targetAvatar } = classifyCallLogForUser(log, userId);
 
     startCall({
       calleeId: targetId,
@@ -80,7 +82,7 @@ export const CallHistoryList: React.FC<CallHistoryListProps> = ({
   };
 
   const handleOpenChat = (log: CallLogRecord) => {
-    const { targetId, targetName, targetAvatar } = resolveCallLogCounterparty(log, userId);
+    const { targetId, targetName, targetAvatar } = classifyCallLogForUser(log, userId);
     if (!targetId) return;
 
     if (onChatWithUser) {
@@ -97,13 +99,16 @@ export const CallHistoryList: React.FC<CallHistoryListProps> = ({
   };
 
   const filteredLogs = logs.filter((log) => {
-    const { isMissed, isCaller } = resolveCallLogCounterparty(log, userId);
+    const { category } = classifyCallLogForUser(log, userId);
 
-    if (filter === 'missed') return isMissed;
-    if (filter === 'incoming') return !isCaller && !isMissed;
-    if (filter === 'outgoing') return isCaller;
+    if (filter === 'missed') return category === 'missed';
+    if (filter === 'incoming') return category === 'incoming';
+    if (filter === 'dialed') return category === 'dialed';
     return true;
   });
+
+  const missedCount = logs.filter((log) => classifyCallLogForUser(log, userId).category === 'missed').length;
+  const dialedCount = logs.filter((log) => classifyCallLogForUser(log, userId).category === 'dialed').length;
 
   const formatDuration = (secs: number) => {
     if (!secs || secs <= 0) return '0:00';
@@ -139,7 +144,7 @@ export const CallHistoryList: React.FC<CallHistoryListProps> = ({
             <div className="min-w-0">
               <h3 className="font-bold text-sm leading-tight truncate">Call History</h3>
               <p className="text-[11px] text-muted-foreground leading-tight">
-                {logs.length} logged record{logs.length === 1 ? '' : 's'}
+                {logs.length} record{logs.length === 1 ? '' : 's'} · {missedCount} missed · {dialedCount} dialed
               </p>
             </div>
           </div>
@@ -150,15 +155,15 @@ export const CallHistoryList: React.FC<CallHistoryListProps> = ({
           )}
         </div>
 
-        {/* Filter Tabs */}
+        {/* Filter Tabs: All | Missed | Incoming | Dialed */}
         <Tabs value={filter} onValueChange={(v) => setFilter(v as any)} className="w-full">
           <TabsList className="grid grid-cols-4 h-10 p-1 w-full rounded-xl bg-muted/70">
             <TabsTrigger value="all" className="text-xs font-semibold px-1 rounded-lg">All</TabsTrigger>
             <TabsTrigger value="missed" className="text-xs font-semibold px-1 rounded-lg text-red-500 data-[state=active]:text-red-600">
-              Missed
+              Missed{missedCount > 0 ? ` (${missedCount})` : ''}
             </TabsTrigger>
             <TabsTrigger value="incoming" className="text-xs font-semibold px-1 rounded-lg">Incoming</TabsTrigger>
-            <TabsTrigger value="outgoing" className="text-xs font-semibold px-1 rounded-lg">Outgoing</TabsTrigger>
+            <TabsTrigger value="dialed" className="text-xs font-semibold px-1 rounded-lg">Dialed</TabsTrigger>
           </TabsList>
         </Tabs>
       </div>
@@ -177,19 +182,25 @@ export const CallHistoryList: React.FC<CallHistoryListProps> = ({
             <p className="text-[11px] text-muted-foreground">
               {filter === 'missed'
                 ? 'You have zero missed calls.'
+                : filter === 'dialed'
+                ? 'Calls you dial to other members will appear here.'
                 : 'Calls you place or receive will appear here.'}
             </p>
           </div>
         ) : (
           filteredLogs.map((log) => {
             const {
+              targetId,
               targetName: otherName,
               targetAvatar: otherAvatar,
               isMissed,
               isCaller,
-            } = resolveCallLogCounterparty(log, userId);
+              label,
+              subStatus,
+            } = classifyCallLogForUser(log, userId);
             const isVideo = log.callType === 'video';
             const primaryCallType: 'audio' | 'video' = isVideo ? 'video' : 'audio';
+            const contactOnline = isUserOnline(targetId);
 
             return (
               <div
@@ -200,15 +211,23 @@ export const CallHistoryList: React.FC<CallHistoryListProps> = ({
               >
                 {/* Left: Avatar & Details */}
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <Avatar className="h-10 w-10 shrink-0 border border-border shadow-xs">
-                    <AvatarImage src={otherAvatar} />
-                    <AvatarFallback className="text-xs bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300 font-bold">
-                      {(otherName || 'M').substring(0, 2).toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
+                  <div className="relative shrink-0">
+                    <Avatar className="h-10 w-10 border border-border shadow-xs">
+                      <AvatarImage src={otherAvatar} />
+                      <AvatarFallback className="text-xs bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300 font-bold">
+                        {(otherName || 'M').substring(0, 2).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                    <span
+                      title={contactOnline ? 'Online' : 'Offline'}
+                      className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-background ${
+                        contactOnline ? 'bg-emerald-500' : 'bg-slate-400'
+                      }`}
+                    />
+                  </div>
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <p
                         className={`text-xs sm:text-sm font-bold truncate leading-tight ${
                           isMissed ? 'text-red-600 dark:text-red-400' : 'text-foreground'
@@ -221,6 +240,16 @@ export const CallHistoryList: React.FC<CallHistoryListProps> = ({
                       ) : (
                         <Phone className="h-3 w-3 text-emerald-500 shrink-0" />
                       )}
+                      <span
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${
+                          contactOnline
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-muted text-muted-foreground'
+                        }`}
+                      >
+                        <span className={`h-1.5 w-1.5 rounded-full ${contactOnline ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                        {contactOnline ? 'Online' : 'Offline'}
+                      </span>
                     </div>
 
                     <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground mt-0.5 truncate">
@@ -232,14 +261,14 @@ export const CallHistoryList: React.FC<CallHistoryListProps> = ({
                         ) : (
                           <PhoneIncoming className="h-3 w-3 text-emerald-500" />
                         )}
-                        <span className={isMissed ? 'text-red-500 font-semibold' : ''}>
-                          {isMissed
-                            ? 'Missed Call'
-                            : isCaller
-                            ? 'Outgoing'
-                            : 'Incoming'}
+                        <span className={isMissed ? 'text-red-500 font-semibold' : isCaller ? 'text-blue-600 dark:text-blue-400 font-semibold' : ''}>
+                          {label}
                         </span>
                       </span>
+
+                      {subStatus && (
+                        <span className="shrink-0 text-amber-600 dark:text-amber-400 font-medium">· {subStatus}</span>
+                      )}
 
                       {!isMissed && log.durationSeconds > 0 && (
                         <span className="shrink-0">· {formatDuration(log.durationSeconds)}</span>

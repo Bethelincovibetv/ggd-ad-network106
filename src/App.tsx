@@ -8,6 +8,7 @@ import Index from "./pages/Index";
 import InstallPrompt from "./components/InstallPrompt";
 import PushNotificationPrompt from "./components/PushNotificationPrompt";
 import { CallProvider } from "@/contexts/CallContext";
+import { PresenceProvider } from "@/contexts/PresenceContext";
 import { IncomingCallBanner } from "@/components/call/IncomingCallBanner";
 import { CallModal } from "@/components/call/CallModal";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -112,7 +113,8 @@ const App = () => (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <BrowserRouter>
-          <CallProvider>
+          <PresenceProvider>
+            <CallProvider>
             <Toaster />
             <Sonner />
             <RouteErrorBoundary>
@@ -225,7 +227,8 @@ const App = () => (
             <IncomingCallBanner />
             <CallModal />
             <ActivationGateHost />
-          </CallProvider>
+            </CallProvider>
+          </PresenceProvider>
         </BrowserRouter>
       </TooltipProvider>
     </QueryClientProvider>

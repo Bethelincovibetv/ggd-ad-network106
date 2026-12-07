@@ -37,7 +37,8 @@ const COLLECTION_NAME = 'call_logs';
 export const saveCallLog = async (
   log: Omit<CallLogRecord, 'id'> & { id?: string }
 ): Promise<string> => {
-  const logId = log.id || `${log.callId}-${Date.now()}`;
+  const cleanCallId = typeof log.callId === 'string' ? log.callId.trim() : '';
+  const logId = log.id || (cleanCallId ? cleanCallId : `call-${Date.now()}`);
   try {
     await ensureFirebaseAuth();
     const logRef = doc(db, COLLECTION_NAME, logId);
@@ -130,10 +131,12 @@ const fetchFallbackCalls = async (
       const data = d.data();
       if (data.callerId === userId || data.calleeId === userId) {
         const isCaller = data.callerId === userId;
+        const wasAnswered = Boolean(data.connectedAt || data.answer || (Number(data.durationSeconds) || 0) > 0);
         let derivedStatus: CallLogRecord['status'] = 'ended';
         if (data.status === 'rejected') derivedStatus = 'rejected';
-        else if (data.status === 'missed') derivedStatus = 'missed';
-        else if (isCaller) derivedStatus = 'outgoing';
+        else if (data.status === 'missed' || data.status === 'busy' || (data.status === 'ended' && !wasAnswered)) {
+          derivedStatus = 'missed';
+        } else if (isCaller) derivedStatus = 'outgoing';
         else derivedStatus = 'incoming';
 
         logs.push({

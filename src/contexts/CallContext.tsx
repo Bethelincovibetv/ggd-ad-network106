@@ -64,7 +64,13 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const callStatusRef = useRef<CallStatus>('idle');
   const activeSessionRef = useRef<CallSession | null>(null);
   const incomingSessionRef = useRef<CallSession | null>(null);
+  const callDurationRef = useRef<number>(0);
+  const wasConnectedRef = useRef<boolean>(false);
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const remoteStreamRef = useRef<MediaStream | null>(null);
   const answeringCallIdsRef = useRef<Set<string>>(new Set());
+  const missedNotifSentRef = useRef<Set<string>>(new Set());
+  const ringTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     callStatusRef.current = callStatus;
@@ -77,6 +83,18 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     incomingSessionRef.current = incomingSession;
   }, [incomingSession]);
+
+  useEffect(() => {
+    callDurationRef.current = callDuration;
+  }, [callDuration]);
+
+  useEffect(() => {
+    localStreamRef.current = localStream;
+  }, [localStream]);
+
+  useEffect(() => {
+    remoteStreamRef.current = remoteStream;
+  }, [remoteStream]);
 
   const [mediaControls, setMediaControls] = useState<MediaControlsState>({
     isMuted: false,
@@ -106,14 +124,23 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       stopRingtoneRef.current();
       stopRingtoneRef.current = null;
     }
+    if (ringTimeoutRef.current) {
+      clearTimeout(ringTimeoutRef.current);
+      ringTimeoutRef.current = null;
+    }
   }, []);
 
   // Duration Timer
   useEffect(() => {
     if (callStatus === 'connected') {
+      callDurationRef.current = 0;
       setCallDuration(0);
       timerIntervalRef.current = setInterval(() => {
-        setCallDuration((prev) => prev + 1);
+        setCallDuration((prev) => {
+          const next = prev + 1;
+          callDurationRef.current = next;
+          return next;
+        });
       }, 1000);
     } else {
       if (timerIntervalRef.current) {
@@ -292,28 +319,31 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
               createdAt: missed.createdAt || new Date().toISOString(),
             });
 
-            // Persist in-app missed call notification so NotificationBell & NotificationsPage show Call Back + Chat actions
-            const missedContact = {
-              callerId: missed.callerId,
-              callerName: missed.callerName || 'Member',
-              callerAvatar: missed.callerAvatar,
-              callType: (missed.callType === 'video' ? 'video' : 'audio') as 'audio' | 'video',
-            };
-            Promise.resolve(
-              supabase.from('notifications').insert({
-                user_id: missed.calleeId,
-                type: 'missed_call',
-                title: `Missed ${missedContact.callType === 'video' ? 'Video' : 'Audio'} Call from ${missedContact.callerName}`,
-                message: `You missed a ${missedContact.callType} call from ${missedContact.callerName}. Call back or send a chat message.`,
-                nav_target: buildMissedCallNavTarget(missedContact),
-                link_url: buildDirectChatUrl({
-                  userId: missedContact.callerId,
-                  name: missedContact.callerName,
-                  avatar: missedContact.callerAvatar,
-                }),
-                is_read: false,
-              } as any)
-            ).catch(() => {});
+            // Persist in-app missed call notification once per callId
+            if (!missedNotifSentRef.current.has(missed.callId)) {
+              missedNotifSentRef.current.add(missed.callId);
+              const missedContact = {
+                callerId: missed.callerId,
+                callerName: missed.callerName || 'Member',
+                callerAvatar: missed.callerAvatar,
+                callType: (missed.callType === 'video' ? 'video' : 'audio') as 'audio' | 'video',
+              };
+              Promise.resolve(
+                supabase.from('notifications').insert({
+                  user_id: missed.calleeId,
+                  type: 'missed_call',
+                  title: `Missed ${missedContact.callType === 'video' ? 'Video' : 'Audio'} Call from ${missedContact.callerName}`,
+                  message: `You missed a ${missedContact.callType} call from ${missedContact.callerName}. Call back or send a chat message.`,
+                  nav_target: buildMissedCallNavTarget(missedContact),
+                  link_url: buildDirectChatUrl({
+                    userId: missedContact.callerId,
+                    name: missedContact.callerName,
+                    avatar: missedContact.callerAvatar,
+                  }),
+                  is_read: false,
+                } as any)
+              ).catch(() => {});
+            }
           }
         }
       }
@@ -345,7 +375,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [callStatus, incomingSession]);
 
-  // Clean termination helper
+  // Clean termination helper (reads refs to avoid stale closures inside WebRTC/timeout callbacks)
   const performCleanup = useCallback((reason?: string) => {
     stopAllAudioLoops();
 
@@ -356,6 +386,11 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       activeCleanupRef.current = null;
     }
 
+    const session = activeSessionRef.current || incomingSessionRef.current;
+    const currentStatus = callStatusRef.current;
+    const finalDuration = callDurationRef.current;
+    const wasConnected = wasConnectedRef.current || finalDuration > 0;
+
     if (activeSessionRef.current?.callId) {
       answeringCallIdsRef.current.delete(activeSessionRef.current.callId);
       dismissIncomingCallPush(activeSessionRef.current.callId);
@@ -365,19 +400,23 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       dismissIncomingCallPush(incomingSessionRef.current.callId);
     }
 
-    if (localStream) {
-      localStream.getTracks().forEach((track) => {
+    const currentLocal = localStreamRef.current;
+    if (currentLocal) {
+      currentLocal.getTracks().forEach((track) => {
         track.stop();
         track.enabled = false;
       });
+      localStreamRef.current = null;
       setLocalStream(null);
     }
 
-    if (remoteStream) {
-      remoteStream.getTracks().forEach((track) => {
+    const currentRemote = remoteStreamRef.current;
+    if (currentRemote) {
+      currentRemote.getTracks().forEach((track) => {
         track.stop();
         track.enabled = false;
       });
+      remoteStreamRef.current = null;
       setRemoteStream(null);
     }
 
@@ -385,19 +424,35 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     originalVideoTrackRef.current = null;
 
     playCallEndedTone();
+    callStatusRef.current = 'ended';
     setCallStatus('ended');
 
     // Save call log to Firestore
-    const session = activeSession || incomingSession;
     if (session && session.callerId && session.calleeId) {
       let logStatus: 'missed' | 'rejected' | 'ended' = 'ended';
+      const isUnansweredReason =
+        reason === 'missed' ||
+        reason === 'busy' ||
+        reason === 'user_hung_up' ||
+        reason === 'ice_failed' ||
+        Boolean(reason && reason.startsWith('connection_'));
+
       if (reason === 'rejected') {
         logStatus = 'rejected';
-      } else if (reason === 'missed' || (callDuration === 0 && callStatus === 'calling')) {
+      } else if (
+        !wasConnected &&
+        (reason === 'missed' ||
+          reason === 'busy' ||
+          currentStatus === 'calling' ||
+          currentStatus === 'ringing' ||
+          isUnansweredReason)
+      ) {
         logStatus = 'missed';
       }
+
+      const resolvedCallId = session.callId || `call-${Date.now()}`;
       saveCallLog({
-        callId: session.callId || `call-${Date.now()}`,
+        callId: resolvedCallId,
         callerId: session.callerId,
         callerName: session.callerName,
         callerAvatar: session.callerAvatar,
@@ -406,23 +461,64 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         calleeAvatar: session.calleeAvatar,
         callType: session.callType,
         status: logStatus,
-        durationSeconds: callDuration,
+        durationSeconds: wasConnected ? finalDuration : 0,
         participants: [session.callerId, session.calleeId],
         createdAt: session.createdAt || new Date().toISOString(),
       });
+
+      // Notify offline/unreachable callee via server endpoint when caller stops or times out before answer
+      if (
+        logStatus === 'missed' &&
+        currentUser?.id &&
+        session.callerId === currentUser.id &&
+        session.callId &&
+        !missedNotifSentRef.current.has(session.callId)
+      ) {
+        missedNotifSentRef.current.add(session.callId);
+        import('@/lib/supabaseAuthHeaders')
+          .then(({ getSupabaseAuthHeaders }) => getSupabaseAuthHeaders({ 'Content-Type': 'application/json' }))
+          .then((headers) => {
+            if (!headers.Authorization) return;
+            return fetch('/api/calls/notify-missed', {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({
+                callId: session.callId,
+                callerId: session.callerId,
+                callerName: session.callerName,
+                callerAvatar: session.callerAvatar,
+                calleeId: session.calleeId,
+                callType: session.callType,
+              }),
+            });
+          })
+          .catch(() => {});
+      }
     }
 
     if (reason && reason !== 'user_hung_up') {
-      const msg = reason === 'rejected' ? 'Call was declined.' : reason === 'busy' ? 'User is currently on another call.' : 'Call ended.';
+      const msg =
+        reason === 'rejected'
+          ? 'Call was declined.'
+          : reason === 'busy'
+          ? 'User is currently on another call.'
+          : reason === 'missed'
+          ? 'No answer — call recorded as Dialed.'
+          : 'Call ended.';
       toast.info(msg);
     }
 
     // Reset back to idle after brief duration
     setTimeout(() => {
+      callStatusRef.current = 'idle';
       setCallStatus('idle');
+      activeSessionRef.current = null;
       setActiveSession(null);
+      incomingSessionRef.current = null;
       setIncomingSession(null);
+      callDurationRef.current = 0;
       setCallDuration(0);
+      wasConnectedRef.current = false;
       setIsMinimized(false);
       answeringCallIdsRef.current.clear();
       setMediaControls({
@@ -433,7 +529,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         facingMode: 'user',
       });
     }, 1200);
-  }, [activeSession, incomingSession, callDuration, callStatus, localStream, remoteStream, stopAllAudioLoops]);
+  }, [currentUser?.id, stopAllAudioLoops]);
 
   // 1. Start Outgoing Call
   const startCall = useCallback(async ({
@@ -457,12 +553,15 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
-    if (callStatus !== 'idle') {
+    if (callStatusRef.current !== 'idle') {
       toast.info('You are already on an active call.');
       return;
     }
 
     try {
+      wasConnectedRef.current = false;
+      callDurationRef.current = 0;
+      callStatusRef.current = 'calling';
       setCallStatus('calling');
       setIsMinimized(false);
 
@@ -482,6 +581,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         status: 'calling',
         createdAt: new Date().toISOString(),
       };
+      activeSessionRef.current = sessionPlaceholder;
       setActiveSession(sessionPlaceholder);
 
       const callResult = await startOutgoingCall({
@@ -493,11 +593,14 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         calleeAvatar,
         callType,
         onRemoteStream: (stream) => {
+          remoteStreamRef.current = stream;
           setRemoteStream(stream);
         },
         onConnected: () => {
+          wasConnectedRef.current = true;
           stopAllAudioLoops();
           playCallConnectedTone();
+          callStatusRef.current = 'connected';
           setCallStatus('connected');
           toast.success('Call connected!');
         },
@@ -512,12 +615,28 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       peerConnectionRef.current = callResult.peerConnection;
+      localStreamRef.current = callResult.localStream;
       setLocalStream(callResult.localStream);
       activeCleanupRef.current = callResult.cleanup;
-      setActiveSession((prev) => prev ? { ...prev, callId: callResult.callId } : prev);
+      const hydratedSession = { ...sessionPlaceholder, callId: callResult.callId };
+      activeSessionRef.current = hydratedSession;
+      setActiveSession(hydratedSession);
+
+      // Auto-timeout after 45s if callee is offline or does not answer
+      ringTimeoutRef.current = setTimeout(() => {
+        if (
+          callStatusRef.current === 'calling' &&
+          !wasConnectedRef.current &&
+          activeSessionRef.current?.callId === callResult.callId
+        ) {
+          void endActiveCall(callResult.callId);
+          performCleanup('missed');
+        }
+      }, 45000);
     } catch (err: any) {
       console.error('Failed to start call:', err);
       stopAllAudioLoops();
+      wasConnectedRef.current = false;
       callStatusRef.current = 'idle';
       setCallStatus('idle');
       activeSessionRef.current = null;
@@ -529,7 +648,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           : (err?.message || 'Could not start call. Please try again.')
       );
     }
-  }, [currentUser, callStatus, stopAllAudioLoops, performCleanup]);
+  }, [currentUser, stopAllAudioLoops, performCleanup]);
 
   // 2. Accept Incoming Call (accepts optional preloaded session when launched from push notification)
   const acceptCall = useCallback(async (explicitSession?: CallSession) => {
@@ -544,6 +663,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     dismissIncomingCallPush(targetSession.callId);
 
     try {
+      wasConnectedRef.current = false;
+      callDurationRef.current = 0;
       stopAllAudioLoops();
       callStatusRef.current = 'connected';
       setCallStatus('connected');
@@ -556,9 +677,11 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const answerResult = await answerIncomingCall({
         callSession: targetSession,
         onRemoteStream: (stream) => {
+          remoteStreamRef.current = stream;
           setRemoteStream(stream);
         },
         onConnected: () => {
+          wasConnectedRef.current = true;
           stopAllAudioLoops();
           playCallConnectedTone();
           callStatusRef.current = 'connected';
@@ -579,12 +702,14 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       peerConnectionRef.current = answerResult.peerConnection;
+      localStreamRef.current = answerResult.localStream;
       setLocalStream(answerResult.localStream);
       activeCleanupRef.current = answerResult.cleanup;
     } catch (err: any) {
       console.error('Accept call failed:', err);
       answeringCallIdsRef.current.delete(targetSession.callId);
       stopAllAudioLoops();
+      wasConnectedRef.current = false;
       callStatusRef.current = 'idle';
       setCallStatus('idle');
       activeSessionRef.current = null;

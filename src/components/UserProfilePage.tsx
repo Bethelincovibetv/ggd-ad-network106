@@ -8,7 +8,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { Loader2, Camera, User, Mail, Lock, Shield, Crown, Briefcase, Users, Check, Bell, Building2, CheckCircle, ShieldCheck, MapPin, Sparkles } from 'lucide-react';
+import { Loader2, Camera, User, Mail, Lock, Shield, Crown, Briefcase, Users, Check, Bell, Building2, CheckCircle, ShieldCheck, MapPin, Sparkles, Radio, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useFeatureToggles } from '@/hooks/useFeatureToggles';
@@ -34,9 +34,12 @@ import {
   saveUserLocation,
   type UserLocationData,
 } from '@/services/locationService';
+import { usePresence } from '@/contexts/PresenceContext';
+import { OnlineStatusPill } from '@/components/presence/OnlineStatusBadge';
 
 const UserProfilePage = () => {
   const { isEnabled } = useFeatureToggles();
+  const { myVisibility, isSelfOnline, savingVisibility, setMyVisibility } = usePresence();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -830,6 +833,105 @@ const UserProfilePage = () => {
               </CardContent>
             </Card>
           )}
+
+          {/* Online Status & Visibility Settings */}
+          <Card id="profile-online-status" className="border border-emerald-500/25 shadow-sm rounded-2xl overflow-hidden">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm flex items-center justify-between gap-2 flex-wrap">
+                <span className="flex items-center gap-1.5">
+                  <Radio className="h-4 w-4 text-emerald-500" />
+                  Online Status &amp; Visibility Settings
+                </span>
+                <OnlineStatusPill online={isSelfOnline} size="sm" />
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                By default, everyone on GGD Network is set to <strong>Online</strong> so contacts can see when you are available for chats and voice/video calls. Switch to <strong>Offline</strong> anytime if you prefer to browse privately.
+              </p>
+
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl border bg-muted/30">
+                <div className="min-w-0 flex items-center gap-2.5">
+                  <div
+                    className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      myVisibility === 'online'
+                        ? 'bg-emerald-500/15 text-emerald-600'
+                        : 'bg-muted text-muted-foreground'
+                    }`}
+                  >
+                    {myVisibility === 'online' ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-foreground">
+                      {myVisibility === 'online' ? 'Show Me Online (Default)' : 'Appear Offline to Others'}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      {myVisibility === 'online'
+                        ? 'Other members see a green Online badge beside your profile.'
+                        : 'Other members see you as Offline across Online Navigator, chats, and call logs.'}
+                    </p>
+                  </div>
+                </div>
+                <Switch
+                  id="settings-online-visibility-toggle"
+                  aria-label="Toggle Online Visibility"
+                  checked={myVisibility === 'online'}
+                  disabled={savingVisibility}
+                  onCheckedChange={async (checked) => {
+                    const ok = await setMyVisibility(checked ? 'online' : 'offline');
+                    if (ok) {
+                      toast.success(
+                        checked
+                          ? 'Your status is now Online.'
+                          : 'Your status is now set to Offline.'
+                      );
+                    } else {
+                      toast.error('Could not save online visibility setting.');
+                    }
+                  }}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={myVisibility === 'online' ? 'default' : 'outline'}
+                  disabled={savingVisibility}
+                  onClick={async () => {
+                    const ok = await setMyVisibility('online');
+                    if (ok) toast.success('Online status enabled (default).');
+                  }}
+                  className={
+                    myVisibility === 'online'
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl gap-1.5'
+                      : 'text-xs font-semibold rounded-xl gap-1.5'
+                  }
+                >
+                  <span className="h-2 w-2 rounded-full bg-current" />
+                  Online (Default)
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={myVisibility === 'offline' ? 'default' : 'outline'}
+                  disabled={savingVisibility}
+                  onClick={async () => {
+                    const ok = await setMyVisibility('offline');
+                    if (ok) toast.success('Offline mode enabled — you now appear offline.');
+                  }}
+                  className={
+                    myVisibility === 'offline'
+                      ? 'bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold rounded-xl gap-1.5'
+                      : 'text-xs font-semibold rounded-xl gap-1.5'
+                  }
+                >
+                  <EyeOff className="h-3.5 w-3.5" />
+                  Offline
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
 
           {/* Web Push Notification Settings Card */}
           <div id="profile-push">

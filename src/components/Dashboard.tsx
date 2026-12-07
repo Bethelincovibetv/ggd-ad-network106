@@ -77,6 +77,11 @@ import { FavoritesPage } from "@/components/favorites/FavoritesPage";
 import { HeaderWallets } from "@/components/wallet/HeaderWallets";
 import { useScrollNavVisibility } from "@/hooks/useScrollNavVisibility";
 import BrandJingleStudio from "@/components/BrandJingleStudio";
+import { usePresence } from "@/contexts/PresenceContext";
+import {
+  OnlineNavigatorHeaderButton,
+  OnlineNavigatorPanel,
+} from "@/components/presence/OnlineNavigator";
 
 interface Ad {
   id: string;
@@ -109,11 +114,12 @@ interface DashboardProps {
 
 const AvatarMenuButton = ({ avatarUrl, displayName, email, onOpenProfile }: { avatarUrl: string | null; displayName: string; email: string; onOpenProfile: () => void }) => {
   const initial = (displayName || email || 'U').trim().charAt(0).toUpperCase();
+  const { isSelfOnline } = usePresence();
   return (
     <button
       onClick={onOpenProfile}
       aria-label="Edit Profile"
-      title="Click to Edit Profile"
+      title={isSelfOnline ? "Online — Click to Edit Profile & Visibility Settings" : "Offline Mode — Click to Edit Profile & Visibility Settings"}
       className="rounded-full ring-2 ring-orange-500/30 hover:ring-orange-500 hover:scale-105 active:scale-95 transition-all cursor-pointer relative group flex items-center justify-center"
     >
       <Avatar className="h-8 w-8">
@@ -122,7 +128,12 @@ const AvatarMenuButton = ({ avatarUrl, displayName, email, onOpenProfile }: { av
           {initial}
         </AvatarFallback>
       </Avatar>
-      <span className="absolute -bottom-0.5 -right-0.5 h-3 w-3 bg-emerald-500 border-2 border-background rounded-full" title="Active Account" />
+      <span
+        className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 border-2 border-background rounded-full ${
+          isSelfOnline ? 'bg-emerald-500' : 'bg-slate-400'
+        }`}
+        title={isSelfOnline ? 'Online' : 'Offline'}
+      />
     </button>
   );
 };
@@ -153,6 +164,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
       if (tabParam) return tabParam === 'ads-create' ? 'campaigns' : tabParam;
       const path = window.location.pathname.replace(/^\//, '').replace(/\/+$/, '');
       if (['inbox', 'chat', 'messages'].includes(path)) return 'inbox';
+      if (['online', 'online-navigator'].includes(path)) return 'online';
       if (['community', 'feed'].includes(path)) return 'feed';
       if (['redeem', 'redeem-airtime', 'airtime'].includes(path)) return 'redeem-airtime';
       if (['jingle-studio', 'brand-jingle'].includes(path)) return 'jingle-studio';
@@ -187,7 +199,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
     if (['feed', 'community'].includes(tab)) {
       return isEnabled('community_feed');
     }
-    if (['inbox', 'chat', 'messages'].includes(tab)) {
+    if (['inbox', 'chat', 'messages', 'online', 'online-navigator'].includes(tab)) {
       return isEnabled('chat_and_calls') || isEnabled('nav_inbox');
     }
     if (['vixora', 'vixora-creator', 'creator', 'vixora-studio', 'studio'].includes(tab)) {
@@ -1275,6 +1287,14 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
       case 'messages':
         return (isEnabled('chat_and_calls') || isEnabled('p2p_chat') || isEnabled('nav_inbox')) ? <GGDInbox /> : <div className="text-center py-8 text-muted-foreground">This feature is currently disabled.</div>;
 
+      case 'online':
+      case 'online-navigator':
+        return (isEnabled('chat_and_calls') || isEnabled('p2p_chat') || isEnabled('nav_inbox')) ? (
+          <OnlineNavigatorPanel onOpenSettings={() => handleTabChange('profile')} />
+        ) : (
+          <div className="text-center py-8 text-muted-foreground">This feature is currently disabled.</div>
+        );
+
       case 'vixora':
       case 'vixora-creator':
       case 'creator':
@@ -1499,6 +1519,11 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
                     isSyndicate={isSyndicate}
                     onNavigate={handleTabChange}
                   />
+
+                  {/* Online Navigator Quick Button */}
+                  {(isEnabled('chat_and_calls') || isEnabled('nav_inbox')) && isEnabled('nav_online') && (
+                    <OnlineNavigatorHeaderButton onNavigateTab={handleTabChange} />
+                  )}
 
                   {/* Saved & Favorites Quick Drawer/Modal Trigger */}
                   {(isEnabled('save_favorite') || isEnabled('favorites')) && isEnabled('nav_favorites') && (

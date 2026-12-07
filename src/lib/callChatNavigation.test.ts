@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  classifyCallLogForUser,
   resolveCallLogCounterparty,
   buildDirectChatUrl,
   parseDirectChatTargetFromSearch,
@@ -10,8 +11,9 @@ import {
 } from './callChatNavigation';
 
 describe('callChatNavigation', () => {
-  it('resolves counterparty details correctly for caller and callee', () => {
-    const incomingMissed = resolveCallLogCounterparty(
+  it('classifies missed calls exclusively on the callee side and dialed calls on the caller side', () => {
+    // Unanswered call on callee side -> Missed Call
+    const calleeMissed = classifyCallLogForUser(
       {
         callerId: 'user-caller-1',
         callerName: 'Adaeze Boutique',
@@ -24,28 +26,64 @@ describe('callChatNavigation', () => {
       'user-me-2'
     );
 
-    assert.equal(incomingMissed.targetId, 'user-caller-1');
-    assert.equal(incomingMissed.targetName, 'Adaeze Boutique');
-    assert.equal(incomingMissed.targetAvatar, 'https://cdn.example.com/ada.jpg');
-    assert.equal(incomingMissed.isMissed, true);
-    assert.equal(incomingMissed.isCaller, false);
+    assert.equal(calleeMissed.targetId, 'user-caller-1');
+    assert.equal(calleeMissed.targetName, 'Adaeze Boutique');
+    assert.equal(calleeMissed.targetAvatar, 'https://cdn.example.com/ada.jpg');
+    assert.equal(calleeMissed.isMissed, true);
+    assert.equal(calleeMissed.isCaller, false);
+    assert.equal(calleeMissed.category, 'missed');
+    assert.equal(calleeMissed.label, 'Missed Call');
 
-    const outgoing = resolveCallLogCounterparty(
+    // Same unanswered call on caller side -> Dialed (never Missed)
+    const callerDialedNoAnswer = classifyCallLogForUser(
       {
         callerId: 'user-me-2',
         callerName: 'Chidi Tech',
         calleeId: 'user-other-3',
         calleeName: 'Lagos Logistics',
         calleeAvatar: 'https://cdn.example.com/lagos.jpg',
-        status: 'rejected',
+        status: 'missed',
       },
       'user-me-2'
     );
 
-    assert.equal(outgoing.targetId, 'user-other-3');
-    assert.equal(outgoing.targetName, 'Lagos Logistics');
-    assert.equal(outgoing.isMissed, false);
-    assert.equal(outgoing.isCaller, true);
+    assert.equal(callerDialedNoAnswer.targetId, 'user-other-3');
+    assert.equal(callerDialedNoAnswer.targetName, 'Lagos Logistics');
+    assert.equal(callerDialedNoAnswer.isMissed, false);
+    assert.equal(callerDialedNoAnswer.isCaller, true);
+    assert.equal(callerDialedNoAnswer.category, 'dialed');
+    assert.equal(callerDialedNoAnswer.label, 'Dialed');
+    assert.equal(callerDialedNoAnswer.subStatus, 'No answer');
+
+    // Declined outgoing call on caller side -> Dialed (Declined)
+    const callerDeclined = resolveCallLogCounterparty(
+      {
+        callerId: 'user-me-2',
+        callerName: 'Chidi Tech',
+        calleeId: 'user-other-3',
+        calleeName: 'Lagos Logistics',
+        status: 'rejected',
+      },
+      'user-me-2'
+    );
+    assert.equal(callerDeclined.isMissed, false);
+    assert.equal(callerDeclined.isCaller, true);
+
+    // Answered incoming call on callee side -> Incoming
+    const calleeAnswered = classifyCallLogForUser(
+      {
+        callerId: 'user-caller-1',
+        callerName: 'Adaeze Boutique',
+        calleeId: 'user-me-2',
+        calleeName: 'Chidi Tech',
+        status: 'ended',
+      },
+      'user-me-2'
+    );
+    assert.equal(calleeAnswered.isMissed, false);
+    assert.equal(calleeAnswered.isCaller, false);
+    assert.equal(calleeAnswered.category, 'incoming');
+    assert.equal(calleeAnswered.label, 'Incoming');
   });
 
   it('builds and parses direct chat URLs with contact metadata', () => {

@@ -27,6 +27,7 @@ import { registerWebPushRoutes, sendWebPushNotification } from './src/server/web
 import { registerTaskBankRoutes } from './src/server/taskBankRoutes';
 import { registerLocationRoutes } from './src/server/locationRoutes';
 import { registerJingleRoutes } from './src/server/jingleRoutes';
+import { registerPresenceRoutes } from './src/server/presenceRoutes';
 import { handleVixoraApiRequest } from './src/lib/vixoraServerHandler';
 import { normalizeAdAnimationType, normalizeAdCreativeMeta } from './src/lib/adAnimation';
 
@@ -3770,6 +3771,81 @@ app.post('/api/calls/notify-incoming', async (req, res) => {
   });
 });
 
+// Notify Callee of Missed Call (persists missed_call DB notification even when callee was offline/unreachable)
+app.post('/api/calls/notify-missed', async (req, res) => {
+  const auth = await verifyServerUserToken(req);
+  if (!auth.ok || !auth.userId) {
+    return res.status(auth.status).json({ error: auth.error });
+  }
+
+  const {
+    callId,
+    callerId: rawCallerId,
+    callerName,
+    callerAvatar,
+    calleeId,
+    callType,
+  } = req.body || {};
+
+  const callerId = auth.userId;
+  if (rawCallerId && rawCallerId !== callerId && !auth.isAdmin) {
+    return res.status(403).json({ error: 'Forbidden: Caller ID does not match authenticated user.' });
+  }
+
+  if (!callId || !calleeId || calleeId === callerId) {
+    return res.status(400).json({ error: 'Missing or invalid callId / calleeId' });
+  }
+
+  const { url: supabaseUrl, key: supabaseKey } = getServerSupabaseConfig();
+  const bearer = process.env.SUPABASE_SERVICE_ROLE_KEY || auth.token || supabaseKey;
+
+  const safeCallerName = typeof callerName === 'string' && callerName.trim() ? callerName.trim().slice(0, 80) : 'GGD Member';
+  const normalizedType = callType === 'video' ? 'video' : 'audio';
+
+  const navParams = new URLSearchParams();
+  navParams.set('uid', callerId);
+  navParams.set('name', safeCallerName);
+  if (typeof callerAvatar === 'string' && callerAvatar.trim() && callerAvatar.length < 512) {
+    navParams.set('avatar', callerAvatar.trim());
+  }
+  navParams.set('callType', normalizedType);
+
+  const chatParams = new URLSearchParams();
+  chatParams.set('tab', 'inbox');
+  chatParams.set('chatWith', callerId);
+  chatParams.set('chatName', safeCallerName);
+
+  try {
+    const resp = await fetch(`${supabaseUrl}/rest/v1/notifications`, {
+      method: 'POST',
+      headers: {
+        'apikey': supabaseKey,
+        'Authorization': `Bearer ${bearer}`,
+        'Content-Type': 'application/json',
+        'Prefer': 'return=minimal',
+      },
+      body: JSON.stringify({
+        user_id: calleeId,
+        type: 'missed_call',
+        title: `Missed ${normalizedType === 'video' ? 'Video' : 'Audio'} Call from ${safeCallerName}`,
+        message: `You missed a ${normalizedType} call from ${safeCallerName}. Call back or send a chat message.`,
+        nav_target: `missed_call:${navParams.toString()}`,
+        link_url: `/?${chatParams.toString()}`,
+        is_read: false,
+      }),
+    });
+
+    if (!resp.ok) {
+      return res.status(200).json({ success: false, callId, calleeId, insertedNotification: false });
+    }
+
+    return res.json({ success: true, callId, calleeId, insertedNotification: true });
+  } catch (err) {
+    console.warn('Could not record missed call notification:', err);
+    return res.status(200).json({ success: false, callId, calleeId, insertedNotification: false });
+  }
+});
+
 // ----------------------------------------------------
 // Cloud SQL Chat & Image Sharing Routes
 // ----------------------------------------------------
@@ -4531,6 +4607,14 @@ async function startServer() {
     console.log('[Jingle Studio] Nigerian Brand Jingle routes registered successfully');
   } catch (jingleErr) {
     console.warn('[Jingle Studio] Route registration notice:', jingleErr);
+  }
+
+  // Register Real-Time Online Presence & Visibility Settings Routes
+  try {
+    registerPresenceRoutes(app, { verifyServerUserToken });
+    console.log('[Presence Engine] Online/Offline presence routes registered successfully');
+  } catch (presenceErr) {
+    console.warn('[Presence Engine] Route registration notice:', presenceErr);
   }
 
   const { distPath, indexHtmlPath, exists } = getDistPaths();

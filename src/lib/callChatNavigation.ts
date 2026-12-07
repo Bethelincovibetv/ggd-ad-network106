@@ -31,6 +31,75 @@ export interface MissedCallContact {
   callType: 'audio' | 'video';
 }
 
+export type CallHistoryCategory = 'missed' | 'dialed' | 'incoming';
+
+export interface ClassifiedCallLog {
+  targetId: string;
+  targetName: string;
+  targetAvatar?: string;
+  isMissed: boolean;
+  isCaller: boolean;
+  category: CallHistoryCategory;
+  label: string;
+  subStatus?: string;
+}
+
+export function classifyCallLogForUser(
+  log: CallLogLike,
+  currentUserId: string
+): ClassifiedCallLog {
+  const isCaller = log.callerId === currentUserId;
+  const targetId = isCaller ? log.calleeId : log.callerId;
+  const targetName = (isCaller ? log.calleeName : log.callerName) || 'Member';
+  const targetAvatar = isCaller ? log.calleeAvatar : log.callerAvatar;
+  const status = (log.status || '').toLowerCase();
+  const isUnansweredStatus = status === 'missed' || status === 'rejected' || status === 'busy';
+
+  // Missed Call ONLY applies when someone called YOU (!isCaller) and you didn't answer / couldn't be reached.
+  // Calls YOU initiated (isCaller) are ALWAYS Dialed calls, never Missed calls on your side.
+  const isMissed = !isCaller && isUnansweredStatus;
+
+  if (isCaller) {
+    let subStatus: string | undefined;
+    if (status === 'missed') subStatus = 'No answer';
+    else if (status === 'rejected') subStatus = 'Declined';
+    else if (status === 'busy') subStatus = 'Busy';
+
+    return {
+      targetId,
+      targetName,
+      targetAvatar,
+      isMissed: false,
+      isCaller: true,
+      category: 'dialed',
+      label: 'Dialed',
+      subStatus,
+    };
+  }
+
+  if (isMissed) {
+    return {
+      targetId,
+      targetName,
+      targetAvatar,
+      isMissed: true,
+      isCaller: false,
+      category: 'missed',
+      label: 'Missed Call',
+    };
+  }
+
+  return {
+    targetId,
+    targetName,
+    targetAvatar,
+    isMissed: false,
+    isCaller: false,
+    category: 'incoming',
+    label: 'Incoming',
+  };
+}
+
 export function resolveCallLogCounterparty(
   log: CallLogLike,
   currentUserId: string
@@ -41,18 +110,13 @@ export function resolveCallLogCounterparty(
   isMissed: boolean;
   isCaller: boolean;
 } {
-  const isCaller = log.callerId === currentUserId;
-  const targetId = isCaller ? log.calleeId : log.callerId;
-  const targetName = (isCaller ? log.calleeName : log.callerName) || 'Member';
-  const targetAvatar = isCaller ? log.calleeAvatar : log.callerAvatar;
-  const isMissed = log.status === 'missed' || (log.status === 'rejected' && !isCaller);
-
+  const classified = classifyCallLogForUser(log, currentUserId);
   return {
-    targetId,
-    targetName,
-    targetAvatar,
-    isMissed,
-    isCaller,
+    targetId: classified.targetId,
+    targetName: classified.targetName,
+    targetAvatar: classified.targetAvatar,
+    isMissed: classified.isMissed,
+    isCaller: classified.isCaller,
   };
 }
 

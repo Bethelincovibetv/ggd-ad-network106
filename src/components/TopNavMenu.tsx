@@ -3,7 +3,7 @@ import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import {
   LayoutDashboard, Users, Wallet, Crown, Megaphone, Store, Key, Info, Share2,
   BookOpen, Building2, Sparkles, CheckSquare, Smartphone, Bot, MessageCircle,
-  Heart, Link2, Send, CreditCard, Headphones, User, Music
+  Heart, Link2, Send, CreditCard, Headphones, User, Music, Radio
 } from "lucide-react";
 import { useFeatureToggles } from "@/hooks/useFeatureToggles";
 import { useScrollNavVisibility } from "@/hooks/useScrollNavVisibility";
@@ -32,6 +32,7 @@ const TopNavMenu = ({ activeTab, onTabChange, isBusiness: _isBusiness, isSyndica
     ...(isEnabled('credit_tasks') && (isEnabled('nav_credit_tasks') || isEnabled('nav_social_tasks')) ? [{ id: 'tasks', icon: CheckSquare, label: 'Tasks', matches: ['tasks'] }] : []),
     ...(isEnabled('credit_airtime_redeem') && isEnabled('nav_airtime_redeem') ? [{ id: 'redeem-airtime', icon: Smartphone, label: 'Redeem Hub', matches: ['redeem', 'redeem-airtime', 'airtime'] }] : []),
     ...(isEnabled('chat_and_calls') && isEnabled('nav_inbox') ? [{ id: 'inbox', icon: MessageCircle, label: 'GGD Inbox', matches: ['inbox', 'chat', 'messages'] }] : []),
+    ...(isEnabled('chat_and_calls') && isEnabled('nav_online') ? [{ id: 'online', icon: Radio, label: 'Online', matches: ['online', 'online-navigator'] }] : []),
     ...(isEnabled('syndicate_core') && isEnabled('syndicate_portal') && (isSyndicate ? isEnabled('nav_syndicate') : isEnabled('nav_syndicate_join')) ? [{
       id: isSyndicate ? 'syndicate' : 'syndicate-join',
       icon: Users,

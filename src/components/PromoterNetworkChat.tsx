@@ -42,6 +42,8 @@ import {
   InlineMessageEditor,
   MessageActionButtons,
 } from "@/components/chat/MessageEditAndCopyControls";
+import { usePresence } from "@/contexts/PresenceContext";
+import { OnlineStatusDot, OnlineStatusPill } from "@/components/presence/OnlineStatusBadge";
 
 interface PromoterProfile {
   user_id: string;
@@ -70,6 +72,7 @@ interface P2PMessage {
 }
 
 export const PromoterNetworkChat: React.FC = () => {
+  const { isUserOnline } = usePresence();
   const [me, setMe] = useState<string>('');
   const [myProfile, setMyProfile] = useState<any>(null);
   const [promoters, setPromoters] = useState<PromoterProfile[]>([]);
@@ -80,7 +83,7 @@ export const PromoterNetworkChat: React.FC = () => {
 
   // Filtering & Search
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterMode, setFilterMode] = useState<'all' | 'new' | 'chats'>('all');
+  const [filterMode, setFilterMode] = useState<'all' | 'online' | 'new' | 'chats'>('all');
   
   // Active Direct Chat
   const [activePromoter, setActivePromoter] = useState<PromoterProfile | null>(null);
@@ -346,6 +349,7 @@ export const PromoterNetworkChat: React.FC = () => {
     if (p.is_current_user) return false;
 
     // Filter Mode
+    if (filterMode === 'online' && !isUserOnline(p.user_id)) return false;
     if (filterMode === 'new' && !isNewMember(p.created_at)) return false;
     if (filterMode === 'chats' && !activeChatUserIds.has(p.user_id)) return false;
 
@@ -362,6 +366,7 @@ export const PromoterNetworkChat: React.FC = () => {
     return true;
   });
 
+  const onlinePromotersCount = promoters.filter(p => !p.is_current_user && isUserOnline(p.user_id)).length;
   const newMembersCount = promoters.filter(p => !p.is_current_user && isNewMember(p.created_at)).length;
 
   return (
@@ -472,16 +477,39 @@ export const PromoterNetworkChat: React.FC = () => {
                   >
                     <ArrowLeft className="h-4 w-4" />
                   </Button>
-                  <Avatar className="h-9 w-9 border-2 border-white/30 shrink-0">
-                    <AvatarImage src={activePromoter.avatar_url} />
-                    <AvatarFallback className="bg-purple-500 text-white font-black text-xs">
-                      {activePromoter.display_name.charAt(0).toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
+                  <div className="relative shrink-0">
+                    <Avatar className="h-9 w-9 border-2 border-white/30">
+                      <AvatarImage src={activePromoter.avatar_url} />
+                      <AvatarFallback className="bg-purple-500 text-white font-black text-xs">
+                        {activePromoter.display_name.charAt(0).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                    <OnlineStatusDot
+                      online={isUserOnline(activePromoter.user_id)}
+                      size="sm"
+                      className="absolute -bottom-0.5 -right-0.5 border-purple-800"
+                    />
+                  </div>
                   <div className="min-w-0 flex-1">
-                    <h3 className="text-sm font-black text-white truncate leading-tight">
-                      {activePromoter.display_name}
-                    </h3>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <h3 className="text-sm font-black text-white truncate leading-tight">
+                        {activePromoter.display_name}
+                      </h3>
+                      <span
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold ${
+                          isUserOnline(activePromoter.user_id)
+                            ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/40'
+                            : 'bg-white/10 text-white/75 border border-white/20'
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            isUserOnline(activePromoter.user_id) ? 'bg-emerald-300' : 'bg-white/50'
+                          }`}
+                        />
+                        {isUserOnline(activePromoter.user_id) ? 'Online' : 'Offline'}
+                      </span>
+                    </div>
                     <div className="flex items-center gap-1.5 text-[10px] text-purple-200 mt-0.5 truncate">
                       <span className="font-semibold truncate">{activePromoter.state ? `${activePromoter.state} Station` : 'Nationwide Station'}</span>
                       {isNewMember(activePromoter.created_at) && (
@@ -678,6 +706,18 @@ export const PromoterNetworkChat: React.FC = () => {
                       </button>
                       <button
                         type="button"
+                        onClick={() => setFilterMode('online')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                          filterMode === 'online'
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                        }`}
+                      >
+                        <span className={`h-2 w-2 rounded-full ${filterMode === 'online' ? 'bg-white' : 'bg-emerald-500'}`} />
+                        Online ({onlinePromotersCount})
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setFilterMode('new')}
                         className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
                           filterMode === 'new'
@@ -730,14 +770,19 @@ export const PromoterNetworkChat: React.FC = () => {
                                       {p.display_name.charAt(0).toUpperCase()}
                                     </AvatarFallback>
                                   </Avatar>
-                                  {hasActiveChat && (
-                                    <span className="absolute -top-1 -right-1 h-3.5 w-3.5 bg-emerald-500 border-2 border-background rounded-full" title="Active Chat" />
-                                  )}
+                                  <OnlineStatusDot
+                                    online={isUserOnline(p.user_id)}
+                                    size="md"
+                                    className="absolute -bottom-0.5 -right-0.5"
+                                  />
                                 </div>
 
                                 <div className="min-w-0 flex-1 space-y-1">
                                   <div className="flex items-center justify-between gap-1">
-                                    <h4 className="text-xs font-black text-foreground truncate">{p.display_name}</h4>
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                      <h4 className="text-xs font-black text-foreground truncate">{p.display_name}</h4>
+                                      <OnlineStatusPill online={isUserOnline(p.user_id)} />
+                                    </div>
                                     {isNew && (
                                       <Badge className="bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[9px] font-extrabold px-1.5 py-0 shrink-0">
                                         New

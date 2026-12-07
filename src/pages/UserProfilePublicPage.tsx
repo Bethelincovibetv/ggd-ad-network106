@@ -33,10 +33,13 @@ import {
   ReviewStats, 
   calculateReviewStats 
 } from '@/services/businessReviewService';
+import { usePresence } from '@/contexts/PresenceContext';
+import { OnlineStatusPill } from '@/components/presence/OnlineStatusBadge';
 
 const UserProfilePublicPage: React.FC = () => {
   const { id, slug } = useParams<{ id?: string; slug?: string }>();
   const navigate = useNavigate();
+  const { isUserOnline } = usePresence();
   const [profile, setProfile] = useState<any>(null);
   const [syndicate, setSyndicate] = useState<any>(null);
   const [business, setBusiness] = useState<any>(null);
@@ -647,6 +650,13 @@ const UserProfilePublicPage: React.FC = () => {
                 <span className="text-[11px] text-slate-500 font-semibold">Community Member</span>
               )}
             </div>
+
+            {profile?.user_id && (
+              <div className="flex items-center justify-between px-1 pt-0.5">
+                <span className="text-[11px] font-semibold text-slate-500">Availability</span>
+                <OnlineStatusPill online={isUserOnline(profile.user_id)} size="sm" />
+              </div>
+            )}
           </div>
 
           {/* Navigation Links Menu */}
@@ -823,6 +833,9 @@ const UserProfilePublicPage: React.FC = () => {
                         )}
                       </h1>
                       <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-600 mt-1.5 flex-wrap font-medium">
+                        {profile?.user_id && (
+                          <OnlineStatusPill online={isUserOnline(profile.user_id)} size="sm" />
+                        )}
                         {catName && <span className={`${activeTemplate.accentText} font-semibold`}>{catName}</span>}
                         {catName && address && <span aria-hidden="true">·</span>}
                         {address && (
