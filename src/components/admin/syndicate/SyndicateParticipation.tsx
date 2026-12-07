@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { dispatchWebPushForUsers } from "@/services/pushNotificationService";
 
 interface SyndicateParticipationProps {
   campaigns: any[];
@@ -87,6 +88,15 @@ export const SyndicateParticipation: React.FC<SyndicateParticipationProps> = ({
 
       const { error } = await supabase.from('notifications').insert(inserts);
       if (error) throw error;
+
+      void dispatchWebPushForUsers({
+        userIds: notParticipatedMembers.map((m) => m.user_id).filter(Boolean),
+        title: "⚡ Campaign Action Required Today",
+        body: `Direct Team: Today's campaign "${activeCampaign?.title || 'Active Campaign'}" is active. Submit your broadcast proof now to qualify for today's payout.`,
+        url: '/?tab=syndicate',
+        type: 'syndicate',
+        priority: 'high',
+      });
 
       toast.success(`Sent broadcast reminders to ${notParticipatedMembers.length} operators!`);
     } catch (err: any) {

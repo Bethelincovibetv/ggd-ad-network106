@@ -1,5 +1,6 @@
 import { supabase } from '@/integrations/supabase/client';
 import { executeTransfer, verifyRecipient } from './transferService';
+import { dispatchWebPushForUsers } from './pushNotificationService';
 
 export interface VirtualGift {
   id: string;
@@ -210,15 +211,25 @@ export async function sendPostGift(params: {
       console.warn('Non-blocking comment insertion note:', commentErr);
     }
 
-    // 6. Send notification to post author
+    // 6. Send notification + Web Push to post author
     try {
+      const giftTitle = `🎁 ${currentUserName || 'Someone'} gifted you ${gift.emoji} ${gift.name}!`;
+      const giftBody = `${currentUserName || 'A member'} sent you ${amountToSend} credits on your post!${note?.trim() ? ` Note: "${note.trim()}"` : ''}`;
       await supabase.from('notifications').insert({
         user_id: postAuthorId,
         type: 'gift_received',
-        title: `🎁 ${currentUserName || 'Someone'} gifted you ${gift.emoji} ${gift.name}!`,
-        message: `${currentUserName || 'A member'} sent you ${amountToSend} credits on your post!${note?.trim() ? ` Note: "${note.trim()}"` : ''}`,
+        title: giftTitle,
+        message: giftBody,
         link_url: '/#community',
         is_read: false,
+      });
+      void dispatchWebPushForUsers({
+        userIds: [postAuthorId],
+        title: giftTitle,
+        body: giftBody,
+        url: '/?tab=feed',
+        type: 'bonus',
+        priority: 'high',
       });
     } catch {}
 

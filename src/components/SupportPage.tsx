@@ -56,7 +56,7 @@ import {
   MessageActionButtons,
 } from "@/components/chat/MessageEditAndCopyControls";
 import { playMessageSentSound, playMessageReceivedSound } from "@/utils/audio";
-import { sendQuickMessageNotification } from "@/services/pushNotificationService";
+import { sendQuickMessageNotification, dispatchWebPushForUsers } from "@/services/pushNotificationService";
 import { notifyAdminsSystemUpdate } from "@/services/adminNotificationHelper";
 import { useFeatureToggles } from "@/hooks/useFeatureToggles";
 
@@ -715,6 +715,13 @@ const SupportPage: React.FC<SupportPageProps> = ({ userEmail, onNavigate }) => {
           user_id: uid,
           title: `Support Ticket: ${ticketSubject}`,
           message: `Your ticket (${ticketCategory}) has been logged as Pending. Admin will review shortly.`,
+          type: 'system',
+        });
+        void dispatchWebPushForUsers({
+          userIds: [uid],
+          title: `Support Ticket: ${ticketSubject}`,
+          body: `Your ticket (${ticketCategory}) has been logged as Pending. Admin will review shortly.`,
+          url: '/support',
           type: 'system',
         });
 

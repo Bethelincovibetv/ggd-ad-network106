@@ -14,8 +14,6 @@ import {
   Trash2,
   Share2,
   Phone,
-  Download,
-  Upload,
   Sparkles,
   MapPin,
   CheckCircle2,
@@ -43,9 +41,7 @@ export const FavoritesPage: React.FC<FavoritesPageProps> = ({ onNavigateTab }) =
     serviceCount,
     removeFavorite,
     clearAllFavorites,
-    updateFavoriteNotes,
-    exportFavorites,
-    importFavorites
+    updateFavoriteNotes
   } = useFavorites();
 
   const [activeTypeTab, setActiveTypeTab] = useState<'all' | 'business' | 'product' | 'service'>('all');
@@ -53,8 +49,6 @@ export const FavoritesPage: React.FC<FavoritesPageProps> = ({ onNavigateTab }) =
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [showClearConfirm, setShowClearConfirm] = useState(false);
-  const [importingJson, setImportingJson] = useState(false);
-  const [jsonInputText, setJsonInputText] = useState('');
 
   const filteredFavorites = useMemo(() => {
     return favorites.filter((item) => {
@@ -113,33 +107,6 @@ export const FavoritesPage: React.FC<FavoritesPageProps> = ({ onNavigateTab }) =
     }
   };
 
-  const handleExport = () => {
-    const data = exportFavorites();
-    const blob = new Blob([data], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `ggd-favorites-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success('Favorites exported as JSON file!');
-  };
-
-  const handleImportSubmit = () => {
-    if (!jsonInputText.trim()) {
-      toast.error('Please paste valid favorites JSON');
-      return;
-    }
-    try {
-      const count = importFavorites(jsonInputText);
-      toast.success(`Successfully imported ${count} new saved items!`);
-      setImportingJson(false);
-      setJsonInputText('');
-    } catch {
-      toast.error('Invalid JSON structure. Please check and try again.');
-    }
-  };
-
   const startEditNote = (item: FavoriteItem, e: React.MouseEvent) => {
     e.stopPropagation();
     setEditingNoteId(item.id);
@@ -176,63 +143,11 @@ export const FavoritesPage: React.FC<FavoritesPageProps> = ({ onNavigateTab }) =
               Keep track of top commercial partners, high-yield products, and verified services for immediate recall anytime.
             </p>
           </div>
-
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            <Button
-              onClick={handleExport}
-              disabled={totalCount === 0}
-              variant="outline"
-              className="bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs font-bold h-10 px-4 rounded-xl shadow-xs"
-            >
-              <Download className="h-3.5 w-3.5 mr-1.5" />
-              Export Backup
-            </Button>
-            <Button
-              onClick={() => setImportingJson(!importingJson)}
-              variant="outline"
-              className="bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs font-bold h-10 px-4 rounded-xl shadow-xs"
-            >
-              <Upload className="h-3.5 w-3.5 mr-1.5" />
-              Import List
-            </Button>
-          </div>
         </div>
 
         {/* Decorative background glow */}
         <div className="absolute -right-12 -bottom-12 w-64 h-64 bg-white/10 rounded-full blur-2xl pointer-events-none" />
       </div>
-
-      {/* Import JSON Dialog Banner */}
-      {importingJson && (
-        <Card className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-5 rounded-2xl space-y-3">
-          <div className="flex items-center justify-between">
-            <h4 className="text-sm font-bold text-amber-900 dark:text-amber-200 flex items-center gap-2">
-              <Upload className="h-4 w-4" /> Import Favorites JSON Backup
-            </h4>
-            <button
-              onClick={() => setImportingJson(false)}
-              className="text-xs text-amber-700 hover:text-amber-900 font-semibold"
-            >
-              Cancel
-            </button>
-          </div>
-          <textarea
-            value={jsonInputText}
-            onChange={(e) => setJsonInputText(e.target.value)}
-            placeholder="Paste raw JSON here..."
-            rows={4}
-            className="w-full text-xs font-mono p-3 rounded-xl border border-amber-300 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
-          />
-          <div className="flex justify-end gap-2">
-            <Button
-              onClick={handleImportSubmit}
-              className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs h-9 px-4 rounded-xl shadow-xs"
-            >
-              Merge into My Favorites
-            </Button>
-          </div>
-        </Card>
-      )}
 
       {/* Controls & Filter Bar */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">

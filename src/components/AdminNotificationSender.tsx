@@ -5,9 +5,38 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Bell, Send, Users, User, Search, X, Link, AlertTriangle } from "lucide-react";
+import {
+  Bell,
+  Send,
+  Users,
+  User,
+  Search,
+  X,
+  Link,
+  AlertTriangle,
+  BellRing,
+  Sparkles,
+  Save,
+  RotateCcw,
+  Gift,
+  Zap,
+  CheckCircle2,
+  Eye,
+} from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { notifyPriorityAnnouncementPush } from "@/services/pushNotificationService";
+import {
+  notifyPriorityAnnouncementPush,
+  sendWelcomeGgdPushNotification,
+} from "@/services/pushNotificationService";
+import {
+  DEFAULT_PUSH_BANNER_CONFIG,
+  type PushBannerConfig,
+  normalizePushBannerConfig,
+} from "@/lib/pushBannerConfig";
+import {
+  fetchPushBannerConfig,
+  savePushBannerConfig,
+} from "@/services/pushBannerService";
 import { toast } from "sonner";
 
 const AdminNotificationSender = () => {
@@ -21,10 +50,93 @@ const AdminNotificationSender = () => {
   const [isUrgent, setIsUrgent] = useState(false);
   const [sending, setSending] = useState(false);
   const [sentNotifications, setSentNotifications] = useState<any[]>([]);
+  const [bannerConfig, setBannerConfig] = useState<PushBannerConfig>(() => ({
+    ...DEFAULT_PUSH_BANNER_CONFIG,
+  }));
+  const [bannerLoading, setBannerLoading] = useState(true);
+  const [bannerSaving, setBannerSaving] = useState(false);
+  const [testingWelcome, setTestingWelcome] = useState(false);
+  const [pushStats, setPushStats] = useState<{
+    subscribedDevices: number;
+    subscribedUsers: number;
+  } | null>(null);
 
   useEffect(() => {
     fetchRecentNotifications();
+    loadBannerSettings();
+    loadPushStats();
   }, []);
+
+  const loadBannerSettings = async () => {
+    setBannerLoading(true);
+    try {
+      const cfg = await fetchPushBannerConfig();
+      setBannerConfig(cfg);
+    } finally {
+      setBannerLoading(false);
+    }
+  };
+
+  const loadPushStats = async () => {
+    try {
+      const res = await fetch('/api/push/stats');
+      if (res.ok) {
+        const json = await res.json();
+        setPushStats({
+          subscribedDevices: Number(json?.subscribedDevices || 0),
+          subscribedUsers: Number(json?.subscribedUsers || 0),
+        });
+      }
+    } catch {}
+  };
+
+  const handleSaveBannerConfig = async () => {
+    if (!bannerConfig.title.trim() || !bannerConfig.message.trim()) {
+      toast.error('Banner title and message cannot be empty');
+      return;
+    }
+    if (!bannerConfig.welcomeTitle.trim() || !bannerConfig.welcomeBody.trim()) {
+      toast.error('Welcome push title and message cannot be empty');
+      return;
+    }
+
+    setBannerSaving(true);
+    try {
+      const saved = await savePushBannerConfig(bannerConfig);
+      setBannerConfig(saved);
+      toast.success('Push subscribe banner & welcome notification updated for all users!');
+    } catch (err: any) {
+      console.error('Save push banner error:', err);
+      toast.error(err?.message || 'Failed to save banner settings');
+    } finally {
+      setBannerSaving(false);
+    }
+  };
+
+  const handleResetBannerDefaults = () => {
+    setBannerConfig({ ...DEFAULT_PUSH_BANNER_CONFIG });
+    toast.info('Reset to default message. Click "Save Banner Settings" to publish.');
+  };
+
+  const handleTestWelcomePush = async () => {
+    setTestingWelcome(true);
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      await savePushBannerConfig(bannerConfig).catch(() => {});
+      const ok = await sendWelcomeGgdPushNotification(user?.id, { force: true });
+      if (ok) {
+        toast.success('Welcome push notification dispatched!');
+      } else {
+        toast.info('Welcome alert preview dispatched (allow browser notifications if prompted).');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to test welcome push');
+    } finally {
+      setTestingWelcome(false);
+    }
+  };
 
   useEffect(() => {
     if (searchQuery.length >= 2) {
@@ -170,12 +282,248 @@ const AdminNotificationSender = () => {
         </Card>
         <Card className="bg-gradient-to-br from-green-500 to-green-600 text-white">
           <CardContent className="p-4 text-center">
-            <Send className="h-8 w-8 mx-auto mb-2" />
-            <p className="text-sm font-bold">Send New</p>
-            <p className="text-xs opacity-90">Broadcast or Direct</p>
+            <BellRing className="h-8 w-8 mx-auto mb-2" />
+            <p className="text-2xl font-bold">
+              {pushStats ? pushStats.subscribedDevices : '—'}
+            </p>
+            <p className="text-xs opacity-90">
+              Subscribed Devices ({pushStats ? pushStats.subscribedUsers : 0} Users)
+            </p>
           </CardContent>
         </Card>
       </div>
+
+      <Card className="border-amber-500/30 shadow-sm">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <BellRing className="h-5 w-5 text-amber-500" />
+                Push Subscribe Popup Banner &amp; Welcome Alert
+              </CardTitle>
+              <p className="text-xs text-muted-foreground mt-1">
+                Shown automatically to any member whose current device is not subscribed yet. Hides permanently once subscribed on that device.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 rounded-xl border px-3 py-1.5 bg-muted/40">
+              <span className="text-xs font-semibold">
+                {bannerConfig.enabled ? 'Banner Active' : 'Banner Paused'}
+              </span>
+              <Switch
+                id="push-banner-enabled-toggle"
+                checked={bannerConfig.enabled}
+                onCheckedChange={(checked) =>
+                  setBannerConfig((prev) => ({ ...prev, enabled: checked }))
+                }
+                aria-label="Enable push subscribe banner"
+              />
+            </div>
+          </div>
+        </CardHeader>
+
+        <CardContent className="space-y-5">
+          {bannerLoading ? (
+            <div className="text-xs text-muted-foreground py-4">Loading push banner configuration...</div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-xs font-semibold text-foreground block mb-1">
+                      Subscribe Popup Title
+                    </label>
+                    <Input
+                      value={bannerConfig.title}
+                      onChange={(e) =>
+                        setBannerConfig((prev) => ({ ...prev, title: e.target.value }))
+                      }
+                      maxLength={120}
+                      placeholder="Enable Alerts & Never Miss Tasks or Payouts"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold text-foreground block mb-1">
+                      Convincing Popup Message
+                    </label>
+                    <Textarea
+                      value={bannerConfig.message}
+                      onChange={(e) =>
+                        setBannerConfig((prev) => ({ ...prev, message: e.target.value }))
+                      }
+                      maxLength={400}
+                      rows={3}
+                      placeholder="Explain why members should subscribe on this device..."
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="text-xs font-semibold text-foreground block mb-1">
+                        CTA Button Label
+                      </label>
+                      <Input
+                        value={bannerConfig.ctaLabel}
+                        onChange={(e) =>
+                          setBannerConfig((prev) => ({ ...prev, ctaLabel: e.target.value }))
+                        }
+                        maxLength={64}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-foreground block mb-1">
+                        Later Button Label
+                      </label>
+                      <Input
+                        value={bannerConfig.laterLabel}
+                        onChange={(e) =>
+                          setBannerConfig((prev) => ({ ...prev, laterLabel: e.target.value }))
+                        }
+                        maxLength={32}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-foreground block mb-1">
+                        Opt-in Bonus Credits
+                      </label>
+                      <Input
+                        type="number"
+                        min={0}
+                        max={10000}
+                        value={bannerConfig.bonusCredits}
+                        onChange={(e) =>
+                          setBannerConfig((prev) =>
+                            normalizePushBannerConfig({
+                              ...prev,
+                              bonusCredits: Number(e.target.value || 0),
+                            })
+                          )
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3.5 space-y-3">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 text-emerald-600" />
+                      <span className="text-xs font-bold text-foreground">
+                        Welcome Push Notification (Sent Upon Subscribing)
+                      </span>
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-foreground block mb-1">
+                        Welcome Push Title
+                      </label>
+                      <Input
+                        value={bannerConfig.welcomeTitle}
+                        onChange={(e) =>
+                          setBannerConfig((prev) => ({
+                            ...prev,
+                            welcomeTitle: e.target.value,
+                          }))
+                        }
+                        maxLength={120}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-foreground block mb-1">
+                        Welcome Push Body (Explains GGD Ad Network)
+                      </label>
+                      <Textarea
+                        value={bannerConfig.welcomeBody}
+                        onChange={(e) =>
+                          setBannerConfig((prev) => ({
+                            ...prev,
+                            welcomeBody: e.target.value,
+                          }))
+                        }
+                        maxLength={450}
+                        rows={3}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Live Compact Banner Preview */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
+                      <Eye className="h-3.5 w-3.5" /> Live Device Popup Preview
+                    </div>
+                    <div className="rounded-2xl bg-neutral-950 text-white border border-amber-500/70 p-3.5 shadow-md">
+                      <div className="flex items-start gap-3">
+                        <div className="relative shrink-0">
+                          <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-red-600 flex items-center justify-center text-white">
+                            <Bell className="h-5 w-5" />
+                          </div>
+                          {bannerConfig.bonusCredits > 0 && (
+                            <span className="absolute -bottom-1 -right-1 bg-emerald-500 text-white text-[9px] font-black px-1 py-0.5 rounded-full inline-flex items-center gap-0.5">
+                              +{bannerConfig.bonusCredits} <Gift className="h-2 w-2" />
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-emerald-400">
+                            <CheckCircle2 className="h-2.5 w-2.5" /> Device Not Subscribed Yet
+                          </span>
+                          <p className="text-xs font-black text-white mt-0.5 leading-snug">
+                            {bannerConfig.title || DEFAULT_PUSH_BANNER_CONFIG.title}
+                          </p>
+                          <p className="text-[11px] text-neutral-300 mt-1 line-clamp-2">
+                            {bannerConfig.message || DEFAULT_PUSH_BANNER_CONFIG.message}
+                          </p>
+                          <div className="flex items-center gap-2 mt-2.5">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-500 to-red-600 text-white text-[10px] font-black">
+                              <Zap className="h-3 w-3" />
+                              {bannerConfig.ctaLabel || DEFAULT_PUSH_BANNER_CONFIG.ctaLabel}
+                            </span>
+                            <span className="text-[10px] text-neutral-400">
+                              {bannerConfig.laterLabel || DEFAULT_PUSH_BANNER_CONFIG.laterLabel}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <Button
+                  type="button"
+                  onClick={handleSaveBannerConfig}
+                  disabled={bannerSaving}
+                  className="bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-bold gap-1.5"
+                >
+                  <Save className="h-4 w-4" />
+                  {bannerSaving ? 'Saving...' : 'Save Banner Settings'}
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleTestWelcomePush}
+                  disabled={testingWelcome}
+                  className="gap-1.5"
+                >
+                  <Sparkles className="h-4 w-4 text-emerald-600" />
+                  {testingWelcome ? 'Dispatching...' : 'Test Welcome Push'}
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={handleResetBannerDefaults}
+                  className="gap-1.5 text-muted-foreground"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  Reset Defaults
+                </Button>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

@@ -15,7 +15,8 @@ import {
   ShieldCheck,
   Wallet,
   PieChart,
-  Music
+  Music,
+  Bell
 } from "lucide-react";
 import AdminAnalytics from "@/components/AdminAnalytics";
 import SlideManager from "@/components/SlideManager";
@@ -56,6 +57,7 @@ const ADMIN_MODULES = [
   { id: 'ads', label: 'Full Ad Manager', icon: Megaphone, color: 'from-amber-600 to-orange-600', badge: 'Ads' },
   { id: 'brand-jingle', label: 'Jingle Studio', icon: Music, color: 'from-orange-600 to-red-600', badge: 'Naija Audio' },
   { id: 'chat', label: 'Support & Chat', icon: MessageSquare, color: 'from-blue-600 to-indigo-600', badge: 'Live' },
+  { id: 'notifications', label: 'Push & Alerts', icon: Bell, color: 'from-yellow-500 to-orange-600', badge: 'Banner' },
   { id: 'analytics', label: 'Analytics', icon: TrendingUp, color: 'from-blue-600 to-cyan-600' },
   { id: 'users', label: 'Users & KYC', icon: Users, color: 'from-orange-600 to-red-600' },
   { id: 'activation-fee', label: 'Activation Fee', icon: ShieldCheck, color: 'from-orange-500 to-amber-600', badge: 'Onboarding' },

@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Crown, Loader2, Check, X, Search, DollarSign, TrendingUp, Users, Wallet, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { dispatchWebPushForUsers } from "@/services/pushNotificationService";
 
 interface CoOwnerApp {
   id: string; user_id: string; bank_name: string; account_number: string;
@@ -64,6 +65,14 @@ const AdminCoOwnerManager = () => {
         message: `You now earn ${app.earning_percentage}% of all platform revenue.`,
         type: 'co_owner',
       });
+      void dispatchWebPushForUsers({
+        userIds: [app.user_id],
+        title: '🎉 Co-Owner Approved!',
+        body: `You now earn ${app.earning_percentage}% of all platform revenue.`,
+        url: '/',
+        type: 'bonus',
+        priority: 'high',
+      });
       toast.success('Co-owner approved!');
       fetchApps();
     } catch (err: any) { toast.error(err.message); } finally { setProcessing(''); }
@@ -73,6 +82,13 @@ const AdminCoOwnerManager = () => {
     setProcessing(app.id);
     await (supabase.from('co_owner_applications' as any) as any).update({ status: 'rejected', admin_notes: notes[app.id] || 'Rejected', reviewed_at: new Date().toISOString() }).eq('id', app.id);
     await supabase.from('notifications').insert({ user_id: app.user_id, title: '❌ Co-Owner Update', message: notes[app.id] || 'Not approved at this time.', type: 'co_owner' });
+    void dispatchWebPushForUsers({
+      userIds: [app.user_id],
+      title: '❌ Co-Owner Update',
+      body: notes[app.id] || 'Not approved at this time.',
+      url: '/',
+      type: 'system',
+    });
     toast.success('Rejected');
     setProcessing('');
     fetchApps();

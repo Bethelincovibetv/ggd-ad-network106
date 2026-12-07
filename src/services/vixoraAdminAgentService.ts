@@ -9,6 +9,7 @@ import {
 import { reviewSyndicateAssignment } from "@/services/syndicateTaskService";
 import { createBannerAdIdempotent } from "@/services/bannerAdService";
 import {
+  dispatchWebPushForUsers,
   notifyAdOrBusinessStatusPush,
   notifyTaskStatusPush,
 } from "@/services/pushNotificationService";
@@ -812,6 +813,14 @@ export async function executeAdminAgentTool(
           message: `Approved for: ${norm.platforms.join(", ")}. Start earning now!`,
           type: "success",
         });
+        void dispatchWebPushForUsers({
+          userIds: [app.user_id],
+          title: "🎉 Syndicate Approved!",
+          body: `Approved for: ${norm.platforms.join(", ")}. Start earning now!`,
+          url: "/?tab=syndicate",
+          type: "syndicate",
+          priority: "high",
+        });
 
         return {
           toolName,
@@ -830,6 +839,13 @@ export async function executeAdminAgentTool(
           title: "❌ Application Rejected",
           message: "Your syndicate application was not approved at this time.",
           type: "warning",
+        });
+        void dispatchWebPushForUsers({
+          userIds: [app.user_id],
+          title: "❌ Application Rejected",
+          body: "Your syndicate application was not approved at this time.",
+          url: "/?tab=syndicate",
+          type: "syndicate",
         });
 
         return {
@@ -1114,6 +1130,14 @@ export async function executeAdminAgentTool(
             title: "🎁 Credits Added by Admin",
             message: `An administrator credited +${amt.toLocaleString()} GGG credits to your account.`,
             type: "credit",
+          });
+          void dispatchWebPushForUsers({
+            userIds: [target.user_id],
+            title: "🎁 Credits Added by Admin",
+            body: `An administrator credited +${amt.toLocaleString()} GGG credits to your account.`,
+            url: "/?tab=wallet",
+            type: "wallet_credit",
+            priority: "high",
           });
           return {
             toolName,

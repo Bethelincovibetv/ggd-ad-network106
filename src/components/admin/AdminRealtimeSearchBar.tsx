@@ -267,10 +267,10 @@ const STATIC_ADMIN_ENTRIES: SearchEntry[] = [
   {
     id: 'notifications',
     sectionId: 'notifications',
-    title: 'Broadcast Notifications Sender',
+    title: 'Push Alerts & Subscribe Banner Manager',
     category: 'USERS & COMMUNITY',
-    description: 'Push notification alerts, system broadcasts, and user announcements',
-    keywords: ['notifications', 'broadcast', 'alerts', 'announcements', 'push'],
+    description: 'Manage the device push subscribe popup banner, welcome push notification & broadcasts',
+    keywords: ['notifications', 'broadcast', 'alerts', 'announcements', 'push', 'push banner', 'subscribe popup', 'welcome push', 'banner message'],
     icon: Bell,
     color: 'from-yellow-400 to-orange-500'
   },

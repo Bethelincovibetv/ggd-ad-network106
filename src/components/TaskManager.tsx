@@ -24,6 +24,7 @@ import {
   resolveTaskTargetConfig,
   type TaskTargetScope,
 } from "@/lib/taskStateTargeting";
+import { sendPushToAllUsers } from "@/services/pushNotificationService";
 
 interface CreditTask {
   id: string;
@@ -192,6 +193,15 @@ const TaskManager = () => {
       });
 
       if (error) throw error;
+
+      void sendPushToAllUsers({
+        title: `🔥 New Credit Task: ${newTask.title.trim()}`,
+        body: `Complete this task now to earn +${rewardCredits} GGG Credits!`,
+        url: '/?tab=tasks',
+        type: 'credit_task',
+        priority: 'high',
+        saveToDb: true,
+      });
 
       toast.success("Credit task created successfully!");
       setNewTask({

@@ -14,6 +14,10 @@ import {
   sanitizePushIconUrl,
   shouldDisplayNativeNotification,
 } from '@/lib/pushPolicy';
+import {
+  fetchPushBannerConfig,
+  getCachedPushBannerConfig,
+} from '@/services/pushBannerService';
 
 export interface PushNotificationPayload {
   id?: string;
@@ -42,6 +46,7 @@ export interface PushNotificationPayload {
 const GGD_SITE_LOGO = '/favicon.png';
 const PUSH_OPT_OUT_KEY = 'ggd_push_opted_out';
 const PUSH_REGISTERED_KEY = 'ggd_push_registered';
+const WELCOME_PUSH_SENT_KEY = 'ggd_welcome_push_sent';
 
 let swRegistration: ServiceWorkerRegistration | null = null;
 
@@ -197,17 +202,101 @@ export async function subscribeBrowserToWebPush(
   }
 }
 
+export async function getDevicePushStatus(): Promise<{
+  supported: boolean;
+  permission: NotificationPermission | 'unsupported';
+  hasActivePushSubscription: boolean;
+  localRegisteredFlag: boolean;
+  userOptedOut: boolean;
+}> {
+  if (typeof window === 'undefined' || !('Notification' in window)) {
+    return {
+      supported: false,
+      permission: 'unsupported',
+      hasActivePushSubscription: false,
+      localRegisteredFlag: false,
+      userOptedOut: false,
+    };
+  }
+
+  const permission = Notification.permission;
+  const userOptedOut = isUserPushOptedOut();
+  const localRegisteredFlag = safeStorageGet(PUSH_REGISTERED_KEY) === 'true';
+  let hasActivePushSubscription = false;
+
+  if ('serviceWorker' in navigator && permission === 'granted' && !userOptedOut) {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration('/');
+      const sub = await reg?.pushManager?.getSubscription();
+      hasActivePushSubscription = Boolean(sub?.endpoint);
+    } catch {}
+  }
+
+  return {
+    supported: true,
+    permission,
+    hasActivePushSubscription,
+    localRegisteredFlag,
+    userOptedOut,
+  };
+}
+
+/**
+ * Sends a Welcome Push Notification explaining GGD Ad Network once a user subscribes.
+ */
+export async function sendWelcomeGgdPushNotification(
+  userId?: string,
+  options?: { force?: boolean }
+): Promise<boolean> {
+  if (typeof window === 'undefined' || !('Notification' in window)) return false;
+
+  const sentMarker = safeStorageGet(WELCOME_PUSH_SENT_KEY);
+  if (sentMarker === 'true' && !options?.force) {
+    return false;
+  }
+
+  let config = getCachedPushBannerConfig();
+  try {
+    config = await Promise.race([
+      fetchPushBannerConfig(),
+      new Promise<typeof config>((resolve) => setTimeout(() => resolve(config), 1500)),
+    ]);
+  } catch {}
+
+  safeStorageSet(WELCOME_PUSH_SENT_KEY, 'true');
+
+  return triggerRealtimePush({
+    id: `welcome-ggd-${userId || 'device'}-${Date.now()}`,
+    tag: 'ggd-welcome-network',
+    userId: userId || undefined,
+    title: config.welcomeTitle,
+    body: config.welcomeBody,
+    type: 'welcome',
+    priority: 'high',
+    url: '/?tab=guide',
+    saveToDb: Boolean(userId),
+    sendRemotePush: Boolean(userId),
+    allowNativeWhenFocused: true,
+    skipDedupe: false,
+  });
+}
+
 /**
  * Register Service Worker and Request Web Push Permission cleanly
  */
 export async function registerPushNotification(
-  userId?: string
-): Promise<{ success: boolean; token?: string; error?: string }> {
+  userId?: string,
+  options?: { sendWelcome?: boolean }
+): Promise<{ success: boolean; token?: string; error?: string; newlySubscribed?: boolean }> {
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return { success: false, error: 'Web Notifications are not supported by this browser.' };
   }
 
   try {
+    const wasRegisteredBefore =
+      safeStorageGet(PUSH_REGISTERED_KEY) === 'true' && !isUserPushOptedOut();
+    const welcomeNotYetSent = safeStorageGet(WELCOME_PUSH_SENT_KEY) !== 'true';
+
     let permission: NotificationPermission = Notification.permission;
     if (permission === 'default') {
       try {
@@ -272,11 +361,16 @@ export async function registerPushNotification(
       } catch {}
     }
 
+    const newlySubscribed = !wasRegisteredBefore || welcomeNotYetSent;
+    if (options?.sendWelcome !== false && newlySubscribed) {
+      void sendWelcomeGgdPushNotification(userId);
+    }
+
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('ggd-push-preference-changed', { detail: { enabled: true } }));
     }
 
-    return { success: true, token: deviceToken };
+    return { success: true, token: deviceToken, newlySubscribed };
   } catch (error: any) {
     console.error('Error registering push notification:', error);
     return { success: false, error: error?.message || 'Failed to enable push notifications' };
@@ -297,6 +391,7 @@ export async function setUserPushEnabled(
   // Disable push cleanly without touching browser permissions (user can re-enable seamlessly)
   safeStorageSet(PUSH_OPT_OUT_KEY, 'true');
   safeStorageRemove(PUSH_REGISTERED_KEY);
+  safeStorageRemove(WELCOME_PUSH_SENT_KEY);
 
   try {
     let endpoint: string | undefined;
@@ -466,6 +561,99 @@ async function dispatchServerWebPush(payload: PushNotificationPayload): Promise<
 }
 
 /**
+ * Dispatches real Web Push notifications for a batch of target user IDs or all subscribed users.
+ * Used when an activity inserts DB notifications directly for multiple recipients or admins.
+ */
+export async function dispatchWebPushForUsers(params: {
+  userIds?: string[];
+  broadcastAll?: boolean;
+  title: string;
+  body: string;
+  url?: string;
+  type?: PushCategory | string;
+  priority?: PushPriority;
+  icon?: string;
+  requireInteraction?: boolean;
+}): Promise<void> {
+  if (params.broadcastAll) {
+    await dispatchServerWebPush({
+      userId: 'all',
+      title: params.title,
+      body: params.body,
+      url: params.url || '/',
+      type: params.type || 'system',
+      priority: params.priority,
+      icon: params.icon,
+      requireInteraction: params.requireInteraction,
+    });
+    return;
+  }
+
+  const uniqueIds = Array.from(new Set((params.userIds || []).filter(Boolean)));
+  if (uniqueIds.length === 0) return;
+
+  await Promise.allSettled(
+    uniqueIds.map((uid) =>
+      dispatchServerWebPush({
+        userId: uid,
+        title: params.title,
+        body: params.body,
+        url: params.url || '/',
+        type: params.type || 'system',
+        priority: params.priority,
+        icon: params.icon,
+        requireInteraction: params.requireInteraction,
+      })
+    )
+  );
+}
+
+/**
+ * Broadcasts a Web Push + in-app announcement to ALL subscribed users on GGD Ad Network.
+ */
+export async function sendPushToAllUsers(payload: {
+  title: string;
+  body: string;
+  url?: string;
+  type?: PushCategory | string;
+  priority?: PushPriority;
+  icon?: string;
+  saveToDb?: boolean;
+}): Promise<boolean> {
+  if (payload.saveToDb) {
+    try {
+      const { data: profiles } = await supabase.from('profiles').select('user_id');
+      if (profiles && profiles.length > 0) {
+        const rows = profiles.map((p) => ({
+          user_id: p.user_id,
+          title: payload.title,
+          message: payload.body,
+          type: payload.type || 'system',
+          link_url: payload.url || '/',
+        }));
+        for (let i = 0; i < rows.length; i += 100) {
+          await supabase.from('notifications').insert(rows.slice(i, i + 100));
+        }
+      }
+    } catch (err) {
+      console.warn('Broadcast notification DB insert note:', err);
+    }
+  }
+
+  return triggerRealtimePush({
+    userId: 'all',
+    title: payload.title,
+    body: payload.body,
+    url: payload.url || '/',
+    type: payload.type || 'system',
+    priority: payload.priority || 'normal',
+    icon: payload.icon,
+    saveToDb: false,
+    sendRemotePush: true,
+  });
+}
+
+/**
  * Targeted Push Notification Dispatcher
  * Strictly isolates recipient notifications & suppresses duplicate focused-tab alerts:
  * - If targeted to another user: persists to DB + dispatches server Web Push. Never alerts sender!
@@ -535,8 +723,8 @@ export async function triggerRealtimePush(payload: PushNotificationPayload): Pro
     }
   }
 
-  // 3. Dispatch real Web Push to recipient / broadcast devices when remote target or explicit broadcast
-  if (isForAnotherUser || isBroadcast) {
+  // 3. Dispatch real Web Push to recipient / broadcast / multi-device endpoints
+  if ((targetId || isBroadcast) && payload.sendRemotePush !== false) {
     dispatchServerWebPush({
       ...payload,
       id: payload.id || insertedSupabaseId,

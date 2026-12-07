@@ -13,6 +13,7 @@ import {
   where,
   writeBatch,
 } from "firebase/firestore";
+import { dispatchWebPushForUsers } from "@/services/pushNotificationService";
 
 export const ADMIN_PORTAL_FIRESTORE_USER_ID = "admin_portal";
 const KNOWN_ADMIN_EMAILS = [
@@ -514,6 +515,15 @@ export async function notifyAdminsSystemUpdate(
       } else {
         console.warn("Supabase admin notification insert note:", error.message);
       }
+      void dispatchWebPushForUsers({
+        userIds: adminIds,
+        title,
+        body: summary,
+        url: linkUrl,
+        type: params.urgent ? "admin_priority" : "admin",
+        priority: params.urgent ? "urgent" : "high",
+        requireInteraction: Boolean(params.urgent),
+      });
     }
   } catch (err) {
     console.warn("Failed inserting Supabase admin notifications:", err);
@@ -880,6 +890,14 @@ export async function notifyMemberOfStatusUpdate({
       console.warn("Failed to notify member:", error);
       return false;
     }
+    void dispatchWebPushForUsers({
+      userIds: [userId],
+      title,
+      body: message,
+      url: linkUrl || (navTarget ? `/?tab=${navTarget}` : "/"),
+      type,
+      priority: "high",
+    });
     return true;
   } catch (err) {
     console.error("Error in notifyMemberOfStatusUpdate:", err);

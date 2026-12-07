@@ -28,6 +28,7 @@ import {
   isTaskCreditWithdrawalRow,
 } from '@/lib/withdrawalSchedule';
 import CopyAccountNumberButton from '@/components/admin/CopyAccountNumberButton';
+import { dispatchWebPushForUsers } from '@/services/pushNotificationService';
 
 const PLATFORMS = ['WhatsApp Status', 'WhatsApp Group', 'WhatsApp Channel', 'Facebook', 'Telegram', 'TikTok', 'Instagram', 'Twitter/X'];
 
@@ -245,6 +246,15 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
         type: shouldSuspend ? 'warning' : 'success',
       });
 
+      void dispatchWebPushForUsers({
+        userIds: [s.user_id],
+        title: shouldSuspend ? '🚫 Account Suspended' : '✅ Account Reinstated',
+        body: shouldSuspend ? `Your syndicate account was suspended: ${reason}` : 'Your syndicate account is active again.',
+        url: '/?tab=syndicate',
+        type: 'syndicate',
+        priority: 'high',
+      });
+
       toast.success(shouldSuspend ? "Syndicate suspended" : "Suspension lifted");
       setSuspendingSyndicate(null);
       fetchData();
@@ -261,6 +271,14 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
       title: next ? '🧊 Wallet Frozen' : '🔥 Wallet Unfrozen',
       message: next ? 'Withdrawals are temporarily disabled on your account.' : 'You can request withdrawals again.',
       type: next ? 'warning' : 'success',
+    });
+    void dispatchWebPushForUsers({
+      userIds: [s.user_id],
+      title: next ? '🧊 Wallet Frozen' : '🔥 Wallet Unfrozen',
+      body: next ? 'Withdrawals are temporarily disabled on your account.' : 'You can request withdrawals again.',
+      url: '/?tab=syndicate',
+      type: 'wallet_credit',
+      priority: 'high',
     });
     toast.success(next ? "Wallet frozen" : "Wallet unfrozen");
     fetchData();
@@ -291,6 +309,14 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
       user_id: app.user_id, title: '🎉 Syndicate Approved!',
       message: `Approved for: ${platforms.join(', ')}. Start earning now!`, type: 'success',
     });
+    void dispatchWebPushForUsers({
+      userIds: [app.user_id],
+      title: '🎉 Syndicate Approved!',
+      body: `Approved for: ${platforms.join(', ')}. Start earning now!`,
+      url: '/?tab=syndicate',
+      type: 'syndicate',
+      priority: 'high',
+    });
     toast.success("Application approved!");
     fetchData();
   };
@@ -300,6 +326,14 @@ const AdminSyndicateManager = (props: { initialCampaignId?: string; initialTab?:
     await supabase.from('notifications').insert({
       user_id: app.user_id, title: '❌ Application Rejected',
       message: 'Your syndicate application was not approved at this time.', type: 'warning',
+    });
+    void dispatchWebPushForUsers({
+      userIds: [app.user_id],
+      title: '❌ Application Rejected',
+      body: 'Your syndicate application was not approved at this time.',
+      url: '/?tab=syndicate',
+      type: 'syndicate',
+      priority: 'normal',
     });
     toast.success("Application rejected");
     fetchData();

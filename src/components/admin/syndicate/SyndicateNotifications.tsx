@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { NIGERIAN_STATES } from "@/utils/nigerianStates";
+import { dispatchWebPushForUsers } from "@/services/pushNotificationService";
 
 interface SyndicateNotificationsProps {
   allMembers: any[];
@@ -68,6 +69,16 @@ export const SyndicateNotifications: React.FC<SyndicateNotificationsProps> = ({
 
       const { error } = await supabase.from('notifications').insert(inserts);
       if (error) throw error;
+
+      void dispatchWebPushForUsers({
+        userIds: recipients.map((m) => m.user_id).filter(Boolean),
+        title: broadcastTitle.trim(),
+        body: broadcastMessage.trim(),
+        url: '/?tab=syndicate',
+        type: notificationType === 'urgent' ? 'admin_priority' : 'syndicate',
+        priority: notificationType === 'urgent' ? 'urgent' : 'high',
+        requireInteraction: notificationType === 'urgent',
+      });
 
       toast.success(`Broadcast sent successfully to ${recipients.length} members!`);
       

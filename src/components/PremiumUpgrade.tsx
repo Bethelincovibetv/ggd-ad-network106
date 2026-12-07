@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { usePremiumSettings } from "@/hooks/usePremiumSettings";
 import { computeSafeCreditDeduction } from "@/lib/taskWorkflow";
+import { dispatchWebPushForUsers } from "@/services/pushNotificationService";
 
 interface PremiumUpgradeProps {
   onUpgraded: () => void;
@@ -94,6 +95,14 @@ const PremiumUpgrade: React.FC<PremiumUpgradeProps> = ({ onUpgraded, credits, is
         title: `👑 ${tierData.label} Activated!`,
         message: `You can now create ads up to ${tierData.days} days and access premium features.`,
         type: 'upgrade',
+      });
+      void dispatchWebPushForUsers({
+        userIds: [user.id],
+        title: `👑 ${tierData.label} Activated!`,
+        body: `You can now create ads up to ${tierData.days} days and access premium features.`,
+        url: '/',
+        type: 'bonus',
+        priority: 'high',
       });
 
       toast.success(`🎉 ${tierData.label} tier activated!`);

@@ -25,6 +25,7 @@ import {
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { ACTIVATION_UPDATED_EVENT, dispatchActivationUpdated } from '@/hooks/useActivationStatus';
+import { dispatchWebPushForUsers } from '@/services/pushNotificationService';
 
 interface UserActivationRow {
   user_id: string;
@@ -280,6 +281,18 @@ const AdminActivationManager: React.FC = () => {
       } else {
         newCredits = Number(rpcData.new_credits ?? newCredits);
       }
+
+      void dispatchWebPushForUsers({
+        userIds: [targetUser.user_id],
+        title: '🎉 Account Activated! Starter Pack Unlocked',
+        body:
+          bonusToCredit > 0
+            ? `Your GGD Ad Network account has been manually activated! +${bonusToCredit} GGG Starter Credits have been added.`
+            : 'Your GGD Ad Network account has been manually activated! All platform actions are now unlocked.',
+        url: '/?tab=tasks',
+        type: 'bonus',
+        priority: 'high',
+      });
 
       setUsers((prev) =>
         prev.map((u) =>

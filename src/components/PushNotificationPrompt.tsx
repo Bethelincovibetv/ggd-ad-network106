@@ -1,21 +1,45 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Button } from "@/components/ui/button";
-import { Bell, Sparkles, X, Gift, CheckCircle2, ShieldCheck, Zap, Minus, ChevronUp } from "lucide-react";
-import { toast } from "sonner";
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Button } from '@/components/ui/button';
 import {
+  Bell,
+  X,
+  Gift,
+  Zap,
+  Minus,
+  ChevronUp,
+  CheckCircle2,
+  ClipboardList,
+  Wallet,
+  PhoneCall,
+  Megaphone,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  getDevicePushStatus,
   getOrRegisterServiceWorker,
   isUserPushOptedOut,
   registerPushNotification,
   subscribeBrowserToWebPush,
-} from "@/services/pushNotificationService";
-import { supabase } from "@/integrations/supabase/client";
-import { playMoneyTransferSound, playNotificationChime } from "@/utils/audio";
+} from '@/services/pushNotificationService';
+import {
+  DEFAULT_PUSH_BANNER_CONFIG,
+  PUSH_BANNER_SETTINGS_KEY,
+  PUSH_BANNER_UPDATED_EVENT,
+  type PushBannerConfig,
+  isDevicePushSubscribed,
+  normalizePushBannerConfig,
+  shouldShowPushSubscribeBanner,
+} from '@/lib/pushBannerConfig';
+import {
+  fetchPushBannerConfig,
+  getCachedPushBannerConfig,
+} from '@/services/pushBannerService';
+import { supabase } from '@/integrations/supabase/client';
+import { playMoneyTransferSound } from '@/utils/audio';
 
 const NOTIF_SNOOZE_KEY = 'ggd-notif-prompt-snooze-until';
-const NOTIF_DISMISSED_KEY = 'ggd-notif-prompt-dismissed-permanent';
 const NOTIF_MINIMIZED_KEY = 'ggd-notif-prompt-minimized';
-const SNOOZE_HOURS = 72; // Don't annoy user for 3 days if dismissed
-const BONUS_CREDITS = 50;
+const SHORT_SNOOZE_HOURS = 4; // Re-invite unsubscribed devices gently after 4 hours
 
 const safeGet = (key: string): string | null => {
   try {
@@ -37,26 +61,6 @@ const safeRemove = (key: string): void => {
   } catch {}
 };
 
-const safeSessionRemove = (key: string): void => {
-  try {
-    if (typeof window !== 'undefined' && window.sessionStorage) sessionStorage.removeItem(key);
-  } catch {}
-};
-
-const safeSessionGet = (key: string): string | null => {
-  try {
-    return typeof window !== 'undefined' && window.sessionStorage ? sessionStorage.getItem(key) : null;
-  } catch {
-    return null;
-  }
-};
-
-const safeSessionSet = (key: string, val: string): void => {
-  try {
-    if (typeof window !== 'undefined' && window.sessionStorage) sessionStorage.setItem(key, val);
-  } catch {}
-};
-
 export const triggerPushNotificationPrompt = () => {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('ggd-trigger-notif-prompt'));
@@ -72,176 +76,292 @@ export const PushNotificationPrompt: React.FC<PushNotificationPromptProps> = ({
   userId: propUserId,
   onCreditReward,
 }) => {
+  const [bannerConfig, setBannerConfig] = useState<PushBannerConfig>(() =>
+    getCachedPushBannerConfig()
+  );
   const [showPrompt, setShowPrompt] = useState(false);
-  const [isMinimized, setIsMinimized] = useState<boolean>(() => {
-    return safeGet(NOTIF_MINIMIZED_KEY) === 'true';
-  });
+  const [isMinimized, setIsMinimized] = useState<boolean>(
+    () => safeGet(NOTIF_MINIMIZED_KEY) === 'true'
+  );
   const [loading, setLoading] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | undefined>(propUserId);
-  const [permissionGranted, setPermissionGranted] = useState(false);
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
-  const hasTriggeredRef = useRef(false);
+  const [isSubscribedDevice, setIsSubscribedDevice] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bannerConfigRef = useRef<PushBannerConfig>(bannerConfig);
 
   useEffect(() => {
-    // Check if notifications are supported and permitted
-    if (typeof window === 'undefined' || !('Notification' in window)) {
-      return;
-    }
+    bannerConfigRef.current = bannerConfig;
+  }, [bannerConfig]);
 
-    // Pre-register Service Worker silently for offline + Web Push readiness
-    void getOrRegisterServiceWorker().then(async (reg) => {
+  const evaluateDeviceSubscription = useCallback(
+    async (options?: { forceShow?: boolean; configOverride?: PushBannerConfig }) => {
+      if (typeof window === 'undefined' || !('Notification' in window)) {
+        return;
+      }
+
+      const activeConfig = options?.configOverride || bannerConfigRef.current;
+
+      let uid = propUserId || currentUserId;
+      if (!uid) {
+        try {
+          const {
+            data: { user },
+          } = await supabase.auth.getUser();
+          if (user?.id) {
+            uid = user.id;
+            setCurrentUserId(user.id);
+          }
+        } catch {}
+      }
+
+      // Silently register Service Worker and sync existing permission if granted
+      const reg = await getOrRegisterServiceWorker();
       if (Notification.permission === 'granted' && !isUserPushOptedOut() && reg) {
-        let uid = propUserId;
-        if (!uid) {
-          const { data: { user } } = await supabase.auth.getUser();
-          uid = user?.id;
+        const syncedSub = await subscribeBrowserToWebPush(reg, uid);
+        if (syncedSub?.endpoint) {
+          safeSet('ggd_push_registered', 'true');
         }
-        if (uid) {
-          void subscribeBrowserToWebPush(reg, uid);
+      }
+
+      const status = await getDevicePushStatus();
+      const subscribed = isDevicePushSubscribed({
+        permission: status.permission,
+        hasActivePushSubscription: status.hasActivePushSubscription,
+        localRegisteredFlag: status.localRegisteredFlag,
+        userOptedOut: status.userOptedOut,
+      });
+
+      if (subscribed) {
+        setIsSubscribedDevice(true);
+        setShowPrompt(false);
+        setIsMinimized(false);
+        safeRemove(NOTIF_MINIMIZED_KEY);
+        safeRemove(NOTIF_SNOOZE_KEY);
+        return;
+      }
+
+      setIsSubscribedDevice(false);
+
+      const snoozeUntilMs = Number(safeGet(NOTIF_SNOOZE_KEY) || 0);
+      const shouldShow = shouldShowPushSubscribeBanner({
+        supported: status.supported,
+        bannerEnabled: activeConfig.enabled,
+        permission: status.permission,
+        hasActivePushSubscription: status.hasActivePushSubscription,
+        localRegisteredFlag: status.localRegisteredFlag,
+        userOptedOut: status.userOptedOut,
+        snoozedUntilMs,
+        forceShow: options?.forceShow,
+      });
+
+      if (shouldShow) {
+        if (options?.forceShow) {
+          setShowPrompt(true);
+        } else {
+          if (timerRef.current) clearTimeout(timerRef.current);
+          timerRef.current = setTimeout(() => {
+            setShowPrompt(true);
+          }, 1800);
         }
+      } else {
+        setShowPrompt(false);
+      }
+    },
+    [propUserId, currentUserId]
+  );
+
+  // Load admin-managed banner config + evaluate subscription on mount
+  useEffect(() => {
+    let active = true;
+
+    void fetchPushBannerConfig().then((cfg) => {
+      if (!active) return;
+      setBannerConfig(cfg);
+      bannerConfigRef.current = cfg;
+      void evaluateDeviceSubscription({ configOverride: cfg });
+    });
+
+    const handleConfigUpdated = (e: Event) => {
+      const custom = e as CustomEvent<PushBannerConfig>;
+      const next = custom?.detail
+        ? normalizePushBannerConfig(custom.detail)
+        : DEFAULT_PUSH_BANNER_CONFIG;
+      setBannerConfig(next);
+      bannerConfigRef.current = next;
+      void evaluateDeviceSubscription({ configOverride: next });
+    };
+
+    const handleCustomPromptTrigger = () => {
+      safeRemove(NOTIF_SNOOZE_KEY);
+      safeRemove(NOTIF_MINIMIZED_KEY);
+      setIsMinimized(false);
+      void evaluateDeviceSubscription({ forceShow: true });
+    };
+
+    const handlePushPrefChanged = (e: Event) => {
+      const enabled = (e as CustomEvent<{ enabled?: boolean }>)?.detail?.enabled;
+      if (enabled) {
+        setIsSubscribedDevice(true);
+        setShowPrompt(false);
+      } else {
+        setIsSubscribedDevice(false);
+        void evaluateDeviceSubscription();
+      }
+    };
+
+    window.addEventListener(PUSH_BANNER_UPDATED_EVENT, handleConfigUpdated);
+    window.addEventListener('ggd-trigger-notif-prompt', handleCustomPromptTrigger);
+    window.addEventListener('ggd-push-preference-changed', handlePushPrefChanged);
+
+    // Realtime sync when Admin updates push banner message in app_settings
+    const settingsChannel = supabase
+      .channel('push-banner-config-sync')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'app_settings',
+          filter: `key=eq.${PUSH_BANNER_SETTINGS_KEY}`,
+        },
+        (payload: any) => {
+          const val = payload?.new?.value;
+          if (val) {
+            const next = normalizePushBannerConfig(val);
+            setBannerConfig(next);
+            bannerConfigRef.current = next;
+            void evaluateDeviceSubscription({ configOverride: next });
+          }
+        }
+      )
+      .subscribe();
+
+    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user?.id) {
+        setCurrentUserId(session.user.id);
+        void evaluateDeviceSubscription();
       }
     });
 
-    if (Notification.permission === 'granted') {
-      setPermissionGranted(true);
-      return;
-    }
-
-    if (Notification.permission === 'denied') {
-      // Browser strictly blocked; do not show intrusive banner
-      return;
-    }
-
-    // Resolve user id if not provided
-    const resolveUser = async () => {
-      if (!currentUserId) {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user) {
-          setCurrentUserId(user.id);
-        }
-      }
-    };
-    resolveUser();
-
-    const checkShouldShow = () => {
-      if (isUserPushOptedOut()) return false;
-
-      const isPermanentlyDismissed = safeGet(NOTIF_DISMISSED_KEY) === 'true';
-      if (isPermanentlyDismissed) return false;
-
-      const isSessionDismissed = safeSessionGet('ggd_push_session_dismissed') === 'true';
-      if (isSessionDismissed) return false;
-
-      const snoozeUntil = Number(safeGet(NOTIF_SNOOZE_KEY) || 0);
-      const isSnoozed = snoozeUntil && Date.now() < snoozeUntil;
-      const alreadyAccepted = safeGet('ggd_push_registered') === 'true';
-      return !isSnoozed && !alreadyAccepted && Notification.permission === 'default';
-    };
-
-    if (!hasTriggeredRef.current && checkShouldShow()) {
-      hasTriggeredRef.current = true;
-      timerRef.current = setTimeout(() => {
-        if (checkShouldShow()) {
-          setShowPrompt(true);
-        }
-      }, 3500);
-    }
-
-    const handleCustomPromptTrigger = () => {
-      safeRemove(NOTIF_DISMISSED_KEY);
-      safeSessionRemove('ggd_push_session_dismissed');
-      safeRemove(NOTIF_MINIMIZED_KEY);
-      setIsMinimized(false);
-      setShowPrompt(true);
-    };
-
-    window.addEventListener('ggd-trigger-notif-prompt', handleCustomPromptTrigger);
-
     return () => {
+      active = false;
       if (timerRef.current) clearTimeout(timerRef.current);
+      window.removeEventListener(PUSH_BANNER_UPDATED_EVENT, handleConfigUpdated);
       window.removeEventListener('ggd-trigger-notif-prompt', handleCustomPromptTrigger);
+      window.removeEventListener('ggd-push-preference-changed', handlePushPrefChanged);
+      void supabase.removeChannel(settingsChannel);
+      authSub?.subscription?.unsubscribe();
     };
-  }, []); // Run once on mount to avoid continuous re-trigger loops
+  }, [evaluateDeviceSubscription]);
 
   const handleEnableNotifications = async () => {
     setLoading(true);
     try {
-      let uid = currentUserId;
+      let uid = currentUserId || propUserId;
       if (!uid) {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (user) uid = user.id;
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (user) {
+          uid = user.id;
+          setCurrentUserId(user.id);
+        }
       }
 
-      const res = await registerPushNotification(uid);
+      const res = await registerPushNotification(uid, { sendWelcome: true });
       if (res.success) {
-        setPermissionGranted(true);
+        setIsSubscribedDevice(true);
         setShowPrompt(false);
         setIsMinimized(false);
-        localStorage.removeItem(NOTIF_MINIMIZED_KEY);
+        safeRemove(NOTIF_MINIMIZED_KEY);
+        safeRemove(NOTIF_SNOOZE_KEY);
         playMoneyTransferSound();
 
-        // Award bonus credits if authenticated
-        if (uid) {
-          try {
-            const { data: profile } = await supabase
-              .from('profiles')
-              .select('credits')
-              .eq('user_id', uid)
-              .maybeSingle();
+        const bonusCredits = Math.max(0, Number(bannerConfig.bonusCredits || 0));
+        let awardedNow = false;
 
-            if (profile) {
-              const newBal = (profile.credits || 0) + BONUS_CREDITS;
-              await supabase
-                .from('profiles')
-                .update({ 
-                  credits: newBal,
-                  has_push_enabled: true 
-                } as any)
-                .eq('user_id', uid);
+        // Award one-time opt-in bonus credits if authenticated & not previously claimed
+        if (uid && bonusCredits > 0) {
+          const bonusLocalKey = `ggd_push_bonus_claimed_${uid}`;
+          if (safeGet(bonusLocalKey) !== 'true') {
+            try {
+              const { data: existingTx } = await (supabase.from as any)('credit_transactions')
+                .select('id')
+                .eq('user_id', uid)
+                .eq('type', 'bonus')
+                .ilike('description', '%Push Notification Opt-in Bonus%')
+                .limit(1)
+                .maybeSingle();
 
-              try {
-                await (supabase.from as any)('credit_transactions').insert({
-                  user_id: uid,
-                  amount: BONUS_CREDITS,
-                  type: 'bonus',
-                  description: '🎁 Push Notification Opt-in Bonus (+50 Credits)',
-                });
-              } catch {}
+              if (!existingTx) {
+                const { data: profile } = await supabase
+                  .from('profiles')
+                  .select('credits')
+                  .eq('user_id', uid)
+                  .maybeSingle();
+
+                if (profile) {
+                  const newBal = (profile.credits || 0) + bonusCredits;
+                  await supabase
+                    .from('profiles')
+                    .update({
+                      credits: newBal,
+                      has_push_enabled: true,
+                    } as any)
+                    .eq('user_id', uid);
+
+                  try {
+                    await (supabase.from as any)('credit_transactions').insert({
+                      user_id: uid,
+                      amount: bonusCredits,
+                      type: 'bonus',
+                      description: `🎁 Push Notification Opt-in Bonus (+${bonusCredits} Credits)`,
+                    });
+                  } catch {}
+
+                  awardedNow = true;
+                }
+              }
+              safeSet(bonusLocalKey, 'true');
+            } catch (err) {
+              console.warn('Bonus credit attribution note:', err);
             }
-          } catch (err) {
-            console.warn('Bonus credit attribution note:', err);
           }
         }
 
-        if (onCreditReward) {
-          onCreditReward(BONUS_CREDITS);
+        if (awardedNow && onCreditReward) {
+          onCreditReward(bonusCredits);
         }
 
-        toast.success(`🎉 Push Notifications Enabled! You received +${BONUS_CREDITS} Free Credits!`, {
-          duration: 5000,
-        });
+        toast.success(
+          awardedNow
+            ? `🎉 Subscribed! You received +${bonusCredits} Free Credits & a Welcome Push Notification.`
+            : '🎉 Device subscribed to GGD Ad Network push notifications!',
+          { duration: 5000 }
+        );
       } else {
         if (res.error?.includes('denied')) {
-          toast.error("Notification permission was denied. You can enable it in your browser settings anytime.");
-          handleDismiss();
+          toast.error(
+            'Notification permission was blocked in browser settings. Allow notifications in site permissions to subscribe.'
+          );
+          setShowPrompt(false);
         } else {
-          toast.error(res.error || "Could not enable push notifications");
+          toast.error(res.error || 'Could not enable push notifications');
         }
       }
     } catch (error: any) {
-      console.error("Push prompt error:", error);
-      toast.error(error?.message || "Failed to enable notifications");
+      console.error('Push prompt error:', error);
+      toast.error(error?.message || 'Failed to enable notifications');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDismiss = () => {
+  // Gentle short snooze for unsubscribed devices — never permanently suppresses until subscribed
+  const handleLater = () => {
     setShowPrompt(false);
     setIsMinimized(false);
-    safeSessionSet('ggd_push_session_dismissed', 'true');
-    safeSet(NOTIF_SNOOZE_KEY, String(Date.now() + SNOOZE_HOURS * 3600 * 1000));
-    safeSet(NOTIF_DISMISSED_KEY, 'true');
+    safeSet(NOTIF_SNOOZE_KEY, String(Date.now() + SHORT_SNOOZE_HOURS * 3600 * 1000));
     safeRemove(NOTIF_MINIMIZED_KEY);
   };
 
@@ -256,31 +376,37 @@ export const PushNotificationPrompt: React.FC<PushNotificationPromptProps> = ({
     safeRemove(NOTIF_MINIMIZED_KEY);
   };
 
-  if (permissionGranted || !showPrompt) return null;
+  if (isSubscribedDevice || !showPrompt) return null;
 
-  // Minimized state: Small, non-intrusive floating pill that never seizes or blocks the screen
+  const bonusCredits = Math.max(0, Number(bannerConfig.bonusCredits || 0));
+
+  // Minimized pill for unsubscribed device
   if (isMinimized) {
     return (
       <aside
-        aria-label="Minimized notification badge"
+        aria-label="Minimized notification subscribe badge"
         className="fixed top-20 right-3 z-40 animate-in fade-in zoom-in-95 duration-200"
       >
-        <div className="flex items-center gap-1.5 bg-neutral-950/95 border border-amber-500/60 rounded-full py-1.5 pl-2.5 pr-1.5 shadow-xl backdrop-blur-md text-white text-xs font-bold hover:border-amber-400 transition-all">
+        <div className="flex items-center gap-1.5 bg-neutral-950/95 border border-amber-500/70 rounded-full py-1.5 pl-2.5 pr-1.5 shadow-xl backdrop-blur-md text-white text-xs font-bold hover:border-amber-400 transition-all">
           <button
+            type="button"
             onClick={handleRestore}
-            className="flex items-center gap-2 hover:text-amber-300 transition-colors"
-            title="Expand Notification Prompt"
+            className="flex items-center gap-2 hover:text-amber-300 transition-colors cursor-pointer"
+            title="Subscribe to GGD Ad Network notifications"
           >
             <div className="h-6 w-6 rounded-full bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-white text-[10px] animate-pulse">
               <Bell className="h-3 w-3" />
             </div>
-            <span>Claim +50 Credits</span>
+            <span>
+              {bonusCredits > 0 ? `Enable Alerts (+${bonusCredits})` : 'Enable Push Alerts'}
+            </span>
             <ChevronUp className="h-3.5 w-3.5 text-neutral-400" />
           </button>
           <button
-            onClick={handleDismiss}
-            className="p-1 rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors ml-1"
-            title="Dismiss completely"
+            type="button"
+            onClick={handleLater}
+            className="p-1 rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors ml-1 cursor-pointer"
+            title="Remind me later"
           >
             <X className="h-3 w-3" />
           </button>
@@ -292,23 +418,25 @@ export const PushNotificationPrompt: React.FC<PushNotificationPromptProps> = ({
   return (
     <aside
       aria-label="Notification Permission Prompt"
-      className="fixed top-20 sm:top-24 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-40 rounded-3xl bg-neutral-950/95 text-white border-2 border-amber-500/80 p-4.5 shadow-[0_20px_50px_rgba(0,0,0,0.6),0_4px_20px_rgba(245,158,11,0.35)] backdrop-blur-xl animate-in slide-in-from-top-6 duration-200"
+      className="fixed top-16 sm:top-20 left-3 right-3 sm:left-auto sm:right-6 sm:max-w-md z-40 rounded-3xl bg-neutral-950/95 text-white border-2 border-amber-500/80 p-4 sm:p-5 shadow-[0_24px_60px_rgba(0,0,0,0.65),0_6px_24px_rgba(245,158,11,0.35)] backdrop-blur-xl animate-in slide-in-from-top-6 duration-200"
     >
       {/* Minimize and Close Controls */}
       <div className="absolute top-3 right-3 flex items-center gap-1 z-10">
         <button
+          type="button"
           onClick={handleMinimize}
-          className="p-1.5 rounded-full text-neutral-400 hover:text-white bg-white/10 hover:bg-white/20 transition-colors"
+          className="p-1.5 rounded-full text-neutral-400 hover:text-white bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
           aria-label="Minimize notification prompt"
-          title="Minimize notification"
+          title="Minimize"
         >
           <Minus className="h-3.5 w-3.5" />
         </button>
         <button
-          onClick={handleDismiss}
-          className="p-1.5 rounded-full text-neutral-400 hover:text-white bg-white/10 hover:bg-white/20 transition-colors"
-          aria-label="Dismiss notification prompt"
-          title="Dismiss notification"
+          type="button"
+          onClick={handleLater}
+          className="p-1.5 rounded-full text-neutral-400 hover:text-white bg-white/10 hover:bg-white/20 transition-colors cursor-pointer"
+          aria-label="Remind me later"
+          title="Remind me later"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -320,26 +448,53 @@ export const PushNotificationPrompt: React.FC<PushNotificationPromptProps> = ({
           <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-amber-400 via-orange-500 to-red-600 flex items-center justify-center text-white shadow-lg shadow-orange-500/40 animate-pulse">
             <Bell className="h-6 w-6 stroke-[2.5]" />
           </div>
-          <span className="absolute -bottom-1 -right-1 bg-emerald-500 text-white text-[9px] font-black px-1.5 py-0.2 rounded-full ring-2 ring-neutral-950 flex items-center gap-0.5">
-            +50 <Gift className="h-2 w-2" />
-          </span>
+          {bonusCredits > 0 && (
+            <span className="absolute -bottom-1 -right-1 bg-emerald-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full ring-2 ring-neutral-950 flex items-center gap-0.5">
+              +{bonusCredits} <Gift className="h-2 w-2" />
+            </span>
+          )}
         </div>
 
         {/* Text Copy */}
-        <div className="flex-1 min-w-0 pr-12">
+        <div className="flex-1 min-w-0 pr-10">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <h4 className="text-sm font-black text-white tracking-tight">
-              Get Free Credits & Real-Time Alerts
-            </h4>
+            <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-emerald-400">
+              <CheckCircle2 className="h-3 w-3" /> Device Not Subscribed Yet
+            </span>
           </div>
 
-          <p className="text-xs text-neutral-300 mt-1 leading-snug">
-            Turn on notifications to get instant alerts for high-earning tasks, credit transfers & daily contact gain files. <strong className="text-amber-300">Claim +50 Credits instantly!</strong>
+          <h4 className="text-sm sm:text-base font-black text-white tracking-tight mt-0.5 leading-snug">
+            {bannerConfig.title}
+          </h4>
+
+          <p className="text-xs text-neutral-300 mt-1.5 leading-relaxed">
+            {bannerConfig.message}
           </p>
+
+          {/* Persuasive Value Highlights */}
+          <div className="grid grid-cols-2 gap-1.5 mt-2.5 text-[10px] font-semibold text-neutral-200">
+            <div className="flex items-center gap-1.5 rounded-lg bg-white/5 border border-white/10 px-2 py-1">
+              <ClipboardList className="h-3 w-3 text-amber-400 shrink-0" />
+              <span className="truncate">Task Drops &amp; Reviews</span>
+            </div>
+            <div className="flex items-center gap-1.5 rounded-lg bg-white/5 border border-white/10 px-2 py-1">
+              <Wallet className="h-3 w-3 text-emerald-400 shrink-0" />
+              <span className="truncate">Payout &amp; Credit Alerts</span>
+            </div>
+            <div className="flex items-center gap-1.5 rounded-lg bg-white/5 border border-white/10 px-2 py-1">
+              <PhoneCall className="h-3 w-3 text-sky-400 shrink-0" />
+              <span className="truncate">Calls &amp; Direct Chats</span>
+            </div>
+            <div className="flex items-center gap-1.5 rounded-lg bg-white/5 border border-white/10 px-2 py-1">
+              <Megaphone className="h-3 w-3 text-orange-400 shrink-0" />
+              <span className="truncate">GGD Ad Network Drops</span>
+            </div>
+          </div>
 
           {/* Action buttons */}
           <div className="flex items-center gap-2 mt-3.5">
             <Button
+              type="button"
               onClick={handleEnableNotifications}
               disabled={loading}
               size="sm"
@@ -349,26 +504,18 @@ export const PushNotificationPrompt: React.FC<PushNotificationPromptProps> = ({
                 <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
               ) : (
                 <>
-                  <Zap className="h-3.5 w-3.5 fill-current" />
-                  Allow & Claim +50 Credits
+                  <Zap className="h-3.5 w-3.5 fill-current shrink-0" />
+                  <span className="truncate">{bannerConfig.ctaLabel}</span>
                 </>
               )}
             </Button>
 
             <button
               type="button"
-              onClick={handleMinimize}
-              className="text-[11px] font-semibold text-amber-300 hover:text-amber-200 px-2 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 transition-colors"
+              onClick={handleLater}
+              className="text-[11px] font-medium text-neutral-400 hover:text-white px-2.5 py-1.5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer shrink-0"
             >
-              Minimise
-            </button>
-
-            <button
-              type="button"
-              onClick={handleDismiss}
-              className="text-[11px] font-medium text-neutral-400 hover:text-white px-2 py-1.5 rounded-lg"
-            >
-              Later
+              {bannerConfig.laterLabel}
             </button>
           </div>
         </div>
@@ -378,4 +525,3 @@ export const PushNotificationPrompt: React.FC<PushNotificationPromptProps> = ({
 };
 
 export default PushNotificationPrompt;
-

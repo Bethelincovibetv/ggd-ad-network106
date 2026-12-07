@@ -19,6 +19,7 @@ import { saveCallLog } from '@/services/callLogService';
 import {
   notifyIncomingCallPush,
   dismissIncomingCallPush,
+  dispatchWebPushForUsers,
 } from '@/services/pushNotificationService';
 import { parseCallActionFromSearch } from '@/lib/pushPolicy';
 import {
@@ -328,21 +329,33 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 callerAvatar: missed.callerAvatar,
                 callType: (missed.callType === 'video' ? 'video' : 'audio') as 'audio' | 'video',
               };
+              const missedTitle = `Missed ${missedContact.callType === 'video' ? 'Video' : 'Audio'} Call from ${missedContact.callerName}`;
+              const missedBody = `You missed a ${missedContact.callType} call from ${missedContact.callerName}. Call back or send a chat message.`;
+              const missedUrl = buildDirectChatUrl({
+                userId: missedContact.callerId,
+                name: missedContact.callerName,
+                avatar: missedContact.callerAvatar,
+              });
               Promise.resolve(
                 supabase.from('notifications').insert({
                   user_id: missed.calleeId,
                   type: 'missed_call',
-                  title: `Missed ${missedContact.callType === 'video' ? 'Video' : 'Audio'} Call from ${missedContact.callerName}`,
-                  message: `You missed a ${missedContact.callType} call from ${missedContact.callerName}. Call back or send a chat message.`,
+                  title: missedTitle,
+                  message: missedBody,
                   nav_target: buildMissedCallNavTarget(missedContact),
-                  link_url: buildDirectChatUrl({
-                    userId: missedContact.callerId,
-                    name: missedContact.callerName,
-                    avatar: missedContact.callerAvatar,
-                  }),
+                  link_url: missedUrl,
                   is_read: false,
                 } as any)
               ).catch(() => {});
+              void dispatchWebPushForUsers({
+                userIds: [missed.calleeId],
+                title: missedTitle,
+                body: missedBody,
+                url: missedUrl,
+                type: 'call',
+                priority: 'high',
+                icon: missedContact.callerAvatar,
+              });
             }
           }
         }

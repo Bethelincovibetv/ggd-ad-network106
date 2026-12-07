@@ -161,6 +161,67 @@ async function resolveProfileSubscriptions(
   return result;
 }
 
+async function resolveBroadcastSubscriptions(
+  supabaseUrl: string,
+  supabaseKey: string
+): Promise<Array<{ ownerId: string; sub: WebPushSubscriptionShape }>> {
+  const map = loadSubscriptions();
+  const optedOutUsers = new Set<string>();
+  const targetSubs: Array<{ ownerId: string; sub: WebPushSubscriptionShape }> = [];
+  const seenEndpoints = new Set<string>();
+
+  try {
+    const resp = await fetch(
+      `${supabaseUrl}/rest/v1/profiles?select=user_id,has_push_enabled,push_subscription&push_subscription=not.is.null&limit=2000`,
+      {
+        headers: {
+          apikey: supabaseKey,
+          Authorization: `Bearer ${supabaseKey}`,
+        },
+      }
+    );
+    if (resp.ok) {
+      const rows = await resp.json();
+      if (Array.isArray(rows)) {
+        for (const row of rows) {
+          const uid = typeof row?.user_id === 'string' ? row.user_id : 'member';
+          if (row?.has_push_enabled === false) {
+            optedOutUsers.add(uid);
+            continue;
+          }
+          const raw = row?.push_subscription;
+          const parsed =
+            typeof raw === 'string'
+              ? (() => {
+                  try {
+                    return JSON.parse(raw);
+                  } catch {
+                    return null;
+                  }
+                })()
+              : raw;
+          if (isValidWebPushSubscription(parsed) && !seenEndpoints.has(parsed.endpoint)) {
+            seenEndpoints.add(parsed.endpoint);
+            targetSubs.push({ ownerId: uid, sub: parsed });
+          }
+        }
+      }
+    }
+  } catch {}
+
+  for (const [ownerId, subs] of Object.entries(map)) {
+    if (optedOutUsers.has(ownerId)) continue;
+    for (const sub of subs) {
+      if (isValidWebPushSubscription(sub) && !seenEndpoints.has(sub.endpoint)) {
+        seenEndpoints.add(sub.endpoint);
+        targetSubs.push({ ownerId, sub });
+      }
+    }
+  }
+
+  return targetSubs;
+}
+
 export async function sendWebPushNotification({
   userId,
   payload,
@@ -187,16 +248,8 @@ export async function sendWebPushNotification({
   const targetSubs: Array<{ ownerId: string; sub: WebPushSubscriptionShape }> = [];
 
   if (isBroadcast) {
-    const map = loadSubscriptions();
-    const seen = new Set<string>();
-    for (const [ownerId, subs] of Object.entries(map)) {
-      for (const sub of subs) {
-        if (!seen.has(sub.endpoint)) {
-          seen.add(sub.endpoint);
-          targetSubs.push({ ownerId, sub });
-        }
-      }
-    }
+    const resolved = await resolveBroadcastSubscriptions(supabaseUrl, supabaseKey);
+    targetSubs.push(...resolved);
   } else {
     const subs = await resolveProfileSubscriptions(userId, supabaseUrl, supabaseKey);
     for (const sub of subs) {
@@ -217,23 +270,27 @@ export async function sendWebPushNotification({
   let sent = 0;
   let failed = 0;
 
-  await Promise.all(
-    targetSubs.map(async ({ ownerId, sub }) => {
-      try {
-        await sendWebPush(sub as any, body, {
-          TTL: ttlSeconds,
-          urgency,
-        });
-        sent += 1;
-      } catch (err: any) {
-        failed += 1;
-        const statusCode = err?.statusCode;
-        if (statusCode === 404 || statusCode === 410) {
-          removeSubscription(ownerId, sub.endpoint);
+  const BATCH_SIZE = 25;
+  for (let i = 0; i < targetSubs.length; i += BATCH_SIZE) {
+    const chunk = targetSubs.slice(i, i + BATCH_SIZE);
+    await Promise.all(
+      chunk.map(async ({ ownerId, sub }) => {
+        try {
+          await sendWebPush(sub as any, body, {
+            TTL: ttlSeconds,
+            urgency,
+          });
+          sent += 1;
+        } catch (err: any) {
+          failed += 1;
+          const statusCode = err?.statusCode;
+          if (statusCode === 404 || statusCode === 410) {
+            removeSubscription(ownerId, sub.endpoint);
+          }
         }
-      }
-    })
-  );
+      })
+    );
+  }
 
   return { sent, failed, totalTargets: targetSubs.length };
 }
@@ -248,6 +305,27 @@ export function registerWebPushRoutes(app: Express): void {
       enabled: true,
       publicKey: keys.publicKey,
     });
+  });
+
+  app.get('/api/push/stats', async (_req: Request, res: Response) => {
+    try {
+      const supabaseUrl = (process.env.VITE_SUPABASE_URL || 'https://sdgxpquruczhkpyhjaxn.supabase.co').trim();
+      const supabaseKey = (
+        process.env.SUPABASE_SERVICE_ROLE_KEY ||
+        process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNkZ3hwcXVydWN6aGtweWhqYXhuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NDA5MTIsImV4cCI6MjA5NDMxNjkxMn0.HwJv2cazvcLAbN1YkiwrMZ07HA5Kt0jq-OSUHQ3BB20'
+      )
+        .trim()
+        .replace(/\s+/g, '');
+      const subs = await resolveBroadcastSubscriptions(supabaseUrl, supabaseKey);
+      const uniqueUsers = new Set(subs.map((s) => s.ownerId));
+      return res.json({
+        subscribedDevices: subs.length,
+        subscribedUsers: uniqueUsers.size,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Failed to read push stats' });
+    }
   });
 
   app.post('/api/push/subscribe', async (req: Request, res: Response) => {
