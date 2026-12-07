@@ -307,11 +307,19 @@ const TaskList = ({ onCreditsUpdate, credits, onNavigate }: TaskListProps) => {
 
     const myTaskIds = (mineData || []).map((t: any) => t.id).filter(Boolean);
     if (myTaskIds.length > 0) {
-      const { count: pendingCreatorCount } = await (supabase.from as any)('task_proof_submissions')
-        .select('id', { count: 'exact', head: true })
+      const { data: pendingRows } = await (supabase.from as any)('task_proof_submissions')
+        .select('id, user_id')
         .in('task_id', myTaskIds)
         .eq('status', 'pending');
-      setCreatorPendingCount(pendingCreatorCount || 0);
+
+      if (pendingRows && pendingRows.length > 0) {
+        const uids = Array.from(new Set(pendingRows.map((r: any) => r.user_id).filter(Boolean))) as string[];
+        const activeActors = await fetchPublicTaskActors(uids);
+        const validPendingCount = pendingRows.filter((r: any) => Boolean(activeActors[r.user_id])).length;
+        setCreatorPendingCount(validPendingCount);
+      } else {
+        setCreatorPendingCount(0);
+      }
     } else {
       setCreatorPendingCount(0);
     }

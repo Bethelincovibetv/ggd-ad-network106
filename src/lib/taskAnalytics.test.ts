@@ -9,6 +9,7 @@ import {
   computeClickBreakdown,
   computeFunnelMetrics,
   extractShortSlugFromUrl,
+  fetchPublicTaskActors,
   generateDataDrivenInsights,
   isLikelyBotUserAgent,
   isPreviewNavigation,
@@ -304,5 +305,56 @@ describe('Postgrest Thenable RPC Safety', () => {
     await expect(acceptTaskInDatabase('task-1', 'whatsapp')).resolves.toBeUndefined();
 
     spy.mockRestore();
+  });
+
+  it('excludes deleted or inactive users absent from both profiles and business_profiles in fetchPublicTaskActors', async () => {
+    const rpcSpy = vi.spyOn(supabase, 'rpc').mockResolvedValue({
+      data: null,
+      error: { message: 'rpc missing' },
+    } as any);
+
+    const fromSpy = vi.spyOn(supabase, 'from').mockImplementation((table: string) => {
+      if (table === 'profiles') {
+        return {
+          select: () => ({
+            in: async () => ({
+              data: [
+                {
+                  user_id: 'active-user-1',
+                  display_name: 'Chidi Obi',
+                  business_name: null,
+                  avatar_url: null,
+                  business_logo_url: null,
+                  business_slug: null,
+                  business_category: null,
+                  is_verified: false,
+                  state: 'Lagos',
+                },
+              ],
+              error: null,
+            }),
+          }),
+        } as any;
+      }
+      if (table === 'business_profiles') {
+        return {
+          select: () => ({
+            in: async () => ({
+              data: [],
+              error: null,
+            }),
+          }),
+        } as any;
+      }
+      return {} as any;
+    });
+
+    const actors = await fetchPublicTaskActors(['active-user-1', 'deleted-user-999']);
+    expect(actors['active-user-1']).toBeDefined();
+    expect(actors['active-user-1'].displayName).toBe('Chidi Obi');
+    expect(actors['deleted-user-999']).toBeUndefined();
+
+    rpcSpy.mockRestore();
+    fromSpy.mockRestore();
   });
 });

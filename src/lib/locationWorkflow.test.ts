@@ -10,6 +10,7 @@ import {
 import {
   detectUserLocation,
   extractPublicProfileLocationFields,
+  formatPublicLocationLabel,
   normalizeUserLocationData,
 } from '@/services/locationService';
 import { sanitizeUserLocationInput } from '@/server/locationRoutes';
@@ -206,5 +207,37 @@ describe('User geolocation detection, permission denial fallback, and privacy is
     expect('street_address' in pub).toBe(false);
     expect('latitude' in pub).toBe(false);
     expect('longitude' in pub).toBe(false);
+  });
+
+  it('derives public business location cleanly from general profile location without private street_address', () => {
+    expect(
+      formatPublicLocationLabel({
+        city: 'Lekki',
+        lga: 'Eti-Osa',
+        state: 'Lagos',
+        country: 'Nigeria',
+      }),
+    ).toBe('Lekki, Eti-Osa, Lagos');
+
+    // Deduplicates matching city and state
+    expect(
+      formatPublicLocationLabel({
+        city: 'Owerri',
+        lga: 'Owerri Municipal',
+        state: 'Imo',
+        country: 'Nigeria',
+      }),
+    ).toBe('Owerri, Owerri Municipal, Imo');
+
+    // Preserves non-Nigeria country while returning null when empty
+    expect(
+      formatPublicLocationLabel({
+        city: 'Accra',
+        state: 'Greater Accra',
+        country: 'Ghana',
+      }),
+    ).toBe('Accra, Greater Accra, Ghana');
+
+    expect(formatPublicLocationLabel({})).toBeNull();
   });
 });

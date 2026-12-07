@@ -355,6 +355,13 @@ export async function fetchPublicTaskActors(userIds: string[]): Promise<Record<s
   uniqueIds.forEach((uid) => {
     const p = profMap.get(uid);
     const b = bizMap.get(uid);
+
+    // If the account does not exist in profiles or business_profiles, it is deleted/inactive.
+    // Skip adding it so consumers can recognize deleted users.
+    if (!p && !b) {
+      return;
+    }
+
     map[uid] = resolvePublicTaskActor({
       user_id: uid,
       display_name: p?.display_name || b?.business_name,

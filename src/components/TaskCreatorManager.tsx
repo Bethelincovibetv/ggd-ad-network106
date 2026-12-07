@@ -251,17 +251,21 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
         (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
       );
 
-      setEntries(unified);
-      const totalPending = unified.filter((e) => e.status === "pending").length;
-      onPendingCountChange?.(totalPending);
-
       const userIds = Array.from(new Set(unified.map((e) => e.userId).filter(Boolean)));
+      let resolvedActors: Record<string, any> = {};
       if (userIds.length > 0) {
-        const resolvedActors = await fetchPublicTaskActors(userIds);
+        resolvedActors = await fetchPublicTaskActors(userIds);
         setPerformerActors(resolvedActors);
       } else {
         setPerformerActors({});
       }
+
+      // Filter out entries belonging to deleted accounts
+      const activeUnified = unified.filter((e) => Boolean(resolvedActors[e.userId]));
+      setEntries(activeUnified);
+
+      const totalPending = activeUnified.filter((e) => e.status === "pending").length;
+      onPendingCountChange?.(totalPending);
       setAnalyticsRefreshSignal((n) => n + 1);
     } catch (err: any) {
       toast.error(err?.message || "Could not load task performers");
@@ -299,7 +303,16 @@ export const TaskCreatorManager: React.FC<TaskCreatorManagerProps> = ({
         p_reason: approve ? null : reason?.trim(),
       });
       if (error || !data?.success) {
-        toast.error(data?.error || error?.message || "Review failed");
+        const rawErr = data?.error || error?.message || "Review failed";
+        if (
+          rawErr.includes("violates foreign key constraint") ||
+          rawErr.includes("not present in table")
+        ) {
+          toast.error("This earner account was deleted. Removing from queue.");
+          setEntries((prev) => prev.filter((e) => e.id !== entry.id));
+          return;
+        }
+        toast.error(rawErr);
         return;
       }
 

@@ -40,12 +40,15 @@ const TaskProofReviewList: React.FC<Props> = ({ taskId }) => {
     const { data, error } = await q;
     if (error) toast.error(error.message);
     const list = data || [];
-    setRows(list);
     const ids = Array.from(new Set(list.map((r: any) => r.user_id).filter(Boolean))) as string[];
     if (ids.length) {
       const resolved = await fetchPublicTaskActors(ids);
       setActors(resolved);
+      // Filter out any submissions whose performer account was deleted
+      const activeRows = list.filter((r: any) => Boolean(resolved[r.user_id]));
+      setRows(activeRows);
     } else {
+      setRows([]);
       setActors({});
     }
     setLoading(false);
@@ -68,7 +71,19 @@ const TaskProofReviewList: React.FC<Props> = ({ taskId }) => {
     setBusyId(id);
     const { data, error } = await callRpc<any>('review_task_proof', { p_submission_id: id, p_approve: approve, p_reason: reason });
     setBusyId(null);
-    if (error || !data?.success) { toast.error(data?.error || error?.message || "Review failed"); return; }
+    if (error || !data?.success) {
+      const errorMsg = data?.error || error?.message || "Review failed";
+      if (
+        errorMsg.includes("violates foreign key constraint") ||
+        errorMsg.includes("not present in table")
+      ) {
+        toast.error("This earner account is no longer active. Removing submission from view.");
+        setRows((prev) => prev.filter((r) => r.id !== id));
+        return;
+      }
+      toast.error(errorMsg);
+      return;
+    }
     setRejectTargetId(null);
     setRejectReason('');
     if (targetRow?.user_id) {

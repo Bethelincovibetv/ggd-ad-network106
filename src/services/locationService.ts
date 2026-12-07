@@ -101,6 +101,46 @@ export function normalizeUserLocationData(
   };
 }
 
+/**
+ * Formats a safe public regional location string from general user profile location
+ * fields (city, LGA, state, country), excluding private street_address and GPS coords.
+ */
+export function formatPublicLocationLabel(
+  loc:
+    | {
+        country?: string | null;
+        state?: string | null;
+        lga?: string | null;
+        city?: string | null;
+      }
+    | null
+    | undefined,
+): string | null {
+  if (!loc) return null;
+  const parts: string[] = [];
+  const pushUnique = (val?: string | null) => {
+    const clean = typeof val === 'string' ? val.trim() : '';
+    if (!clean) return;
+    if (!parts.some((existing) => existing.toLowerCase() === clean.toLowerCase())) {
+      parts.push(clean);
+    }
+  };
+
+  pushUnique(loc.city);
+  pushUnique(loc.lga);
+  pushUnique(loc.state);
+
+  const country = typeof loc.country === 'string' ? loc.country.trim() : '';
+  if (parts.length === 0) {
+    pushUnique(country);
+  } else if (country && country.toLowerCase() !== 'nigeria') {
+    pushUnique(country);
+  }
+
+  const joined = parts.join(', ').slice(0, 120).trim();
+  return joined || null;
+}
+
 async function fetchReverseGeocode(lat: number, lng: number) {
   // 1. Try same-origin authenticated/proxy backend endpoint first
   try {
@@ -345,7 +385,9 @@ export async function saveUserLocation(
   let persistedPrivateToServer = false;
   const nowIso = new Date().toISOString();
 
-  // 1. Save ONLY non-sensitive regional fields (country, state, lga, city) on public.profiles
+  const derivedPublicLocation = formatPublicLocationLabel(clean);
+
+  // 1. Save ONLY non-sensitive regional fields (country, state, lga, city, business_location) on public.profiles
   const { error: profErr } = await (supabase
     .from('profiles')
     .update({
@@ -353,6 +395,7 @@ export async function saveUserLocation(
       state: clean.state,
       lga: clean.lga || null,
       city: clean.city || null,
+      business_location: derivedPublicLocation,
     } as any)
     .eq('user_id', userId));
 
@@ -360,7 +403,10 @@ export async function saveUserLocation(
     if (isSupabaseMissingSchemaError(profErr)) {
       const { error: stateErr } = await supabase
         .from('profiles')
-        .update({ state: clean.state })
+        .update({
+          state: clean.state,
+          business_location: derivedPublicLocation,
+        })
         .eq('user_id', userId);
       if (!stateErr) {
         persistedToSupabase = true;
@@ -370,6 +416,24 @@ export async function saveUserLocation(
     }
   } else {
     persistedToSupabase = true;
+  }
+
+  // Keep business_profiles public regional address/state synced if user owns a business profile
+  try {
+    const { data: existingBP } = await (supabase.from('business_profiles') as any)
+      .select('id')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (existingBP?.id) {
+      await (supabase.from('business_profiles') as any)
+        .update({
+          address: derivedPublicLocation,
+          state: clean.state,
+        })
+        .eq('id', existingBP.id);
+    }
+  } catch {
+    // Non-blocking mirror to business_profiles
   }
 
   // 2. Save private street_address + coordinates to user_private_locations

@@ -29,6 +29,7 @@ import { ProfileExistingCapability } from '@/lib/profileNotes';
 import LocationFieldsSection from '@/components/location/LocationFieldsSection';
 import {
   createEmptyUserLocation,
+  formatPublicLocationLabel,
   loadUserLocation,
   saveUserLocation,
   type UserLocationData,
@@ -48,7 +49,6 @@ const UserProfilePage = () => {
   const [businessName, setBusinessName] = useState('');
   const [businessDescription, setBusinessDescription] = useState('');
   const [businessCategory, setBusinessCategory] = useState('');
-  const [businessLocation, setBusinessLocation] = useState('');
   const [businessPhone, setBusinessPhone] = useState('');
   const [businessWebsite, setBusinessWebsite] = useState('');
   const [newEmail, setNewEmail] = useState('');
@@ -132,7 +132,6 @@ const UserProfilePage = () => {
     setBusinessName(p?.business_name || '');
     setBusinessDescription(p?.business_description || '');
     setBusinessCategory(p?.business_category || '');
-    setBusinessLocation(p?.business_location || '');
     setBusinessPhone(p?.business_phone || '');
     setBusinessWebsite(p?.business_website || '');
     setNewEmail(user.email || '');
@@ -193,12 +192,14 @@ const UserProfilePage = () => {
     try {
       const res = await saveUserLocation(authUser.id, locationData);
       setLocationData(res.saved);
+      const derivedLocation = formatPublicLocationLabel(res.saved);
       setProfile((prev: any) => ({
         ...(prev || {}),
         country: res.saved.country,
         state: res.saved.state,
         lga: res.saved.lga || null,
         city: res.saved.city || null,
+        business_location: derivedLocation,
       }));
       toast.success(`Location saved (${res.saved.state})`);
     } catch (err: any) {
@@ -411,7 +412,10 @@ const UserProfilePage = () => {
     const bn = businessName.trim().slice(0, 120) || null;
     const bd = businessDescription.trim().slice(0, 1000) || null;
     const bp = businessPhone.trim().slice(0, 30) || null;
-    const bl = businessLocation.trim().slice(0, 120) || null;
+    const bl =
+      formatPublicLocationLabel(locationData) ||
+      formatPublicLocationLabel(profile) ||
+      null;
     const bw = businessWebsite.trim().slice(0, 200) || null;
     const bc = businessCategory.trim().slice(0, 80) || null;
 
@@ -438,6 +442,7 @@ const UserProfilePage = () => {
         description: bd,
         phone_number: bp,
         address: bl,
+        state: locationData.state?.trim() || profile?.state || null,
         website_link: bw,
         logo_url: sharedLogo,
       };
@@ -572,23 +577,39 @@ const UserProfilePage = () => {
                   className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-xs" />
                 <p className="text-[10px] text-muted-foreground mt-1">Used to auto-generate your professional public site & SEO description.</p>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <Label className="text-xs">Category</Label>
-                  <Select value={businessCategory || undefined} onValueChange={setBusinessCategory}>
-                    <SelectTrigger className="mt-1"><SelectValue placeholder="Select industry" /></SelectTrigger>
-                    <SelectContent className="bg-background z-50">
-                      {categories.map(c => (<SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>))}
-                      {businessCategory && !categories.find(c => c.name === businessCategory) && (
-                        <SelectItem value={businessCategory}>{businessCategory}</SelectItem>
-                      )}
-                    </SelectContent>
-                  </Select>
+              <div>
+                <Label className="text-xs">Category</Label>
+                <Select value={businessCategory || undefined} onValueChange={setBusinessCategory}>
+                  <SelectTrigger className="mt-1"><SelectValue placeholder="Select industry" /></SelectTrigger>
+                  <SelectContent className="bg-background z-50">
+                    {categories.map(c => (<SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>))}
+                    {businessCategory && !categories.find(c => c.name === businessCategory) && (
+                      <SelectItem value={businessCategory}>{businessCategory}</SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="rounded-xl border border-border/70 bg-muted/35 p-2.5 flex items-center justify-between gap-2 flex-wrap">
+                <div className="min-w-0">
+                  <p className="text-[10px] uppercase font-bold text-muted-foreground flex items-center gap-1">
+                    <MapPin className="h-3 w-3 text-orange-500 shrink-0" />
+                    Business Location (Synced from Profile Location)
+                  </p>
+                  <p className="text-xs font-semibold text-foreground mt-0.5 truncate">
+                    {formatPublicLocationLabel(locationData) ||
+                      formatPublicLocationLabel(profile) ||
+                      'Not set yet — configure in Location & State Settings below'}
+                  </p>
                 </div>
-                <div>
-                  <Label className="text-xs">Public Business Location</Label>
-                  <Input value={businessLocation} onChange={e => setBusinessLocation(e.target.value)} maxLength={120} className="mt-1" placeholder="e.g. Lekki, Lagos" />
-                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => document.getElementById('profile-location')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                  className="h-7 px-2.5 text-[11px] font-semibold rounded-lg shrink-0"
+                >
+                  Update Location
+                </Button>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
