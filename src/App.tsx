@@ -140,6 +140,8 @@ const App = () => (
                 <Route path="/marketplace" element={<Index initialTab="marketplace" />} />
                 <Route path="/favorites" element={<Index initialTab="favorites" />} />
                 <Route path="/my-business" element={<Index initialTab="my-business" />} />
+                <Route path="/business-inside" element={<Index initialTab="business-inside" />} />
+                <Route path="/hidden-business" element={<Index initialTab="business-inside" />} />
                 <Route
                   path="/jingle-studio"
                   element={<FeatureRoute feature="brand_jingle_studio" element={<Index initialTab="jingle-studio" />} />}

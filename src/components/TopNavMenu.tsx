@@ -3,7 +3,7 @@ import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import {
   LayoutDashboard, Users, Wallet, Crown, Megaphone, Store, Key, Info, Share2,
   BookOpen, Building2, Sparkles, CheckSquare, Smartphone, Bot, MessageCircle,
-  Heart, Link2, Send, CreditCard, Headphones, User, Music, Radio
+  Heart, Link2, Send, CreditCard, Headphones, User, Music, Radio, Layers
 } from "lucide-react";
 import { useFeatureToggles } from "@/hooks/useFeatureToggles";
 import { useScrollNavVisibility } from "@/hooks/useScrollNavVisibility";
@@ -27,6 +27,7 @@ const TopNavMenu = ({ activeTab, onTabChange, isBusiness: _isBusiness, isSyndica
     ...(isEnabled('community_feed') && isEnabled('nav_feed') ? [{ id: 'feed', icon: Sparkles, label: 'Community', matches: ['feed', 'community'] }] : []),
     ...(isEnabled('banner_ads') && isEnabled('nav_campaigns') ? [{ id: 'campaigns', icon: Megaphone, label: 'Advertising', matches: ['campaigns', 'ads-create'] }] : []),
     ...(isEnabled('storefronts') && isEnabled('nav_my_business') ? [{ id: 'my-business', icon: Store, label: 'My Business', matches: ['my-business', 'business', 'growth'] }] : []),
+    { id: 'business-inside', icon: Layers, label: 'Business Lab', matches: ['business-inside', 'hidden-business', 'inside-business'] },
     ...(isEnabled('nav_wallet') ? [{ id: 'wallet', icon: Wallet, label: 'Wallet', matches: ['wallet', 'fund-credits', 'task-wallet', 'syndicate-wallet'] }] : []),
     ...(isEnabled('wallet_transfer') && isEnabled('nav_transfer') ? [{ id: 'transfer', icon: Send, label: 'Transfer', matches: ['transfer'] }] : []),
     ...(isEnabled('credit_tasks') && (isEnabled('nav_credit_tasks') || isEnabled('nav_social_tasks')) ? [{ id: 'tasks', icon: CheckSquare, label: 'Tasks', matches: ['tasks'] }] : []),

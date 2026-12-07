@@ -82,6 +82,7 @@ import {
   OnlineNavigatorHeaderButton,
   OnlineNavigatorPanel,
 } from "@/components/presence/OnlineNavigator";
+import BusinessInsideModule from "@/components/growth/BusinessInsideModule";
 
 interface Ad {
   id: string;
@@ -168,6 +169,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
       if (['community', 'feed'].includes(path)) return 'feed';
       if (['redeem', 'redeem-airtime', 'airtime'].includes(path)) return 'redeem-airtime';
       if (['jingle-studio', 'brand-jingle'].includes(path)) return 'jingle-studio';
+      if (['business-inside', 'hidden-business', 'inside-business'].includes(path)) return 'business-inside';
       if (['wallet', 'tasks', 'campaigns', 'directory', 'marketplace', 'favorites', 'my-business', 'support'].includes(path)) return path;
       const saved = safeStorage.getItem('ggd_active_tab');
       if (saved) return saved;
@@ -1436,6 +1438,11 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
 
       case 'growth':
         return <BusinessGrowthDashboard onNavigate={handleTabChange} />;
+
+      case 'business-inside':
+      case 'hidden-business':
+      case 'inside-business':
+        return <BusinessInsideModule onNavigate={handleTabChange} />;
 
       case 'syndicate-payouts':
         return isEnabled('syndicate') && isEnabled('business_pays_syndicate') ? <SyndicatePayouts /> : disabled;
