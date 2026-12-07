@@ -6,8 +6,8 @@ import { Button } from '@/components/ui/button';
 import {
   Search, ChevronDown, Megaphone, Building2, Store, Users,
   Sparkles, Wallet, BarChart3, MessageCircle, CreditCard, BookOpen,
-  CheckCircle2, Circle, Image as ImageIcon, ArrowRight, Loader2,
-  Download, ExternalLink, Play, Eye, BellRing, Share2
+  CheckCircle2, Circle, Image as ImageIcon, ArrowRight,
+  Download, Play, Eye, BellRing, ShieldCheck, Layers, PhoneCall, Music
 } from 'lucide-react';
 import guideHero from '@/assets/guide-hero.jpg';
 import flyerYtBoost from '@/assets/images/flyer_yt_boost_1789298427901.jpg';
@@ -22,6 +22,7 @@ import { toast } from 'sonner';
 import YouTubeEmbed from '@/components/YouTubeEmbed';
 import { YouTubeLogo } from '@/components/icons/YouTubeLogo';
 import { useFeatureToggles } from '@/hooks/useFeatureToggles';
+import { useVerifiedBusinessAccess } from '@/hooks/useVerifiedBusinessAccess';
 
 interface GuideSection {
   title: string;
@@ -36,7 +37,10 @@ interface GuideSection {
   content: React.ReactNode;
 }
 
-const getSections = (isEnabled: (key: string) => boolean): GuideSection[] => {
+const getSections = (
+  isEnabled: (key: string) => boolean,
+  canAccessBusinessInside: boolean
+): GuideSection[] => {
   const list: GuideSection[] = [];
 
   // 1. Getting Started
@@ -203,13 +207,13 @@ const getSections = (isEnabled: (key: string) => boolean): GuideSection[] => {
     });
   }
 
-  // 5. Banner Ads
+  // 5. Banner Ads & Interactive Rich Media
   if (isEnabled('banner_ads')) {
     list.push({
-      title: 'Banner Ads — Buy Visibility Across GGD',
+      title: 'Banner Ads & Interactive Rich Media — Buy Visibility Across GGD',
       badge: 'Advertising',
       icon: <Megaphone className="h-5 w-5" />,
-      keywords: 'banner ads advertising campaign impressions clicks ctr target url promote paid visibility',
+      keywords: 'banner ads rich media 3d cube scratch reveal glitter swipe deck spin wheel parallax mini game advertising campaign impressions clicks ctr target url promote paid visibility',
       videoSection: 'guide_ads',
       actionTab: 'campaigns',
       actionLabel: 'Launch a Banner Campaign',
@@ -217,12 +221,12 @@ const getSections = (isEnabled: (key: string) => boolean): GuideSection[] => {
       flyerCaption: 'GGD Commercial Banner Advertising Network Flyer',
       content: (
         <div className="space-y-3">
-          <p><strong>GGD Banner Ads</strong> are the platform's commercial display advertising system. They are separate from the Featured Slider.</p>
+          <p><strong>GGD Banner Ads</strong> are the platform&apos;s commercial display advertising system, now powered by interactive HTML5 Rich Media creative formats.</p>
           <ol className="list-decimal space-y-2 pl-5">
-            <li>Create your campaign with the required creative, message and destination.</li>
-            <li>Choose the available duration and placement options.</li>
-            <li>Fund the campaign according to the platform's current pricing.</li>
-            <li>Monitor available impressions, clicks and performance information.</li>
+            <li>Choose your creative format: Static Display, Interactive 3D Cube, Scratch-to-Reveal, Glitter Ad, or platform-enabled Rich Media experiences (such as Spin the Wheel, Swipe Deck, Tap &amp; Pop, 3D Parallax, and Expandable Banners).</li>
+            <li>Set your headline, target URL, state/category targeting, duration, and placement options.</li>
+            <li>Fund the campaign using your active GGD credits or wallet balance.</li>
+            <li>Track impressions, clicks, interactive engagements, and CTR in real time.</li>
           </ol>
           <div className="rounded-xl border p-4 bg-muted/30">
             <p className="font-semibold text-foreground">Banner Ads ≠ Featured Slider</p>
@@ -345,10 +349,10 @@ const getSections = (isEnabled: (key: string) => boolean): GuideSection[] => {
   // 10. Community
   if (isEnabled('community_feed')) {
     list.push({
-      title: 'Community — Build Awareness & Relationships',
+      title: 'Community & Universal Sharing — Build Awareness & Relationships',
       badge: 'Community',
       icon: <MessageCircle className="h-5 w-5" />,
-      keywords: 'community feed posts comments reactions hashtags share photos video businesses social',
+      keywords: 'community feed posts comments reactions hashtags share universal sharing whatsapp social photos video businesses',
       videoSection: 'guide_community',
       actionTab: 'feed',
       actionLabel: 'Open Community Feed',
@@ -356,12 +360,11 @@ const getSections = (isEnabled: (key: string) => boolean): GuideSection[] => {
       flyerCaption: 'GGD Community Feed & Social Engagement Flyer',
       content: (
         <div className="space-y-3">
-          <p>The <strong>Community</strong> is GGD's social and distribution layer.</p>
+          <p>The <strong>Community</strong> is GGD&apos;s social and distribution layer.</p>
           <ul className="list-disc space-y-2 pl-5">
             <li>Create posts and share relevant links, images and supported video content.</li>
-            <li>Use hashtags to improve discovery.</li>
-            <li>React, comment and engage with other posts.</li>
-            <li>Use community participation to build awareness around a business or offer.</li>
+            <li>Use <strong>Universal Share</strong> on any post or article to trigger your device share sheet or share directly to WhatsApp, Facebook, X, or Telegram.</li>
+            <li>Use hashtags to improve discovery, and react or comment to engage with members and businesses.</li>
           </ul>
         </div>
       ),
@@ -416,6 +419,94 @@ const getSections = (isEnabled: (key: string) => boolean): GuideSection[] => {
     });
   }
 
+  // 12B. Business Verification & Business Management
+  if (isEnabled('storefronts') || isEnabled('business_directory')) {
+    list.push({
+      title: 'Business Verification & Business Management Workspace',
+      badge: 'Business Management',
+      icon: <ShieldCheck className="h-5 w-5" />,
+      keywords: 'verify business verification nin cac business management storefront products services vixora copilot activated',
+      actionTab: 'my-business',
+      actionLabel: 'Open Business Management',
+      flyerUrl: flyerGuideGrowth,
+      flyerCaption: 'Verified Business Management & Storefront Tools Flyer',
+      content: (
+        <div className="space-y-3">
+          <p>Open <strong>My Business</strong> to manage your public business profile, products, services, storefront link, and commercial promotions in one workspace.</p>
+          <ul className="list-disc space-y-2 pl-5">
+            <li><strong>Activate &amp; Verify:</strong> Complete account activation and submit your <strong>NIN or CAC</strong> inside Business Management to earn your Verified Business badge.</li>
+            <li><strong>Unlock Full Management:</strong> Verified businesses unlock unlimited Product &amp; Service listings, Storefront customization, Performance Analytics, and Vixora AI Business Copilot.</li>
+            <li><strong>Unified Profile Location:</strong> Your general user profile location automatically powers your business location and local discovery.</li>
+          </ul>
+        </div>
+      ),
+    });
+  }
+
+  // 12C. Verified Business Exclusive: The Business Inside Your Business
+  if (canAccessBusinessInside) {
+    list.push({
+      title: 'The Business Inside Your Business — 18-Sector Naira Revenue Lab',
+      badge: 'Verified Business',
+      icon: <Layers className="h-5 w-5" />,
+      keywords: 'business inside your business hidden revenue simulator naira 18 industries syndicate banner ads verified business management',
+      actionTab: 'business-inside',
+      actionLabel: 'Open Revenue Lab',
+      flyerUrl: flyerGuideGrowth,
+      flyerCaption: 'The Business Inside Your Business — Verified Business Revenue Lab',
+      content: (
+        <div className="space-y-3">
+          <p>Exclusively unlocked for <strong>activated &amp; verified businesses</strong> inside <strong>My Business (Business Management) → Business Inside</strong> and <strong>Business Growth</strong>.</p>
+          <ul className="list-disc space-y-2 pl-5">
+            <li><strong>Searchable 18-Industry Playbook:</strong> Browse all 18 GGD Ad Network sectors (from Agriculture and Automobile to POS &amp; Fintech and Technology &amp; IT), each pre-populated with 3–4 realistic Nigerian hidden revenue streams.</li>
+            <li><strong>Interactive Naira (₦) Simulator:</strong> Adjust customer volume, unit pricing (₦), and net operating margin sliders to estimate monthly gross revenue, net profit, annual upside, and payback time.</li>
+            <li><strong>Launch via GGD Syndicate &amp; Banner Ads:</strong> Open the promotion modal on any opportunity to copy ready-made WhatsApp hooks and banner headlines or launch directly into Syndicate and Banner Ad campaigns.</li>
+          </ul>
+        </div>
+      ),
+    });
+  }
+
+  // 12D. GGD Inbox, Social Link Previews, Calls & Online Navigator
+  if (isEnabled('chat_and_calls') || isEnabled('nav_inbox')) {
+    list.push({
+      title: 'GGD Inbox, Rich Link Previews, Voice/Video Calls & Online Navigator',
+      badge: 'Messaging & Calls',
+      icon: <PhoneCall className="h-5 w-5" />,
+      keywords: 'inbox chat edit message copy link preview url voice video call history missed dialed online navigator offline settings',
+      actionTab: 'inbox',
+      actionLabel: 'Open GGD Inbox',
+      content: (
+        <div className="space-y-3">
+          <p>Stay connected with buyers, promoters, and partners using GGD&apos;s real-time messaging and calling suite.</p>
+          <ul className="list-disc space-y-2 pl-5">
+            <li><strong>Edit &amp; Copy Chat Messages:</strong> Edit your sent messages anytime or copy any message or code snippet cleanly on mobile and desktop.</li>
+            <li><strong>Social Link Previews:</strong> Any URL shared in chat automatically renders as a compact, mobile-safe social preview card without overflowing your screen.</li>
+            <li><strong>Call History Accuracy:</strong> <em>Dialed Calls</em> track calls you placed, while <em>Missed Calls</em> notify you when someone called and you couldn&apos;t pick up.</li>
+            <li><strong>Online Navigator:</strong> See when contacts are online in real time, and control your online/offline visibility anytime in Profile Settings.</li>
+          </ul>
+        </div>
+      ),
+    });
+  }
+
+  // 12E. Nigerian Brand Jingle Studio (Feature-Gated)
+  if (isEnabled('brand_jingle_studio')) {
+    list.push({
+      title: 'Brand Jingle Studio — Create Nigerian Promo Audio Jingles',
+      badge: 'Audio Branding',
+      icon: <Music className="h-5 w-5" />,
+      keywords: 'jingle studio brand audio music nigerian beat promo radio whatsapp voiceover',
+      actionTab: 'jingle-studio',
+      actionLabel: 'Open Jingle Studio',
+      content: (
+        <div className="space-y-3">
+          <p>Create catchy audio brand jingles with Nigerian beats and voice promo scripts to boost recall across WhatsApp Status and social feeds.</p>
+        </div>
+      ),
+    });
+  }
+
   // 13. Account & Getting Help (Core)
   list.push({
     title: 'Account & Getting Help',
@@ -445,7 +536,11 @@ const getSections = (isEnabled: (key: string) => boolean): GuideSection[] => {
 
 const UserGuide = () => {
   const { isEnabled } = useFeatureToggles();
-  const sections = useMemo(() => getSections(isEnabled), [isEnabled]);
+  const { canAccessBusinessInside } = useVerifiedBusinessAccess();
+  const sections = useMemo(
+    () => getSections(isEnabled, canAccessBusinessInside),
+    [isEnabled, canAccessBusinessInside]
+  );
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(0);
   const [userId, setUserId] = useState<string | null>(null);
@@ -503,7 +598,7 @@ const UserGuide = () => {
     const q = query.trim().toLowerCase();
     if (!q) return sections;
     return sections.filter(s => `${s.title} ${s.badge} ${s.keywords}`.toLowerCase().includes(q));
-  }, [query]);
+  }, [query, sections]);
 
   const completedCount = sections.filter(s => completedSteps.includes(getSectionId(s.title))).length;
   const completionPercentage = Math.round((completedCount / sections.length) * 100);
@@ -545,8 +640,8 @@ const UserGuide = () => {
           <div className="grid gap-3 sm:grid-cols-3">
             {[
               ['Get Discovered', 'Directory, storefront, products & services'],
-              ['Get Visibility', 'Banner Ads, slide placements & featured exposure'],
-              ['Promote & Grow', 'Credit Tasks, Syndicate promoters & BlogMate AI'],
+              ['Get Visibility', 'Rich-media Banner Ads, slides & featured exposure'],
+              ['Promote & Grow', 'Credit Tasks, Syndicate promoters & Business Management'],
             ].map(([title, text]) => (
               <div key={title} className="rounded-xl bg-muted/60 p-4 border border-border/60">
                 <p className="font-black text-sm text-foreground">{title}</p>

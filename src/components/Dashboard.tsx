@@ -83,6 +83,7 @@ import {
   OnlineNavigatorPanel,
 } from "@/components/presence/OnlineNavigator";
 import BusinessInsideModule from "@/components/growth/BusinessInsideModule";
+import { useVerifiedBusinessAccess } from "@/hooks/useVerifiedBusinessAccess";
 
 interface Ad {
   id: string;
@@ -181,6 +182,10 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
   // YouTube-like scroll behavior: header and mobile footer hide on scroll down, reveal on scroll up
   const { isVisible: isNavVisible, showNav } = useScrollNavVisibility({ resetOnDeps: [activeTab] });
   const { isEnabled, aiChatEnabled, loading: togglesLoading } = useFeatureToggles();
+  const {
+    loading: businessAccessLoading,
+    canAccessBusinessInside,
+  } = useVerifiedBusinessAccess();
 
   useEffect(() => {
     if (initialTab) {
@@ -231,6 +236,9 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
     if (['jingle-studio', 'brand-jingle', 'jingle'].includes(tab)) {
       return isEnabled('brand_jingle_studio') || isAdmin;
     }
+    if (['business-inside', 'hidden-business', 'inside-business'].includes(tab)) {
+      return canAccessBusinessInside;
+    }
     return true;
   };
 
@@ -270,6 +278,12 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
 
   useEffect(() => {
     if (togglesLoading) return;
+    if (
+      businessAccessLoading &&
+      ['business-inside', 'hidden-business', 'inside-business'].includes(activeTab)
+    ) {
+      return;
+    }
     if (!isTabAllowed(activeTab)) {
       const fallbackTab = isEnabled('banner_ads') ? 'ads' : 'growth';
       setActiveTab(fallbackTab);
@@ -282,7 +296,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
         } catch {}
       }
     }
-  }, [togglesLoading, activeTab, aiChatEnabled]);
+  }, [togglesLoading, businessAccessLoading, canAccessBusinessInside, activeTab, aiChatEnabled]);
   const [showWizard, setShowWizard] = useState(false);
   const [profileSetupComplete, setProfileSetupComplete] = useState<boolean | null>(null);
   const [whatsappGroupLink, setWhatsappGroupLink] = useState('');
@@ -1442,7 +1456,18 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
       case 'business-inside':
       case 'hidden-business':
       case 'inside-business':
-        return <BusinessInsideModule onNavigate={handleTabChange} />;
+        if (businessAccessLoading) {
+          return (
+            <div className="flex items-center justify-center py-16">
+              <Loader2 className="h-7 w-7 animate-spin text-emerald-500" />
+            </div>
+          );
+        }
+        return canAccessBusinessInside ? (
+          <BusinessInsideModule onNavigate={handleTabChange} />
+        ) : (
+          disabled
+        );
 
       case 'syndicate-payouts':
         return isEnabled('syndicate') && isEnabled('business_pays_syndicate') ? <SyndicatePayouts /> : disabled;

@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useFeatureToggles } from "@/hooks/useFeatureToggles";
+import { useVerifiedBusinessAccess } from "@/hooks/useVerifiedBusinessAccess";
 import VixoraBusinessAiAgentModal from "./business/VixoraBusinessAiAgentModal";
 
 interface Props {
@@ -39,6 +40,7 @@ interface Tip {
 /** Business Management & Growth Control Center */
 const BusinessGrowthDashboard: React.FC<Props> = ({ onNavigate }) => {
   const { isEnabled } = useFeatureToggles();
+  const { canAccessBusinessInside } = useVerifiedBusinessAccess();
   const [loading, setLoading] = useState(true);
   const [score, setScore] = useState(0);
   const [health, setHealth] = useState(0);
@@ -331,27 +333,29 @@ const BusinessGrowthDashboard: React.FC<Props> = ({ onNavigate }) => {
         </Card>
       )}
 
-      {/* The Business Inside Your Business Spotlight */}
-      <div className="p-4 rounded-2xl bg-[#070B13] border border-emerald-500/30 text-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5 shadow-md">
-        <div className="space-y-1">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-400">
-            18-Industry Naira Revenue Lab
-          </p>
-          <p className="text-sm font-bold text-white">
-            The Business Inside Your Business
-          </p>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            Explore 3–4 tailored hidden revenue streams for your sector, simulate monthly Naira (₦) profit, and launch with GGD Syndicate &amp; Banner Ads.
-          </p>
+      {/* The Business Inside Your Business Spotlight (Verified & Activated Businesses Only) */}
+      {canAccessBusinessInside && (
+        <div className="p-4 rounded-2xl bg-[#070B13] border border-emerald-500/30 text-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5 shadow-md">
+          <div className="space-y-1">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-400">
+              18-Industry Naira Revenue Lab · Verified Business
+            </p>
+            <p className="text-sm font-bold text-white">
+              The Business Inside Your Business
+            </p>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Explore 3–4 tailored hidden revenue streams for your sector, simulate monthly Naira (₦) profit, and launch with GGD Syndicate &amp; Banner Ads.
+            </p>
+          </div>
+          <Button
+            onClick={() => onNavigate?.("business-inside")}
+            size="sm"
+            className="bg-gradient-to-r from-emerald-400 to-amber-400 hover:brightness-105 text-slate-950 font-bold text-xs h-10 px-4 rounded-xl shrink-0 cursor-pointer w-full sm:w-auto"
+          >
+            Open Revenue Lab <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
+          </Button>
         </div>
-        <Button
-          onClick={() => onNavigate?.("business-inside")}
-          size="sm"
-          className="bg-gradient-to-r from-emerald-400 to-amber-400 hover:brightness-105 text-slate-950 font-bold text-xs h-10 px-4 rounded-xl shrink-0 cursor-pointer w-full sm:w-auto"
-        >
-          Open Revenue Lab <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
-        </Button>
-      </div>
+      )}
 
       {/* Vixora AI Business Copilot Card */}
       {isEnabled('vixora_business_agent') && (

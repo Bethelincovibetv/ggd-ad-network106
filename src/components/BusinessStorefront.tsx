@@ -43,8 +43,10 @@ import { PerformanceSection } from "./business/PerformanceSection";
 import { BusinessVerificationBadge } from "./business/BusinessVerificationBadge";
 import { BusinessVerificationModal } from "./business/BusinessVerificationModal";
 import VixoraBusinessAiAgentModal from "./business/VixoraBusinessAiAgentModal";
+import BusinessInsideModule from "./growth/BusinessInsideModule";
 import { getUserVerificationRecord, subscribeToUserVerification } from "@/services/businessVerificationEngine";
 import { VerificationSubmissionRecord } from "@/types/verification";
+import { useVerifiedBusinessAccess } from "@/hooks/useVerifiedBusinessAccess";
 
 interface BusinessStorefrontProps {
   onNavigate?: (tab: string) => void;
@@ -52,6 +54,11 @@ interface BusinessStorefrontProps {
 
 export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNavigate }) => {
   const { isEnabled } = useFeatureToggles();
+  const {
+    isActivated,
+    requiresActivation,
+    canAccessBusinessInside: hookCanAccessBusinessInside,
+  } = useVerifiedBusinessAccess();
 
   // Core Data States
   const [profile, setProfile] = useState<any>(null);
@@ -188,6 +195,11 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
     verificationRecord?.status === 'VERIFIED' ||
     profile?.is_verified === true ||
     userProfile?.is_verified === true
+  );
+
+  const canAccessBusinessInside = Boolean(
+    hookCanAccessBusinessInside ||
+    (isVerified && isActivated && !requiresActivation)
   );
 
   const handleOpenChoiceModal = () => {
@@ -483,6 +495,13 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
               Performance
               {!isVerified && <Lock className="h-3 w-3 text-amber-500 ml-1 inline" />}
             </TabsTrigger>
+
+            {canAccessBusinessInside && (
+              <TabsTrigger value="business-inside" className="rounded-xl text-xs font-bold px-3 sm:px-4 h-10 gap-1.5 data-[state=active]:bg-background data-[state=active]:shadow-sm">
+                <Sparkles className="h-3.5 w-3.5 text-emerald-500" />
+                Business Inside
+              </TabsTrigger>
+            )}
           </TabsList>
         </div>
 
@@ -671,6 +690,29 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
               </CardContent>
             </Card>
           </div>
+
+          {/* Verified Business Exclusive: The Business Inside Your Business Card */}
+          {canAccessBusinessInside && (
+            <div className="p-4 sm:p-5 rounded-2xl bg-[#070B13] border border-emerald-500/30 text-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5 shadow-md">
+              <div className="space-y-1">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-400">
+                  Verified Business Revenue Lab · 18 Industries
+                </p>
+                <h4 className="text-sm sm:text-base font-bold text-white">
+                  The Business Inside Your Business
+                </h4>
+                <p className="text-xs text-slate-300 leading-relaxed max-w-xl">
+                  Discover hidden Naira revenue streams inside your existing customers, space, or assets—simulate extra monthly profit and launch with GGD Syndicate &amp; Banner Ads.
+                </p>
+              </div>
+              <Button
+                onClick={() => setActiveTab('business-inside')}
+                className="bg-gradient-to-r from-emerald-400 to-amber-400 hover:brightness-105 text-slate-950 font-bold text-xs h-10 px-4 rounded-xl shrink-0 w-full sm:w-auto cursor-pointer"
+              >
+                Launch Revenue Lab <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
+              </Button>
+            </div>
+          )}
 
           {/* Quick Add Banner (Only for Verified Businesses) */}
           {isVerified ? (
@@ -1206,6 +1248,15 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
             />
           )}
         </TabsContent>
+
+        {/* ========================================================================= */}
+        {/* TAB 9: THE BUSINESS INSIDE YOUR BUSINESS (VERIFIED & ACTIVATED ONLY)      */}
+        {/* ========================================================================= */}
+        {canAccessBusinessInside && (
+          <TabsContent value="business-inside">
+            <BusinessInsideModule onNavigate={onNavigate} />
+          </TabsContent>
+        )}
       </Tabs>
 
       {/* ========================================================================= */}

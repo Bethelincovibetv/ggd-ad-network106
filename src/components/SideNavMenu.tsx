@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/sidebar";
 import {
   LayoutDashboard, Briefcase, Users, Wallet, Crown, CreditCard, Send, BarChart2,
-  Megaphone, Store, Key, Info, Share2, BookOpen, Building2, Headphones, User, Link2, ClipboardList, Edit3, LogOut, Shield, Sparkles, MessageCircle, Rocket, Heart, Bot, Smartphone, Music, Radio, Layers
+  Megaphone, Store, Key, Info, Share2, BookOpen, Building2, Headphones, User, Link2, ClipboardList, Edit3, LogOut, Shield, Sparkles, MessageCircle, Rocket, Heart, Bot, Smartphone, Music, Radio
 } from "lucide-react";
 import ggdLogo from '@/assets/ggd-logo.png';
 import { useFeatureToggles } from "@/hooks/useFeatureToggles";
@@ -59,7 +59,6 @@ const SideNavMenu = ({ activeTab, onTabChange, isBusiness, isSyndicate, isAdmin,
   const work = [
     ...(isEnabled('storefronts') && isEnabled('nav_my_business') ? [{ id: 'my-business', icon: Store, label: 'My Business' }] : []),
     ...(isEnabled('nav_growth') ? [{ id: 'growth', icon: Rocket, label: 'Business Growth' }] : []),
-    { id: 'business-inside', icon: Layers, label: 'Hidden Business Lab' },
     ...(isEnabled('syndicate_core') && isEnabled('business_tasks') && isEnabled('nav_business_tasks') ? [{ id: 'business-tasks', icon: Briefcase, label: 'Syndicate Campaigns' }] : []),
     ...(isEnabled('syndicate_core') && isEnabled('syndicate_portal') ? (isSyndicate ? (
       isEnabled('nav_syndicate') ? [{ id: 'syndicate', icon: Users, label: 'Syndicate Hub' }] : []
@@ -95,7 +94,6 @@ const SideNavMenu = ({ activeTab, onTabChange, isBusiness, isSyndicate, isAdmin,
     campaigns: 'from-amber-500 to-orange-600',
     'redeem-airtime': 'from-orange-500 to-amber-500',
     growth: 'from-emerald-500 to-green-600',
-    'business-inside': 'from-emerald-500 to-amber-500',
     feed: 'from-pink-400 to-fuchsia-500',
     tasks: 'from-emerald-400 to-teal-500',
     profile: 'from-sky-400 to-blue-500',
