@@ -42,6 +42,7 @@ import {
   InlineMessageEditor,
   MessageActionButtons,
 } from "@/components/chat/MessageEditAndCopyControls";
+import { StructuredChatMessage } from "@/components/chat/StructuredChatMessage";
 import { usePresence } from "@/contexts/PresenceContext";
 import { OnlineStatusDot, OnlineStatusPill } from "@/components/presence/OnlineStatusBadge";
 
@@ -573,7 +574,7 @@ export const PromoterNetworkChat: React.FC = () => {
                     return (
                       <div key={m.id} className={`flex min-w-0 ${isMine ? 'justify-end' : 'justify-start'}`}>
                         <div className={`max-w-[88%] sm:max-w-[70%] min-w-0 space-y-1 flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
-                          <div className={`p-3 rounded-2xl text-xs leading-relaxed min-w-0 max-w-full [overflow-wrap:anywhere] break-words ${
+                          <div className={`p-3 rounded-2xl text-xs leading-relaxed min-w-0 max-w-full overflow-hidden [overflow-wrap:anywhere] break-words ${
                             isMine
                               ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-br-xs chat-bubble-3d-user'
                               : 'bg-card border border-border text-foreground rounded-bl-xs chat-bubble-3d-agent'
@@ -592,12 +593,12 @@ export const PromoterNetworkChat: React.FC = () => {
                                 onCancel={() => setEditingMsgId(null)}
                               />
                             ) : m.kind === 'image' && m.image_url ? (
-                              <div className="space-y-1">
+                              <div className="space-y-1.5 min-w-0 max-w-full">
                                 <img src={m.image_url} alt="Shared asset" className="rounded-xl max-h-52 object-cover w-full border border-white/20" />
-                                {m.message && <p>{m.message}</p>}
+                                {m.message && <StructuredChatMessage text={m.message} isMine={isMine} />}
                               </div>
                             ) : (
-                              <p className="whitespace-pre-wrap font-medium">{m.message}</p>
+                              <StructuredChatMessage text={m.message || ''} isMine={isMine} />
                             )}
                           </div>
                           <div className={`flex items-center gap-1.5 text-[9px] text-muted-foreground px-1 ${isMine ? 'justify-end' : 'justify-start'}`}>

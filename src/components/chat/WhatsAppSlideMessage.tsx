@@ -235,7 +235,7 @@ export const WhatsAppSlideMessage: React.FC<WhatsAppSlideMessageProps> = ({
 
   return (
     <div
-      className="relative group/msg my-1 select-none touch-pan-y"
+      className="relative group/msg my-1 select-none touch-pan-y max-w-full min-w-0"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -294,14 +294,14 @@ export const WhatsAppSlideMessage: React.FC<WhatsAppSlideMessageProps> = ({
           transform: `translateX(${dragOffset}px)`,
           transition: isDragging.current ? 'none' : 'transform 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275)',
         }}
-        className="relative z-10"
+        className="relative z-10 max-w-full min-w-0"
       >
         {children}
 
         {/* Hover / Quick action tools for desktop */}
         <div
           data-no-slide="true"
-          className={`absolute top-1 opacity-0 group-hover/msg:opacity-100 focus-within:opacity-100 transition-opacity flex items-center gap-1 z-20 ${
+          className={`hidden sm:flex absolute top-1 opacity-0 group-hover/msg:opacity-100 focus-within:opacity-100 transition-opacity items-center gap-1 z-20 ${
             isMine ? '-left-20' : '-right-16'
           }`}
         >

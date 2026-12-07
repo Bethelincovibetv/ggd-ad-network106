@@ -577,10 +577,10 @@ const AdminChatSystem: React.FC<AdminChatSystemProps> = ({ initialUserId, initia
                   ref={(el) => {
                     if (msg.id) messageRefs.current[msg.id] = el;
                   }}
-                  className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
+                  className={`flex min-w-0 max-w-full ${isMine ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-[78%] px-3 py-2 rounded-2xl text-sm transition-all ${
+                    className={`max-w-[78%] min-w-0 overflow-hidden [overflow-wrap:anywhere] break-words px-3 py-2 rounded-2xl text-sm transition-all ${
                       isTargetedTicket
                         ? 'ring-2 ring-amber-500 ring-offset-2 ring-offset-background shadow-md'
                         : ''

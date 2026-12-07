@@ -1104,7 +1104,7 @@ const GGDInbox: React.FC = () => {
                         }
                         onEdit={allowEdit ? () => setEditingMsgId(m.id) : undefined}
                       >
-                        <div className={`rounded-2xl px-3 py-2 text-sm min-w-0 [overflow-wrap:anywhere] break-words ${
+                        <div className={`rounded-2xl px-3 py-2 text-sm max-w-full min-w-0 overflow-hidden [overflow-wrap:anywhere] break-words ${
                           mine
                             ? "bg-gradient-to-br from-orange-500 to-red-500 text-white rounded-br-sm chat-bubble-3d-user"
                             : "inbox-card-3d chat-bubble-3d-agent rounded-bl-sm"

@@ -28,6 +28,7 @@ import { registerTaskBankRoutes } from './src/server/taskBankRoutes';
 import { registerLocationRoutes } from './src/server/locationRoutes';
 import { registerJingleRoutes } from './src/server/jingleRoutes';
 import { registerPresenceRoutes } from './src/server/presenceRoutes';
+import { registerLinkPreviewRoutes } from './src/server/linkPreviewRoutes';
 import { handleVixoraApiRequest } from './src/lib/vixoraServerHandler';
 import { normalizeAdAnimationType, normalizeAdCreativeMeta } from './src/lib/adAnimation';
 
@@ -4615,6 +4616,14 @@ async function startServer() {
     console.log('[Presence Engine] Online/Offline presence routes registered successfully');
   } catch (presenceErr) {
     console.warn('[Presence Engine] Route registration notice:', presenceErr);
+  }
+
+  // Register Social Link Review & Metadata Preview Routes
+  try {
+    registerLinkPreviewRoutes(app);
+    console.log('[LinkPreview Engine] Chat link review routes registered successfully');
+  } catch (linkPreviewErr) {
+    console.warn('[LinkPreview Engine] Route registration notice:', linkPreviewErr);
   }
 
   const { distPath, indexHtmlPath, exists } = getDistPaths();

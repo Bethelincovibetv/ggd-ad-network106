@@ -1162,15 +1162,15 @@ const SupportPage: React.FC<SupportPageProps> = ({ userEmail, onNavigate }) => {
                     const isEditing = editingMsgId === m.id;
                     const edited = isMessageEdited(m);
                     return (
-                      <div key={m.id} className={`flex gap-2.5 ${isMine ? 'justify-end' : 'justify-start'}`}>
+                      <div key={m.id} className={`flex gap-2.5 min-w-0 max-w-full ${isMine ? 'justify-end' : 'justify-start'}`}>
                         {!isMine && (
                           <div className="h-8 w-8 rounded-full bg-gradient-to-br from-orange-500 to-red-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
                             A
                           </div>
                         )}
-                        <div className={`max-w-[85%] sm:max-w-[70%] space-y-1`}>
+                        <div className={`max-w-[85%] sm:max-w-[70%] min-w-0 flex flex-col space-y-1 ${isMine ? 'items-end' : 'items-start'}`}>
                           <div
-                            className={`p-3 rounded-2xl text-xs leading-relaxed shadow-xs ${
+                            className={`max-w-full min-w-0 overflow-hidden [overflow-wrap:anywhere] break-words p-3 rounded-2xl text-xs leading-relaxed shadow-xs ${
                               isMine
                                 ? 'bg-orange-500 text-white rounded-br-none'
                                 : 'bg-card border border-border text-foreground rounded-bl-none'

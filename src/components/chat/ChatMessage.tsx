@@ -19,7 +19,7 @@ const ChatMessage = ({ message, onEditMessage }: ChatMessageProps) => {
   const canEdit = isUser && typeof onEditMessage === 'function' && message.text.trim().length > 0;
 
   return (
-    <div className={`flex gap-3 w-full ${isUser ? 'flex-row-reverse' : 'flex-row'}`}>
+    <div className={`flex gap-3 w-full min-w-0 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}>
       <div className="flex-shrink-0">
         {message.sender === 'ai' ? (
           <img loading="lazy" 
@@ -34,9 +34,9 @@ const ChatMessage = ({ message, onEditMessage }: ChatMessageProps) => {
         )}
       </div>
       
-      <div className={`flex-1 max-w-[70%] ${isUser ? 'text-right' : 'text-left'}`}>
+      <div className={`flex-1 min-w-0 max-w-[78%] sm:max-w-[70%] flex flex-col ${isUser ? 'items-end text-right' : 'items-start text-left'}`}>
         <div
-          className={`inline-block p-3 rounded-2xl break-words ${
+          className={`max-w-full min-w-0 overflow-hidden p-3 rounded-2xl [overflow-wrap:anywhere] break-words ${
             isUser
               ? 'bg-blue-500 text-white rounded-br-sm'
               : 'bg-white text-gray-800 shadow-sm border rounded-bl-sm'

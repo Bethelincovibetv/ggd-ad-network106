@@ -264,7 +264,7 @@ const ReferralChat = ({ peerId, peerName, onBack }: Props) => {
         </CardHeader>
 
         {/* Message Feed Canvas */}
-        <CardContent className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3 bg-muted/20">
+        <CardContent className="flex-1 overflow-y-auto overflow-x-hidden min-w-0 p-3 sm:p-4 space-y-3 bg-muted/20">
           {loading ? (
             <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
               Loading conversation...
@@ -290,7 +290,7 @@ const ReferralChat = ({ peerId, peerName, onBack }: Props) => {
               return (
                 <div
                   key={m.id}
-                  className={`flex items-end gap-1.5 ${isMine ? 'justify-end' : 'justify-start'}`}
+                  className={`flex items-end gap-1.5 min-w-0 max-w-full ${isMine ? 'justify-end' : 'justify-start'}`}
                 >
                   {!isMine && (
                     <Avatar className="h-6 w-6 mb-0.5 flex-shrink-0">
@@ -302,7 +302,7 @@ const ReferralChat = ({ peerId, peerName, onBack }: Props) => {
                   )}
 
                   <div
-                    className={`max-w-[78%] sm:max-w-[70%] rounded-2xl px-3.5 py-2 text-sm shadow-sm relative break-words ${
+                    className={`max-w-[78%] sm:max-w-[70%] min-w-0 overflow-hidden [overflow-wrap:anywhere] rounded-2xl px-3.5 py-2 text-sm shadow-sm relative break-words ${
                       isMine
                         ? 'bg-gradient-to-r from-orange-500 to-red-600 text-white rounded-br-xs'
                         : 'bg-card border border-border/70 text-foreground rounded-bl-xs'

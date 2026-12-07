@@ -460,7 +460,7 @@ export const BusinessPublicChatModal: React.FC<BusinessPublicChatModalProps> = (
                 return (
                   <div
                     key={m.id}
-                    className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
+                    className={`flex flex-col max-w-[85%] min-w-0 ${isMe ? 'self-end items-end ml-auto' : 'self-start items-start mr-auto'}`}
                   >
                     <WhatsAppSlideMessage
                       messageId={m.id}
@@ -478,7 +478,7 @@ export const BusinessPublicChatModal: React.FC<BusinessPublicChatModalProps> = (
                       onEdit={allowEdit ? () => setEditingMsgId(m.id) : undefined}
                     >
                       <div
-                        className={`max-w-[85%] px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm leading-relaxed shadow-sm ${
+                        className={`max-w-full min-w-0 overflow-hidden [overflow-wrap:anywhere] break-words px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm leading-relaxed shadow-sm ${
                           isMe
                             ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white rounded-br-none'
                             : 'bg-muted/80 text-foreground border border-border/70 rounded-bl-none'
