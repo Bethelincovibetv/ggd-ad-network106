@@ -15,7 +15,7 @@ import {
   Coins, Gift, Youtube, Share2, ArrowRight, ArrowLeft, PenLine, Megaphone, ExternalLink,
   Store, BookOpen, MoreHorizontal, Edit3, Copy, Eye, Crown, ShoppingBag, Reply, Sparkles,
   ChevronDown, ChevronUp, MessageSquare, CornerDownRight,
-  CheckCircle, AlertCircle, Briefcase, Clock, Timer, Bell, CheckCheck, Check, MapPin
+  CheckCircle, AlertCircle, Briefcase, Clock, Timer, Bell, CheckCheck, Check, MapPin, Pin, PinOff
 } from 'lucide-react';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
@@ -112,6 +112,51 @@ import UniversalShareFallbackDialog from '@/components/feed/UniversalShareFallba
 type FeedFilter = FeedFilterMode;
 const FEED_PAGE_SIZE = 12;
 const POSTS_BATCH_SIZE = 30;
+const PINNED_POSTS_SETTING_KEY = 'pinned_community_posts';
+
+type PinnedFallbackEntry = { id: string; pinned_at: string };
+
+const isMissingPinSchemaError = (error: any): boolean => {
+  if (!error) return false;
+  const code = String(error.code || '');
+  const msg = String(error.message || '').toLowerCase();
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    code === 'PGRST202' ||
+    code === '42883' ||
+    msg.includes('is_pinned') ||
+    msg.includes('pinned_at') ||
+    msg.includes('admin_set_community_post_pinned') ||
+    msg.includes('schema cache')
+  );
+};
+
+const parsePinnedFallbackSetting = (raw: string | null | undefined): Map<string, string> => {
+  const map = new Map<string, string>();
+  if (!raw) return map;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        if (item && typeof item.id === 'string' && item.id) {
+          map.set(item.id, typeof item.pinned_at === 'string' ? item.pinned_at : new Date().toISOString());
+        }
+      }
+    }
+  } catch {
+    // Ignore malformed setting
+  }
+  return map;
+};
+
+const serializePinnedFallbackSetting = (map: Map<string, string>): string => {
+  const entries: PinnedFallbackEntry[] = Array.from(map.entries()).map(([id, pinned_at]) => ({
+    id,
+    pinned_at,
+  }));
+  return JSON.stringify(entries);
+};
 
 /** Required watch seconds parsed from the task description, default 30s. */
 const requiredWatchSeconds = (task: any) => {
@@ -151,6 +196,10 @@ interface Post {
   background_template: string | null;
   tags: string[] | null;
   created_at: string;
+  updated_at?: string;
+  is_pinned?: boolean | null;
+  pinned_at?: string | null;
+  pinned_by?: string | null;
   author?: PostAuthor;
   reactions: Record<Reaction, number>;
   myReaction: Reaction | null;
@@ -237,6 +286,7 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
   const [me, setMe] = useState<{ id: string; profile?: PostAuthor } | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [posts, setPosts] = useState<Post[]>([]);
+  const [pinningPostId, setPinningPostId] = useState<string | null>(null);
   const [taskPosts, setTaskPosts] = useState<any[]>([]);
   const [featuredListings, setFeaturedListings] = useState<any[]>([]);
   const [bannerAds, setBannerAds] = useState<any[]>([]);
@@ -772,7 +822,73 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
         .order('created_at', { ascending: false })
         .range(from, to);
 
-      const list = rawPosts || [];
+      let fallbackPinMap = new Map<string, string>();
+      try {
+        const { data: settingRow } = await supabase
+          .from('app_settings')
+          .select('value')
+          .eq('key', PINNED_POSTS_SETTING_KEY)
+          .maybeSingle();
+        fallbackPinMap = parsePinnedFallbackSetting(settingRow?.value);
+      } catch {
+        // Non-blocking
+      }
+
+      let pinnedRawPosts: any[] = [];
+      if (!append) {
+        try {
+          const { data: dbPinned, error: pinQueryErr } = await supabase
+            .from('community_posts')
+            .select('*')
+            .eq('is_pinned', true)
+            .order('pinned_at', { ascending: false });
+
+          if (!pinQueryErr && dbPinned) {
+            pinnedRawPosts = dbPinned;
+          }
+        } catch {
+          // Schema fallback handled below
+        }
+
+        if (fallbackPinMap.size > 0) {
+          const existingPinnedIds = new Set(pinnedRawPosts.map((p) => p.id));
+          const missingIds = Array.from(fallbackPinMap.keys()).filter((id) => !existingPinnedIds.has(id));
+          if (missingIds.length > 0) {
+            const { data: fallbackRows } = await supabase
+              .from('community_posts')
+              .select('*')
+              .in('id', missingIds);
+            if (fallbackRows) {
+              pinnedRawPosts = [...pinnedRawPosts, ...fallbackRows];
+            }
+          }
+        }
+      }
+
+      // Merge pinned posts first so older pinned posts are hydrated & ranked immediately
+      const combinedById = new Map<string, any>();
+      for (const p of pinnedRawPosts) {
+        if (!p?.id) continue;
+        const fallbackAt = fallbackPinMap.get(p.id);
+        combinedById.set(p.id, {
+          ...p,
+          is_pinned: Boolean(p.is_pinned) || fallbackPinMap.has(p.id),
+          pinned_at: p.pinned_at || fallbackAt || null,
+        });
+      }
+      for (const p of rawPosts || []) {
+        if (!p?.id) continue;
+        const prev = combinedById.get(p.id);
+        const fallbackAt = fallbackPinMap.get(p.id);
+        combinedById.set(p.id, {
+          ...p,
+          is_pinned: Boolean(p.is_pinned) || Boolean(prev?.is_pinned) || fallbackPinMap.has(p.id),
+          pinned_at: p.pinned_at || prev?.pinned_at || fallbackAt || null,
+        });
+      }
+
+      const list = Array.from(combinedById.values());
+      const batchCount = (rawPosts || []).length;
       const ids = list.map(p => p.id);
       const userIds = Array.from(new Set(list.map(p => p.user_id)));
 
@@ -819,13 +935,13 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
           }
           return next;
         });
-        setPostsOffset(from + list.length);
+        setPostsOffset(from + batchCount);
       } else {
         setPosts(enriched);
-        setPostsOffset(list.length);
+        setPostsOffset(batchCount);
       }
 
-      setHasMorePosts(list.length === POSTS_BATCH_SIZE);
+      setHasMorePosts(batchCount === POSTS_BATCH_SIZE);
       if (ids.length > 0) {
         fetchPostViewsBatch(ids);
       }
@@ -921,6 +1037,102 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
     if (error) return toast.error(error.message);
     setPosts(prev => prev.filter(p => p.id !== post.id));
     toast.success('Post deleted');
+  };
+
+  const togglePinPost = async (post: Post) => {
+    if (!isAdmin || !me) {
+      toast.error('Only administrators can pin posts.');
+      return;
+    }
+
+    const nextPinned = !post.is_pinned;
+    const nextPinnedAt = nextPinned ? new Date().toISOString() : null;
+    const prevSnapshot = posts;
+
+    setPinningPostId(post.id);
+    setPosts((prev) =>
+      prev.map((p) =>
+        p.id === post.id
+          ? {
+              ...p,
+              is_pinned: nextPinned,
+              pinned_at: nextPinnedAt,
+              pinned_by: nextPinned ? me.id : null,
+            }
+          : p,
+      ),
+    );
+
+    try {
+      let persisted = false;
+
+      // 1. Primary path: security-definer admin RPC
+      const rpcRes = await callRpc('admin_set_community_post_pinned', {
+        p_post_id: post.id,
+        p_pinned: nextPinned,
+      });
+
+      if (!rpcRes.error) {
+        persisted = true;
+      } else if (isMissingPinSchemaError(rpcRes.error)) {
+        // 2. Fallback: direct table update with admin RLS
+        const { error: updateErr } = await supabase
+          .from('community_posts')
+          .update({
+            is_pinned: nextPinned,
+            pinned_at: nextPinnedAt,
+            pinned_by: nextPinned ? me.id : null,
+          })
+          .eq('id', post.id);
+
+        if (!updateErr) {
+          persisted = true;
+        } else if (isMissingPinSchemaError(updateErr)) {
+          // 3. Fallback when remote DB schema hasn't added is_pinned column yet
+          const { data: existingRow } = await supabase
+            .from('app_settings')
+            .select('value')
+            .eq('key', PINNED_POSTS_SETTING_KEY)
+            .maybeSingle();
+
+          const pinMap = parsePinnedFallbackSetting(existingRow?.value);
+          if (nextPinned && nextPinnedAt) {
+            pinMap.set(post.id, nextPinnedAt);
+          } else {
+            pinMap.delete(post.id);
+          }
+
+          const { error: settingErr } = await supabase
+            .from('app_settings')
+            .upsert(
+              {
+                key: PINNED_POSTS_SETTING_KEY,
+                value: serializePinnedFallbackSetting(pinMap),
+              },
+              { onConflict: 'key' },
+            );
+          if (settingErr) throw settingErr;
+          persisted = true;
+        } else {
+          throw updateErr;
+        }
+      } else {
+        throw rpcRes.error;
+      }
+
+      if (persisted) {
+        toast.success(
+          nextPinned
+            ? 'Post pinned to the top of the community!'
+            : 'Post unpinned from the top.',
+        );
+      }
+    } catch (err: any) {
+      setPosts(prevSnapshot);
+      toast.error(err?.message || 'Could not update pin status');
+    } finally {
+      setPinningPostId(null);
+    }
   };
 
   const visiblePosts = useMemo(() => {
@@ -1579,6 +1791,8 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
                     onReact={react}
                     onDelete={deletePost}
                     onEdit={(p) => setEditingPost(p)}
+                    onTogglePin={togglePinPost}
+                    pinningPostId={pinningPostId}
                     onPromote={(p) => {
                       setTaskPrefill({
                         title: (blogData.title || 'Promote my blog').slice(0, 80),
@@ -1607,6 +1821,8 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
                   onReact={react}
                   onDelete={deletePost}
                   onEdit={(p) => setEditingPost(p)}
+                  onTogglePin={togglePinPost}
+                  pinningPostId={pinningPostId}
                   onTagClick={(t) => { setActiveTag(t); setFilterQuery(''); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                   onImageOpen={(url) => setLightboxUrl(url)}
                   onPromote={(p) => {
@@ -1885,6 +2101,8 @@ interface PostCardProps {
   onReact: (p: Post, r: Reaction) => void;
   onDelete: (p: Post) => void;
   onEdit?: (p: Post) => void;
+  onTogglePin?: (p: Post) => void;
+  pinningPostId?: string | null;
   onTagClick: (tag: string) => void;
   onImageOpen: (url: string) => void;
   /** Convert this community post into a paid Credit Task. */
@@ -2312,6 +2530,8 @@ const PostCard: React.FC<PostCardProps> = ({
   onReact,
   onDelete,
   onEdit,
+  onTogglePin,
+  pinningPostId = null,
   onTagClick,
   onImageOpen,
   onPromote,
@@ -2572,9 +2792,26 @@ const PostCard: React.FC<PostCardProps> = ({
     }
   };
 
+  const isPinned = Boolean(post.is_pinned);
+  const isPinning = pinningPostId === post.id;
+
   return (
-    <Card id={`post-${post.id}`} ref={postCardRef} className="border border-border/80 shadow-xs overflow-hidden rounded-xl bg-card">
+    <Card
+      id={`post-${post.id}`}
+      ref={postCardRef}
+      className={`shadow-xs overflow-hidden rounded-xl bg-card ${
+        isPinned
+          ? 'border border-amber-500/50 ring-1 ring-amber-500/20'
+          : 'border border-border/80'
+      }`}
+    >
       <CardContent className="p-0">
+        {isPinned && (
+          <div className="px-3 py-1.5 bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-transparent border-b border-amber-500/20 flex items-center gap-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+            <Pin className="h-3 w-3 fill-current shrink-0" />
+            <span>Pinned Post</span>
+          </div>
+        )}
         {/* Header */}
         <div className="px-3 pt-3 pb-2 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -2621,6 +2858,25 @@ const PostCard: React.FC<PostCardProps> = ({
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="end" className="w-48 p-1.5 rounded-xl shadow-lg border border-border bg-popover z-50">
+                {isAdmin && onTogglePin && (
+                  <button
+                    onClick={() => onTogglePin(post)}
+                    disabled={isPinning}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg hover:bg-amber-500/10 text-amber-700 dark:text-amber-300 transition text-left disabled:opacity-60"
+                  >
+                    {isPinned ? (
+                      <>
+                        <PinOff className="h-3.5 w-3.5 shrink-0" />
+                        <span>{isPinning ? 'Updating…' : 'Unpin Post'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Pin className="h-3.5 w-3.5 shrink-0" />
+                        <span>{isPinning ? 'Pinning…' : 'Pin to Top'}</span>
+                      </>
+                    )}
+                  </button>
+                )}
                 {isOwner && onEdit && (
                   <button
                     onClick={() => onEdit(post)}

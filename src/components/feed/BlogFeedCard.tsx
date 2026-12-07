@@ -7,7 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import {
   BookOpen, Clock, Store, Trash2, ArrowRight, Share2,
   Heart, ThumbsUp, MessageCircle, Megaphone, Sparkles, ExternalLink,
-  MoreHorizontal, Edit3, Copy, Eye
+  MoreHorizontal, Edit3, Copy, Eye, Pin, PinOff
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -31,6 +31,8 @@ interface BlogFeedCardProps {
   onDelete: (post: any) => void;
   onEdit?: (post: any) => void;
   onPromote?: (post: any) => void;
+  onTogglePin?: (post: any) => void;
+  pinningPostId?: string | null;
   timeAgoStr: string;
 }
 
@@ -55,6 +57,8 @@ export const BlogFeedCard: React.FC<BlogFeedCardProps> = ({
   onDelete,
   onEdit,
   onPromote,
+  onTogglePin,
+  pinningPostId = null,
   timeAgoStr,
 }) => {
   const [readerOpen, setReaderOpen] = useState(false);
@@ -96,10 +100,26 @@ export const BlogFeedCard: React.FC<BlogFeedCardProps> = ({
     }
   };
 
+  const isPinned = Boolean(post?.is_pinned);
+  const isPinning = pinningPostId === post.id;
+
   return (
     <>
-      <Card id={`post-${post.id}`} className="border border-purple-500/20 shadow-md hover:shadow-lg transition-all overflow-hidden rounded-2xl bg-card">
+      <Card
+        id={`post-${post.id}`}
+        className={`shadow-md hover:shadow-lg transition-all overflow-hidden rounded-2xl bg-card ${
+          isPinned
+            ? 'border border-amber-500/50 ring-1 ring-amber-500/20'
+            : 'border border-purple-500/20'
+        }`}
+      >
         <CardContent className="p-0">
+          {isPinned && (
+            <div className="px-4 py-1.5 bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-transparent border-b border-amber-500/20 flex items-center gap-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+              <Pin className="h-3 w-3 fill-current shrink-0" />
+              <span>Pinned by Admin</span>
+            </div>
+          )}
           {/* Top Publication Header */}
           <div className="px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-3 border-b border-border/50 bg-gradient-to-r from-purple-500/5 via-transparent to-transparent">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -162,6 +182,25 @@ export const BlogFeedCard: React.FC<BlogFeedCardProps> = ({
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent align="end" className="w-48 p-1.5 rounded-xl shadow-lg border border-border bg-popover z-50">
+                  {isAdmin && onTogglePin && (
+                    <button
+                      onClick={() => onTogglePin(post)}
+                      disabled={isPinning}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg hover:bg-amber-500/10 text-amber-700 dark:text-amber-300 transition text-left disabled:opacity-60"
+                    >
+                      {isPinned ? (
+                        <>
+                          <PinOff className="h-3.5 w-3.5 shrink-0" />
+                          <span>{isPinning ? 'Updating…' : 'Unpin Post'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Pin className="h-3.5 w-3.5 shrink-0" />
+                          <span>{isPinning ? 'Pinning…' : 'Pin to Top'}</span>
+                        </>
+                      )}
+                    </button>
+                  )}
                   {isOwner && onEdit && (
                     <button
                       onClick={() => onEdit(post)}

@@ -32,7 +32,17 @@ function createdAtMs(item: { created_at?: string | null }): number {
   return Number.isFinite(t) ? t : 0;
 }
 
-function dedupeAndSortNewest<T extends { id?: string; created_at?: string }>(
+function isPinnedData(data: any): boolean {
+  return Boolean(data?.is_pinned);
+}
+
+function pinnedAtMs(data: any): number {
+  const raw = data?.pinned_at || data?.created_at;
+  const t = raw ? new Date(raw).getTime() : 0;
+  return Number.isFinite(t) ? t : 0;
+}
+
+function dedupeAndSortNewest<T extends { id?: string; created_at?: string; is_pinned?: boolean | null; pinned_at?: string | null }>(
   items: T[],
   kind: FeedContentKind,
   isBlogFn?: (item: T) => boolean,
@@ -52,6 +62,13 @@ function dedupeAndSortNewest<T extends { id?: string; created_at?: string }>(
     });
   }
   out.sort((a, b) => {
+    const aPinned = isPinnedData(a.data);
+    const bPinned = isPinnedData(b.data);
+    if (aPinned !== bPinned) return aPinned ? -1 : 1;
+    if (aPinned && bPinned) {
+      const pinDiff = pinnedAtMs(b.data) - pinnedAtMs(a.data);
+      if (pinDiff !== 0) return pinDiff;
+    }
     const diff = createdAtMs(b) - createdAtMs(a);
     if (diff !== 0) return diff;
     return String(a.data?.id || '').localeCompare(String(b.data?.id || ''));
@@ -74,6 +91,7 @@ function createSeededRng(seed: number): () => number {
  * Builds a naturally mixed "All" feed across posts, tasks, ads, and featured listings.
  *
  * Guarantees:
+ * - Admin-pinned posts ALWAYS stay pinned to the very top of the feed (ordered by pinned_at DESC).
  * - Zero duplicate `(kind, id)` entries.
  * - Preserves freshness within each bucket (newest items surface early).
  * - Avoids continuous blocks of all posts, all tasks, or all ads while multiple types remain.
@@ -87,7 +105,9 @@ export function buildMixedCommunityFeed({
   ads,
   seed = 2026,
 }: BuildMixedFeedInput): FeedEntry[] {
-  const postQueue = dedupeAndSortNewest(posts, 'post');
+  const sortedPosts = dedupeAndSortNewest(posts, 'post');
+  const pinnedPostEntries = sortedPosts.filter((entry) => isPinnedData(entry.data));
+  const postQueue = sortedPosts.filter((entry) => !isPinnedData(entry.data));
   const taskQueue = dedupeAndSortNewest(tasks, 'task');
   const listingQueue = dedupeAndSortNewest(listings, 'listing');
   const adQueue = dedupeAndSortNewest(ads, 'ad');
@@ -110,7 +130,7 @@ export function buildMixedCommunityFeed({
     remaining('post') + remaining('task') + remaining('listing') + remaining('ad') > 0;
 
   const rng = createSeededRng(seed);
-  const result: FeedEntry[] = [];
+  const result: FeedEntry[] = [...pinnedPostEntries];
 
   const nextPostBurstTarget = () => {
     const r = rng();

@@ -140,4 +140,53 @@ describe('communityFeedEngine', () => {
     // Page 1 prefix equals start of Page 3
     expect(page3.visible.slice(0, 8)).toEqual(page1.visible);
   });
+
+  it('places admin-pinned posts at the very top of mixed and filtered feeds sorted by pinned_at desc without duplication', () => {
+    const posts = [
+      { id: 'newest-normal', content: 'Fresh post', created_at: '2026-06-25T12:00:00Z', is_pinned: false },
+      {
+        id: 'old-pinned-first',
+        content: 'Important announcement',
+        created_at: '2026-06-01T08:00:00Z',
+        is_pinned: true,
+        pinned_at: '2026-06-24T09:00:00Z',
+      },
+      {
+        id: 'older-pinned-newer-pin',
+        content: 'Second pinned blog',
+        post_type: 'blog',
+        created_at: '2026-05-15T08:00:00Z',
+        is_pinned: true,
+        pinned_at: '2026-06-26T10:00:00Z',
+      },
+      { id: 'second-normal', content: 'Regular post', created_at: '2026-06-24T12:00:00Z', is_pinned: false },
+    ];
+    const tasks = makeItems('task', 3);
+    const listings = makeItems('listing', 2);
+    const ads = makeItems('ad', 2);
+
+    const mixed = buildMixedCommunityFeed({ posts, tasks, listings, ads, seed: 7 });
+    // First two entries must strictly be the pinned posts ordered by pinned_at DESC
+    expect(mixed[0].kind).toBe('post');
+    expect(mixed[0].data.id).toBe('older-pinned-newer-pin');
+    expect(mixed[1].kind).toBe('post');
+    expect(mixed[1].data.id).toBe('old-pinned-first');
+
+    // Pinned posts must not appear again later in the mixed stream
+    const postIdsInMixed = mixed.filter((e) => e.kind === 'post').map((e) => e.data.id);
+    expect(postIdsInMixed).toEqual([
+      'older-pinned-newer-pin',
+      'old-pinned-first',
+      'newest-normal',
+      'second-normal',
+    ]);
+
+    const onlyPosts = buildFilteredCommunityFeed({ posts, tasks, listings, ads, filter: 'posts' });
+    expect(onlyPosts.map((e) => e.data.id)).toEqual([
+      'older-pinned-newer-pin',
+      'old-pinned-first',
+      'newest-normal',
+      'second-normal',
+    ]);
+  });
 });
