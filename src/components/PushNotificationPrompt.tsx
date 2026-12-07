@@ -142,7 +142,7 @@ export const PushNotificationPrompt: React.FC<PushNotificationPromptProps> = ({
 
       setIsSubscribedDevice(false);
 
-      const snoozeUntilMs = Number(safeGet(NOTIF_SNOOZE_KEY) || 0);
+      const snoozedUntilMs = Number(safeGet(NOTIF_SNOOZE_KEY) || 0);
       const shouldShow = shouldShowPushSubscribeBanner({
         supported: status.supported,
         bannerEnabled: activeConfig.enabled,
