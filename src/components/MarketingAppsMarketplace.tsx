@@ -3,19 +3,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ExternalLink, Gift, Lock, Sparkles, Check, ArrowRight, Link2, Grid, Bot, Search } from "lucide-react";
+import { ExternalLink, Gift, Lock, Sparkles, Check, ArrowRight, Link2, Grid, Bot, Search, Music } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import LinkShortener from "@/components/LinkShortener";
 import NaijaScriptWriter from "@/components/NaijaScriptWriter";
 import { useFeatureToggles } from "@/hooks/useFeatureToggles";
-import { VIXORA_TOOLS_REGISTRY, VixoraToolEntry } from "@/vixora/services/vixoraToolsRegistry";
-import { DigitalProductRecord } from "@/lib/digitalProducts";
-import { fetchDigitalProductsCatalog } from "@/services/digitalProductsService";
-import { DEFAULT_RATES } from "@/utils/conversionRates";
-import { DigitalProductCheckoutModal } from "@/components/orders/DigitalProductCheckoutModal";
-import { DigitalProductsStorefront } from "@/components/marketplace/DigitalProductsStorefront";
-import { Package, Music } from "lucide-react";
+import { VIXORA_TOOLS_REGISTRY } from "@/vixora/services/vixoraToolsRegistry";
 import BrandJingleStudio from "@/components/BrandJingleStudio";
 
 interface MarketingAppsMarketplaceProps {
@@ -36,24 +30,16 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { isEnabled, aiChatEnabled, loading: togglesLoading } = useFeatureToggles();
-  const [activeMarketTab, setActiveMarketTab] = useState<'apps' | 'digital_products' | 'naija_script' | 'brand_jingle' | 'vixora_tools' | 'link_shortener'>(() => {
+  const [activeMarketTab, setActiveMarketTab] = useState<'apps' | 'naija_script' | 'brand_jingle' | 'vixora_tools' | 'link_shortener'>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const sec = (params.get('section') || params.get('marketTab') || '').toLowerCase();
-      if (sec === 'digital_products' || sec === 'digital-products' || sec === 'store') {
-        return 'digital_products';
-      }
       if (sec === 'naija_script' || sec === 'brand_jingle' || sec === 'vixora_tools' || sec === 'link_shortener') {
         return sec as any;
       }
     }
     return 'apps';
   });
-  const [digitalProducts, setDigitalProducts] = useState<DigitalProductRecord[]>([]);
-  const [digitalCategories, setDigitalCategories] = useState<string[]>([]);
-  const [digitalCreditRate, setDigitalCreditRate] = useState<number>(DEFAULT_RATES.nairaPerGgg);
-  const [selectedDigitalProduct, setSelectedDigitalProduct] = useState<DigitalProductRecord | null>(null);
-  const [isDigitalCheckoutOpen, setIsDigitalCheckoutOpen] = useState(false);
   const [vixoraSearch, setVixoraSearch] = useState('');
   const [vixoraCategory, setVixoraCategory] = useState('all');
   const [apps, setApps] = useState<any[]>([]);
@@ -67,9 +53,7 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
 
   useEffect(() => {
     const sec = (searchParams.get('section') || searchParams.get('marketTab') || '').toLowerCase();
-    if (sec === 'digital_products' || sec === 'digital-products' || sec === 'store') {
-      setActiveMarketTab('digital_products');
-    } else if (sec === 'naija_script' || sec === 'brand_jingle' || sec === 'vixora_tools' || sec === 'link_shortener' || sec === 'apps') {
+    if (sec === 'naija_script' || sec === 'brand_jingle' || sec === 'vixora_tools' || sec === 'link_shortener' || sec === 'apps') {
       setActiveMarketTab(sec as any);
     }
   }, [searchParams]);
@@ -85,11 +69,6 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
 
   useEffect(() => {
     fetchData();
-    fetchDigitalProductsCatalog().then((res) => {
-      setDigitalProducts(res.products || []);
-      setDigitalCategories(res.categories || []);
-      setDigitalCreditRate(res.creditExchangeRate || DEFAULT_RATES.nairaPerGgg);
-    });
   }, [pagePlacement]);
 
   const fetchData = async () => {
@@ -236,18 +215,6 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
             <span>Marketing Apps ({apps.length})</span>
           </button>
           <button
-            onClick={() => setActiveMarketTab('digital_products')}
-            className={`flex-1 min-w-[160px] flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              activeMarketTab === 'digital_products'
-                ? 'bg-gradient-to-r from-orange-500 via-amber-500 to-red-600 text-white shadow-md'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <Package className="h-3.5 w-3.5 text-amber-200" />
-            <span>Digital Products ({digitalProducts.length})</span>
-            <Badge className="bg-white/20 text-white text-[9px] font-black px-1.5 py-0">DIRECT BUY</Badge>
-          </button>
-          <button
             onClick={() => setActiveMarketTab('naija_script')}
             className={`flex-1 min-w-[170px] flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               activeMarketTab === 'naija_script'
@@ -299,21 +266,6 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
             <Badge className="bg-amber-400 text-neutral-950 text-[9px] font-black px-1.5 py-0">FREE</Badge>
           </button>
         </div>
-      )}
-
-      {/* When Digital Products tab is active */}
-      {pagePlacement === 'marketplace' && activeMarketTab === 'digital_products' && (
-        <DigitalProductsStorefront
-          products={digitalProducts}
-          categories={digitalCategories}
-          creditExchangeRate={digitalCreditRate}
-          isAuthenticated={Boolean(currentUser)}
-          onBuyNow={(prod) => {
-            setSelectedDigitalProduct(prod);
-            setIsDigitalCheckoutOpen(true);
-          }}
-          onOpenMyPurchases={() => navigate('/?tab=my-purchases')}
-        />
       )}
 
       {/* When Naija Script Writer tab is active */}
@@ -580,21 +532,6 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
         </>
       )}
 
-      {/* Direct Digital Product Checkout Modal */}
-      <DigitalProductCheckoutModal
-        open={isDigitalCheckoutOpen}
-        onOpenChange={setIsDigitalCheckoutOpen}
-        product={selectedDigitalProduct}
-        creditExchangeRate={digitalCreditRate}
-        onSuccess={() => {
-          fetchDigitalProductsCatalog().then((res) => {
-            setDigitalProducts(res.products || []);
-            setDigitalCategories(res.categories || []);
-            setDigitalCreditRate(res.creditExchangeRate || DEFAULT_RATES.nairaPerGgg);
-          });
-        }}
-        onOpenMyPurchases={() => navigate('/?tab=my-purchases')}
-      />
     </div>
   );
 };

@@ -21,6 +21,7 @@ import { WhatsAppCheckoutModal } from '@/components/orders/WhatsAppCheckoutModal
 import { DigitalProductCheckoutModal } from '@/components/orders/DigitalProductCheckoutModal';
 import {
   fetchDigitalProductDetail,
+  openDigitalProductResource,
 } from '@/services/digitalProductsService';
 import { normalizePhone } from '@/lib/whatsapp';
 import {
@@ -31,7 +32,7 @@ import {
 } from '@/lib/digitalProducts';
 import { DEFAULT_RATES } from '@/utils/conversionRates';
 import {
-  Maximize2, CheckCircle2, BookOpen, Coins
+  Maximize2, CheckCircle2, BookOpen, Coins, Download
 } from 'lucide-react';
 
 const ProductDetailPage: React.FC = () => {
@@ -90,7 +91,9 @@ const ProductDetailPage: React.FC = () => {
           });
           setActiveImg(digitalProd.image_url || null);
           setBusiness({
-            id: digitalProd.business_profile_id || digitalProd.user_id || 'ggd-digital',
+            id:
+              digitalProd.business_profile_id ||
+              (digitalProd.source === 'admin' ? 'ggd-official' : digitalProd.user_id || 'ggd-official'),
             user_id: digitalProd.user_id,
             business_name: digitalProd.seller_name || 'GGD Digital Products',
             logo_url: digitalProd.seller_logo_url || null,
@@ -234,9 +237,10 @@ const ProductDetailPage: React.FC = () => {
   }
 
   const bizName = business?.business_name || profile?.business_name || profile?.display_name || 'Accredited Business';
-  const bizUrl = business?.id === 'ggd-official'
-    ? null
-    : (profile?.business_slug ? `/b/${profile.business_slug}` : (business?.id ? `/business/${business.id}` : null));
+  const bizUrl =
+    !business?.id || business.id === 'ggd-official' || digitalProductData?.source === 'admin'
+      ? null
+      : (profile?.business_slug ? `/b/${profile.business_slug}` : `/business/${business.id}`);
   const rawPhone = business?.phone_number || profile?.business_phone || '';
   const waPhone = normalizePhone(rawPhone);
   const gallery = [listing.image_url, ...(Array.isArray(listing.extra_images) ? listing.extra_images : [])].filter(Boolean);
@@ -554,13 +558,33 @@ const ProductDetailPage: React.FC = () => {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <Button
-                    asChild
+                    type="button"
                     className="h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-2"
+                    onClick={async () => {
+                      const result = await openDigitalProductResource(
+                        purchasedDigitalOrder.accessUrl,
+                        purchasedDigitalOrder.fileName || listing?.title
+                      );
+                      if (!result.ok) {
+                        toast({
+                          title: 'Could not open resource',
+                          description: result.error || 'Please try again from My Purchases.',
+                          variant: 'destructive',
+                        });
+                      }
+                    }}
                   >
-                    <a href={purchasedDigitalOrder.accessUrl} target="_blank" rel="noopener noreferrer">
-                      <ExternalLink className="h-4 w-4" />
-                      Open Resource Link
-                    </a>
+                    {purchasedDigitalOrder.accessUrl?.startsWith('/api/digital-products/download/') ? (
+                      <>
+                        <Download className="h-4 w-4" />
+                        Download Digital File
+                      </>
+                    ) : (
+                      <>
+                        <ExternalLink className="h-4 w-4" />
+                        Open Resource Link
+                      </>
+                    )}
                   </Button>
                   <Button
                     variant="outline"

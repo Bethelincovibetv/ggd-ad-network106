@@ -35,6 +35,7 @@ import AdminRedeemManager from "@/components/AdminRedeemManager";
 import AdminBusinessAgentManager from "@/components/AdminBusinessAgentManager";
 import AdminActivationManager from "@/components/admin/AdminActivationManager";
 import AdminTaskWithdrawals from "@/components/admin/AdminTaskWithdrawals";
+import AdminDigitalProductsPanel from "@/components/admin/AdminDigitalProductsPanel";
 import BrandJingleStudio from "@/components/BrandJingleStudio";
 import VixoraBusinessAiAgentModal from "@/components/business/VixoraBusinessAiAgentModal";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -94,6 +95,7 @@ const navGroups: NavGroup[] = [
       { id: 'email-studio', icon: Mail, label: 'Email & Ad Studio', sublabel: 'Modern templates & sponsor ads', color: 'text-white', gradient: 'from-orange-500 to-amber-600' },
       { id: 'brand-jingle', icon: Music, label: 'Brand Jingle Studio', sublabel: 'Nigerian brand audio jingles & toggle', color: 'text-white', gradient: 'from-orange-600 to-red-600' },
       { id: 'apps', icon: Megaphone, label: 'Marketing Apps', sublabel: 'Promotional apps & showcase', color: 'text-white', gradient: 'from-fuchsia-500 to-pink-600' },
+      { id: 'digital-products', icon: Package, label: 'Digital Products', sublabel: 'Publish official downloads & links', color: 'text-white', gradient: 'from-[#E67E22] to-amber-600' },
       { id: 'videos', icon: Video, label: 'Video Manager', sublabel: 'Watch-to-earn media', color: 'text-white', gradient: 'from-red-500 to-rose-600' },
       { id: 'tasks', icon: ClipboardList, label: 'Task Manager', sublabel: 'Daily tasks, types & categories', color: 'text-white', gradient: 'from-green-500 to-emerald-600' },
       { id: 'task-proofs', icon: ClipboardList, label: 'Task Proofs', sublabel: 'Review credit task proofs', color: 'text-white', gradient: 'from-green-500 to-emerald-600' },
@@ -445,6 +447,9 @@ const AdminPage = () => {
         return <AdminTaskWithdrawals />;
       case 'api': return <AdminApiManager />;
       case 'apps': return <AdminMarketingApps />;
+      case 'digital-products':
+      case 'digital_products':
+        return <AdminDigitalProductsPanel />;
       case 'videos': return <AdminVideoManager />;
       case 'ads': return (
         <AdminAdManager 

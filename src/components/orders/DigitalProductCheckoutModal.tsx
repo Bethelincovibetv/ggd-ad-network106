@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   ShoppingBag, Coins, CheckCircle2, ShieldCheck,
-  ExternalLink, Loader2, ArrowRight, Copy, BookOpen
+  ExternalLink, Loader2, ArrowRight, Copy, BookOpen, Download
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -16,7 +16,10 @@ import {
   formatCreditsCost,
   formatNaira,
 } from "@/lib/digitalProducts";
-import { redeemDigitalProduct } from "@/services/digitalProductsService";
+import {
+  openDigitalProductResource,
+  redeemDigitalProduct,
+} from "@/services/digitalProductsService";
 import { DEFAULT_RATES } from "@/utils/conversionRates";
 import confetti from 'canvas-confetti';
 
@@ -44,13 +47,25 @@ export const DigitalProductCheckoutModal: React.FC<DigitalProductCheckoutModalPr
   const [processing, setProcessing] = useState(false);
   const [completedOrder, setCompletedOrder] = useState<DigitalOrderRecord | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string>('');
+  const [openingResource, setOpeningResource] = useState(false);
+  const redirectTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    if (redirectTimerRef.current) {
+      window.clearTimeout(redirectTimerRef.current);
+      redirectTimerRef.current = null;
+    }
     if (open && product) {
       setCompletedOrder(null);
       setIdempotencyKey(`dgt_redeem_${product.id}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
       loadRedeemBalance();
     }
+    return () => {
+      if (redirectTimerRef.current) {
+        window.clearTimeout(redirectTimerRef.current);
+        redirectTimerRef.current = null;
+      }
+    };
   }, [open, product]);
 
   const loadRedeemBalance = async () => {
@@ -83,6 +98,19 @@ export const DigitalProductCheckoutModal: React.FC<DigitalProductCheckoutModalPr
       : calculateRedeemCreditsCost(priceNaira, creditExchangeRate);
   const hasSufficientCredits = userCredits >= creditCost;
 
+  const goToMyPurchases = () => {
+    if (redirectTimerRef.current) {
+      window.clearTimeout(redirectTimerRef.current);
+      redirectTimerRef.current = null;
+    }
+    onOpenChange(false);
+    if (onOpenMyPurchases) {
+      onOpenMyPurchases();
+    } else {
+      navigate('/?tab=my-purchases');
+    }
+  };
+
   const handleRedeemPurchase = async () => {
     if (!currentUser) {
       toast.error("Please sign in or create an account to unlock this digital product.");
@@ -109,10 +137,13 @@ export const DigitalProductCheckoutModal: React.FC<DigitalProductCheckoutModalPr
         confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
         toast.success(
           res.alreadyOwned
-            ? "You already unlocked this digital product! Access link ready."
-            : "Redeemed via Redeem Hub! Access link unlocked."
+            ? "Already in your library! Opening My Purchases..."
+            : "Digital product unlocked! Redirecting to My Purchases..."
         );
         onSuccess?.();
+        redirectTimerRef.current = window.setTimeout(() => {
+          goToMyPurchases();
+        }, 1000);
       } else {
         toast.error(res.error || "Could not complete redemption. Please check your credit balance.");
       }
@@ -123,8 +154,23 @@ export const DigitalProductCheckoutModal: React.FC<DigitalProductCheckoutModalPr
     }
   };
 
+  const handleOpenResource = async (order: DigitalOrderRecord) => {
+    setOpeningResource(true);
+    try {
+      const result = await openDigitalProductResource(
+        order.accessUrl || order.digitalAccessUrl,
+        order.fileName || order.productTitle
+      );
+      if (!result.ok) {
+        toast.error(result.error || "Unable to open resource");
+      }
+    } finally {
+      setOpeningResource(false);
+    }
+  };
+
   const copyAccessLink = async (url?: string) => {
-    if (!url) return;
+    if (!url || url.startsWith('/api/')) return;
     try {
       await navigator.clipboard.writeText(url);
       toast.success("Digital access link copied!");
@@ -132,6 +178,11 @@ export const DigitalProductCheckoutModal: React.FC<DigitalProductCheckoutModalPr
       toast.error("Could not copy link");
     }
   };
+
+  const isFileResource = Boolean(
+    completedOrder &&
+      (completedOrder.accessUrl || completedOrder.digitalAccessUrl || '').startsWith('/api/digital-products/download/')
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -147,7 +198,7 @@ export const DigitalProductCheckoutModal: React.FC<DigitalProductCheckoutModalPr
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
                 {completedOrder
-                  ? "Your access link is verified and saved in My Purchased Products"
+                  ? "Saved permanently to My Purchases — redirecting you now..."
                   : "Instant unlock via GGD Redeem Hub credit balance"}
               </DialogDescription>
             </div>
@@ -173,23 +224,29 @@ export const DigitalProductCheckoutModal: React.FC<DigitalProductCheckoutModalPr
               <p className="text-xs text-foreground/90 leading-relaxed whitespace-pre-line bg-muted/40 p-3 rounded-lg">
                 {completedOrder.accessInstructions ||
                   product.access_instructions ||
-                  "Click Open Resource Link below to access your digital product."}
+                  "Access your unlocked digital product anytime from My Purchases."}
               </p>
 
               <div className="grid grid-cols-1 gap-2">
-                {completedOrder.accessUrl && (
-                  <a
-                    href={completedOrder.accessUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-2 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm"
+                {(completedOrder.accessUrl || completedOrder.digitalAccessUrl) && (
+                  <Button
+                    type="button"
+                    disabled={openingResource}
+                    onClick={() => handleOpenResource(completedOrder)}
+                    className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm gap-2"
                   >
-                    <ExternalLink className="h-4 w-4" />
-                    Open Resource Link
-                  </a>
+                    {openingResource ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : isFileResource ? (
+                      <Download className="h-4 w-4" />
+                    ) : (
+                      <ExternalLink className="h-4 w-4" />
+                    )}
+                    {isFileResource ? 'Download File' : 'Open Resource Link'}
+                  </Button>
                 )}
 
-                {completedOrder.accessUrl && (
+                {!isFileResource && completedOrder.accessUrl && (
                   <Button
                     type="button"
                     variant="outline"
@@ -205,19 +262,11 @@ export const DigitalProductCheckoutModal: React.FC<DigitalProductCheckoutModalPr
 
             <div className="grid grid-cols-2 gap-2">
               <Button
-                variant="outline"
-                onClick={() => {
-                  onOpenChange(false);
-                  if (onOpenMyPurchases) {
-                    onOpenMyPurchases();
-                  } else {
-                    navigate('/?tab=my-purchases');
-                  }
-                }}
-                className="h-11 rounded-xl text-xs font-bold"
+                onClick={goToMyPurchases}
+                className="h-11 rounded-xl text-xs font-bold bg-[#E67E22] hover:bg-[#cf6e19] text-white"
               >
                 <BookOpen className="h-3.5 w-3.5 mr-1.5" />
-                My Purchases
+                Go to My Purchases
               </Button>
               <Button
                 variant="outline"

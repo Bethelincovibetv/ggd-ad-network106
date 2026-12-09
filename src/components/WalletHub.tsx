@@ -323,16 +323,7 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, onNavigate, isPre
               variant="outline"
               size="sm"
               className="h-9 rounded-xl text-xs font-bold gap-1.5"
-              onClick={() => {
-                if (typeof window !== 'undefined') {
-                  try {
-                    const url = new URL(window.location.href);
-                    url.searchParams.set('section', 'digital_products');
-                    window.history.replaceState(null, '', url.toString());
-                  } catch {}
-                }
-                onNavigate('marketplace');
-              }}
+              onClick={() => onNavigate('digital-products')}
             >
               <Store className="h-3.5 w-3.5 text-[#E67E22]" />
               Browse Digital Store

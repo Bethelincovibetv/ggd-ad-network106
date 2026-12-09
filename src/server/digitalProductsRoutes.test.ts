@@ -37,7 +37,7 @@ const TEST_TOKENS: Record<
   },
 };
 
-describe('Digital Products Single-Catalog & Redeem Hub API Tests', () => {
+describe('Digital Products Admin + Business Catalog & Redeem Hub API Tests', () => {
   let tmpDir: string;
   let server: http.Server;
   let baseUrl: string;
@@ -178,7 +178,7 @@ describe('Digital Products Single-Catalog & Redeem Hub API Tests', () => {
     };
 
     const app = express();
-    app.use(express.json());
+    app.use(express.json({ limit: '5mb' }));
 
     const verifyToken = async (req: express.Request): Promise<DigitalRouteAuthResult> => {
       const authHeader = String(req.headers.authorization || '');
@@ -220,9 +220,13 @@ describe('Digital Products Single-Catalog & Redeem Hub API Tests', () => {
   });
 
   beforeEach(() => {
-    for (const f of ['.digital_listing_meta.json', '.digital_products_orders.json']) {
+    for (const f of ['.digital_listing_meta.json', '.digital_products_orders.json', '.digital_admin_products.json']) {
       const target = path.join(tmpDir, f);
       if (fs.existsSync(target)) fs.unlinkSync(target);
+    }
+    const filesDir = path.join(tmpDir, 'digital_files');
+    if (fs.existsSync(filesDir)) {
+      fs.rmSync(filesDir, { recursive: true, force: true });
     }
     profilesCredits.buyer_user_1.credits = 25000;
     profilesCredits.buyer_user_2.credits = 100;
@@ -367,5 +371,134 @@ describe('Digital Products Single-Catalog & Redeem Hub API Tests', () => {
     const otherDetailJson = await otherDetailRes.json();
     assert.equal(otherDetailJson.purchasedOrder, null);
     assert.equal(JSON.stringify(otherDetailJson).includes('vault.example.com'), false);
+  });
+
+  it('allows authorized admins to publish link & file digital products, blocks non-admins, and lets buyers purchase and download persistently', async () => {
+    // Non-admin blocked from admin routes
+    const forbidGet = await fetch(`${baseUrl}/api/digital-products/admin`, {
+      headers: { Authorization: 'Bearer buyer1-token' },
+    });
+    assert.equal(forbidGet.status, 403);
+
+    const forbidPost = await fetch(`${baseUrl}/api/digital-products/admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer seller1-token' },
+      body: JSON.stringify({
+        title: 'Fake Admin Item',
+        description: 'Should fail',
+        price: 1000,
+        category: 'Software',
+        deliveryType: 'link',
+        accessUrl: 'https://example.com/fake',
+      }),
+    });
+    assert.equal(forbidPost.status, 403);
+
+    // Admin uploads a real private digital PDF/text file
+    const sampleText = 'GGD Official Growth Playbook 2026 - Secret Guide';
+    const uploadRes = await fetch(`${baseUrl}/api/digital-products/admin/upload-file`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer admin-token' },
+      body: JSON.stringify({
+        fileName: 'ggd-playbook.txt',
+        mimeType: 'text/plain',
+        fileDataBase64: `data:text/plain;base64,${Buffer.from(sampleText, 'utf8').toString('base64')}`,
+      }),
+    });
+    assert.equal(uploadRes.status, 200);
+    const uploadJson = await uploadRes.json();
+    assert.equal(uploadJson.success, true);
+    assert.ok(uploadJson.fileKey);
+
+    // Admin publishes file-backed digital product (₦2,400 = 5,000 credits at 0.48)
+    const createFileProdRes = await fetch(`${baseUrl}/api/digital-products/admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer admin-token' },
+      body: JSON.stringify({
+        title: 'Official GGD Playbook',
+        description: 'Official downloadable growth playbook',
+        category: 'Business Playbooks',
+        price: 2400,
+        image_url: 'https://example.com/playbook-cover.png',
+        deliveryType: 'file',
+        fileKey: uploadJson.fileKey,
+        fileName: uploadJson.fileName,
+        fileMime: uploadJson.fileMime,
+        fileSize: uploadJson.fileSize,
+        isActive: true,
+        isFeatured: true,
+      }),
+    });
+    assert.equal(createFileProdRes.status, 201);
+    const createdFileProd = (await createFileProdRes.json()).product;
+
+    // Admin also saves a Draft link-backed product (should NOT appear in public store yet)
+    const draftRes = await fetch(`${baseUrl}/api/digital-products/admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer admin-token' },
+      body: JSON.stringify({
+        title: 'Draft Admin Software',
+        description: 'Not live yet',
+        category: 'Software',
+        price: 960,
+        deliveryType: 'link',
+        accessUrl: 'https://secret.example.com/admin-software',
+        isActive: false,
+      }),
+    });
+    assert.equal(draftRes.status, 201);
+
+    // Public catalog includes ONLY the published admin product (strips download URL before purchase)
+    const catalogRes = await fetch(`${baseUrl}/api/digital-products`);
+    assert.equal(catalogRes.status, 200);
+    const catalogJson = await catalogRes.json();
+    assert.equal(catalogJson.products.length, 1);
+    assert.equal(catalogJson.products[0].id, createdFileProd.id);
+    assert.equal(catalogJson.products[0].source, 'admin');
+    assert.equal(catalogJson.products[0].credit_cost, 5000);
+    assert.equal(catalogJson.products[0].digital_access_url, undefined);
+
+    // Unpurchased buyer2 cannot download the protected file
+    const forbiddenDownload = await fetch(`${baseUrl}/api/digital-products/download/${createdFileProd.id}`, {
+      headers: { Authorization: 'Bearer buyer2-token' },
+    });
+    assert.equal(forbiddenDownload.status, 403);
+
+    // Buyer1 purchases the admin-created product using Redeem Hub credits
+    const buyRes = await fetch(`${baseUrl}/api/digital-products/checkout/redeem`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer buyer1-token' },
+      body: JSON.stringify({ productId: createdFileProd.id, idempotencyKey: 'admin_buy_1' }),
+    });
+    assert.equal(buyRes.status, 200);
+    const buyJson = await buyRes.json();
+    assert.equal(buyJson.success, true);
+    assert.equal(buyJson.accessUrl, `/api/digital-products/download/${createdFileProd.id}`);
+    assert.equal(profilesCredits.buyer_user_1.credits, 20000); // 25000 - 5000
+
+    // Buyer1 keeps permanent access in My Purchases and can download the file
+    const myRes = await fetch(`${baseUrl}/api/digital-products/my-purchases`, {
+      headers: { Authorization: 'Bearer buyer1-token' },
+    });
+    assert.equal(myRes.status, 200);
+    const myJson = await myRes.json();
+    assert.equal(myJson.purchases.length, 1);
+    assert.equal(myJson.purchases[0].productId, createdFileProd.id);
+    assert.equal(myJson.purchases[0].fileName, 'ggd-playbook.txt');
+
+    const dlRes = await fetch(`${baseUrl}/api/digital-products/download/${createdFileProd.id}`, {
+      headers: { Authorization: 'Bearer buyer1-token' },
+    });
+    assert.equal(dlRes.status, 200);
+    const dlBody = await dlRes.text();
+    assert.equal(dlBody, sampleText);
+  });
+
+  it('removes Digital Products from MarketingAppsMarketplace UI completely', () => {
+    const marketplacePath = path.resolve(process.cwd(), 'src/components/MarketingAppsMarketplace.tsx');
+    const code = fs.readFileSync(marketplacePath, 'utf8');
+    assert.equal(code.includes('DigitalProductsStorefront'), false);
+    assert.equal(code.includes('digital_products'), false);
+    assert.equal(code.includes('DigitalProductCheckoutModal'), false);
   });
 });

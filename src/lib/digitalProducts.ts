@@ -18,6 +18,7 @@ export type DigitalProductStatus = 'published' | 'draft' | 'archived';
 
 export interface DigitalProductRecord {
   id: string;
+  source?: 'business_listing' | 'admin';
   business_profile_id?: string | null;
   user_id?: string | null;
   title: string;
@@ -30,6 +31,8 @@ export interface DigitalProductRecord {
   image_url: string;
   extra_images?: string[];
   digital_access_url?: string;
+  digital_file_name?: string | null;
+  digital_file_size?: number | null;
   access_instructions?: string;
   is_active: boolean;
   is_digital: boolean;
@@ -54,9 +57,32 @@ export interface DigitalListingMetaRecord {
   updatedAt: string;
 }
 
+export interface AdminDigitalProductRecord {
+  id: string;
+  title: string;
+  description: string;
+  long_description?: string;
+  category: string;
+  price: number;
+  image_url: string;
+  deliveryType: 'link' | 'file';
+  accessUrl: string;
+  fileKey?: string | null;
+  fileName?: string | null;
+  fileMime?: string | null;
+  fileSize?: number | null;
+  accessInstructions?: string;
+  isActive: boolean;
+  isFeatured: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DigitalOrderRecord {
   orderId: string;
   productId: string;
+  productSource?: 'business_listing' | 'admin';
   productTitle: string;
   coverImageUrl?: string;
   category?: string;
@@ -71,6 +97,7 @@ export interface DigitalOrderRecord {
   completedAt: string;
   digitalAccessUrl: string;
   accessUrl?: string;
+  fileName?: string | null;
   accessInstructions?: string;
   status: 'completed';
 }
@@ -100,6 +127,37 @@ export function normalizeSafeHttpUrl(rawUrl: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Validates either a safe external http(s) URL OR an authenticated internal GGD digital download path.
+ */
+export function normalizeSafeDigitalAccessTarget(rawTarget: unknown): string | null {
+  if (typeof rawTarget !== 'string') return null;
+  const trimmed = rawTarget.trim();
+  if (!trimmed) return null;
+
+  if (/^\/api\/digital-products\/download\/[a-zA-Z0-9_-]{3,80}$/.test(trimmed)) {
+    return trimmed;
+  }
+
+  return normalizeSafeHttpUrl(trimmed);
+}
+
+/**
+ * Validates an image URL for digital products (supports https://, http://, local /uploads/..., or safe data:image/*).
+ */
+export function normalizeSafeProductImageUrl(rawUrl: unknown): string {
+  if (typeof rawUrl !== 'string') return '';
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  if (/^\/uploads\/[a-zA-Z0-9_./-]+$/.test(trimmed) && !trimmed.includes('..')) {
+    return trimmed;
+  }
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-zA-Z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return normalizeSafeHttpUrl(trimmed) || '';
 }
 
 export function isValidDigitalAccessUrl(rawUrl: unknown): boolean {
@@ -223,6 +281,7 @@ export function sanitizePublicDigitalProduct(
 export function sanitizeOrderForBuyer(order: DigitalOrderRecord): {
   orderId: string;
   productId: string;
+  productSource?: 'business_listing' | 'admin';
   productTitle: string;
   coverImageUrl?: string;
   category?: string;
@@ -234,12 +293,14 @@ export function sanitizeOrderForBuyer(order: DigitalOrderRecord): {
   completedAt: string;
   status: DigitalOrderRecord['status'];
   accessUrl: string;
+  fileName?: string | null;
   accessInstructions?: string;
 } {
-  const safeUrl = normalizeSafeHttpUrl(order.accessUrl || order.digitalAccessUrl) || '';
+  const safeUrl = normalizeSafeDigitalAccessTarget(order.accessUrl || order.digitalAccessUrl) || '';
   return {
     orderId: order.orderId,
     productId: order.productId,
+    productSource: order.productSource,
     productTitle: order.productTitle,
     coverImageUrl: order.coverImageUrl,
     category: order.category,
@@ -251,6 +312,7 @@ export function sanitizeOrderForBuyer(order: DigitalOrderRecord): {
     completedAt: order.completedAt,
     status: order.status,
     accessUrl: safeUrl,
+    fileName: order.fileName || null,
     accessInstructions: order.accessInstructions,
   };
 }

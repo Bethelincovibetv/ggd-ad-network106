@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import {
+  AdminDigitalProductRecord,
   DEFAULT_DIGITAL_PRODUCT_CATEGORIES,
   DEFAULT_NAIRA_PER_GGG,
   DIGITAL_PRODUCT_CATEGORIES_SETTINGS_KEY,
@@ -10,7 +11,9 @@ import {
   DigitalOrderRecord,
   DigitalProductRecord,
   calculateRedeemCreditsCost,
+  normalizeSafeDigitalAccessTarget,
   normalizeSafeHttpUrl,
+  normalizeSafeProductImageUrl,
   parseDigitalProductCategories,
   sanitizeOrderForBuyer,
   sanitizePublicDigitalProduct,
@@ -35,14 +38,24 @@ export interface DigitalProductsRouteDeps {
   fetchImpl?: typeof fetch;
 }
 
+const MAX_DIGITAL_FILE_BYTES = 25 * 1024 * 1024; // 25MB limit for admin uploaded digital goods
+
 function getPrivateBaseDir(): string {
   return path.resolve(
     process.env.DIGITAL_PRODUCTS_DATA_DIR || path.resolve(process.cwd(), 'private_uploads')
   );
 }
 
+function getDigitalFilesDir(): string {
+  return path.resolve(getPrivateBaseDir(), 'digital_files');
+}
+
 function getListingMetaStorePath(): string {
   return path.resolve(getPrivateBaseDir(), '.digital_listing_meta.json');
+}
+
+function getAdminProductsStorePath(): string {
+  return path.resolve(getPrivateBaseDir(), '.digital_admin_products.json');
 }
 
 function getOrdersStorePath(): string {
@@ -54,6 +67,28 @@ function ensurePrivateDir(): void {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
+  const filesDir = getDigitalFilesDir();
+  if (!fs.existsSync(filesDir)) {
+    fs.mkdirSync(filesDir, { recursive: true });
+  }
+}
+
+function resolveSafeDigitalFilePath(fileKey: string | null | undefined): string | null {
+  if (!fileKey || typeof fileKey !== 'string') return null;
+  const cleanName = path.basename(fileKey.trim()).replace(/[^a-zA-Z0-9._-]/g, '');
+  if (!cleanName || cleanName !== fileKey.trim()) return null;
+  const baseDir = getDigitalFilesDir();
+  const resolved = path.resolve(baseDir, cleanName);
+  if (!resolved.startsWith(baseDir + path.sep)) return null;
+  return resolved;
+}
+
+function sanitizeDownloadFilename(rawName: string | null | undefined): string {
+  const base = path
+    .basename(String(rawName || 'ggd_digital_product'))
+    .replace(/[^a-zA-Z0-9._ -]/g, '_')
+    .trim();
+  return base || 'ggd_digital_product';
 }
 
 function atomicWriteJson(filePath: string, payload: unknown): void {
@@ -84,6 +119,15 @@ function readAllListingMeta(): Record<string, DigitalListingMetaRecord> {
 
 function writeAllListingMeta(metaMap: Record<string, DigitalListingMetaRecord>): void {
   atomicWriteJson(getListingMetaStorePath(), metaMap);
+}
+
+function readAdminProducts(): AdminDigitalProductRecord[] {
+  const raw = readJsonSafe<AdminDigitalProductRecord[]>(getAdminProductsStorePath(), []);
+  return Array.isArray(raw) ? raw : [];
+}
+
+function writeAdminProducts(products: AdminDigitalProductRecord[]): void {
+  atomicWriteJson(getAdminProductsStorePath(), products);
 }
 
 function readLocalOrders(): DigitalOrderRecord[] {
@@ -202,106 +246,164 @@ async function fetchListingById(
   return Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
 }
 
+function mapAdminRecordToDigitalProduct(
+  adminProd: AdminDigitalProductRecord,
+  rate: number
+): DigitalProductRecord | null {
+  if (!adminProd.isActive) return null;
+
+  const deliveryTarget =
+    adminProd.deliveryType === 'file'
+      ? `/api/digital-products/download/${adminProd.id}`
+      : normalizeSafeHttpUrl(adminProd.accessUrl);
+
+  if (!deliveryTarget) return null;
+  if (adminProd.deliveryType === 'file') {
+    const filePath = resolveSafeDigitalFilePath(adminProd.fileKey);
+    if (!filePath || !fs.existsSync(filePath)) return null;
+  }
+
+  const price = Math.max(0, Number(adminProd.price) || 0);
+  return {
+    id: adminProd.id,
+    source: 'admin',
+    business_profile_id: null,
+    user_id: adminProd.createdBy || null,
+    title: String(adminProd.title || 'Official Digital Product'),
+    description: String(adminProd.description || ''),
+    long_description: adminProd.long_description || undefined,
+    category: adminProd.category || DEFAULT_DIGITAL_PRODUCT_CATEGORIES[0],
+    price,
+    credit_cost: calculateRedeemCreditsCost(price, rate),
+    image_url: adminProd.image_url || '',
+    extra_images: [],
+    digital_access_url: deliveryTarget,
+    digital_file_name: adminProd.deliveryType === 'file' ? adminProd.fileName || null : null,
+    digital_file_size: adminProd.deliveryType === 'file' ? adminProd.fileSize || null : null,
+    access_instructions:
+      adminProd.accessInstructions ||
+      (adminProd.deliveryType === 'file'
+        ? 'Unlocked via GGD Redeem Hub. Click below to download or open your official digital file anytime in My Purchases.'
+        : 'Unlocked via GGD Redeem Hub. Open your digital product link directly below.'),
+    is_active: true,
+    is_digital: true,
+    is_featured: Boolean(adminProd.isFeatured),
+    status: 'published',
+    seller_name: 'GGD Official Digital Store',
+    seller_logo_url: null,
+    seller_verified: true,
+    created_at: adminProd.createdAt,
+    updated_at: adminProd.updatedAt,
+  };
+}
+
 async function fetchActiveDigitalListings(
   deps: DigitalProductsRouteDeps
 ): Promise<{ items: DigitalProductRecord[]; rate: number }> {
+  const rate = await fetchCreditExchangeRate(deps);
+
+  // 1. Collect active admin-published digital products
+  const adminProducts = readAdminProducts();
+  const adminItems: DigitalProductRecord[] = [];
+  for (const ap of adminProducts) {
+    const mapped = mapAdminRecordToDigitalProduct(ap, rate);
+    if (mapped) adminItems.push(mapped);
+  }
+
+  // 2. Collect active verified-business digital listings
   const metaMap = readAllListingMeta();
   const digitalListingIds = Object.keys(metaMap).filter((id) => {
     const meta = metaMap[id];
     return Boolean(meta?.isDigital && normalizeSafeHttpUrl(meta.accessUrl));
   });
 
-  const rate = await fetchCreditExchangeRate(deps);
-  if (digitalListingIds.length === 0) {
-    return { items: [], rate };
-  }
+  const businessItems: DigitalProductRecord[] = [];
+  if (digitalListingIds.length > 0) {
+    const { url: supabaseUrl, key: supabaseKey } = deps.getServerSupabaseConfig();
+    const doFetch = deps.fetchImpl || fetch;
+    if (supabaseUrl && supabaseKey) {
+      try {
+        const inExpr = digitalListingIds.map((id) => `"${id.replace(/"/g, '')}"`).join(',');
+        const listingsResp = await doFetch(
+          `${supabaseUrl}/rest/v1/business_listings?id=in.(${encodeURIComponent(inExpr)})&is_active=eq.true&select=*&order=created_at.desc`,
+          { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } }
+        );
 
-  const { url: supabaseUrl, key: supabaseKey } = deps.getServerSupabaseConfig();
-  const doFetch = deps.fetchImpl || fetch;
-  if (!supabaseUrl || !supabaseKey) {
-    return { items: [], rate };
-  }
+        if (listingsResp.ok) {
+          const listingRows: RawBusinessListingRow[] = (await listingsResp.json().catch(() => [])) || [];
+          const bizIds = Array.from(
+            new Set(listingRows.map((l) => l.business_profile_id).filter((id): id is string => Boolean(id)))
+          );
+          const bizById = new Map<string, RawBusinessProfileRow>();
 
-  const inExpr = digitalListingIds.map((id) => `"${id.replace(/"/g, '')}"`).join(',');
-  const listingsResp = await doFetch(
-    `${supabaseUrl}/rest/v1/business_listings?id=in.(${encodeURIComponent(inExpr)})&is_active=eq.true&select=*&order=created_at.desc`,
-    { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } }
-  );
+          if (bizIds.length > 0) {
+            try {
+              const bizIn = bizIds.map((id) => `"${id.replace(/"/g, '')}"`).join(',');
+              const bizResp = await doFetch(
+                `${supabaseUrl}/rest/v1/business_profiles?id=in.(${encodeURIComponent(bizIn)})&select=id,user_id,business_name,logo_url,is_verified`,
+                { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } }
+              );
+              if (bizResp.ok) {
+                const bizRows: RawBusinessProfileRow[] = (await bizResp.json().catch(() => [])) || [];
+                for (const b of bizRows) {
+                  if (b?.id) bizById.set(b.id, b);
+                }
+              }
+            } catch {}
+          }
 
-  if (!listingsResp.ok) {
-    return { items: [], rate };
-  }
+          for (const row of listingRows) {
+            const meta = metaMap[row.id];
+            const safeUrl = normalizeSafeHttpUrl(meta?.accessUrl);
+            if (!meta || !meta.isDigital || !safeUrl) continue;
 
-  const listingRows: RawBusinessListingRow[] = (await listingsResp.json().catch(() => [])) || [];
-  if (!Array.isArray(listingRows) || listingRows.length === 0) {
-    return { items: [], rate };
-  }
-
-  const bizIds = Array.from(
-    new Set(listingRows.map((l) => l.business_profile_id).filter((id): id is string => Boolean(id)))
-  );
-  const bizById = new Map<string, RawBusinessProfileRow>();
-
-  if (bizIds.length > 0) {
-    try {
-      const bizIn = bizIds.map((id) => `"${id.replace(/"/g, '')}"`).join(',');
-      const bizResp = await doFetch(
-        `${supabaseUrl}/rest/v1/business_profiles?id=in.(${encodeURIComponent(bizIn)})&select=id,user_id,business_name,logo_url,is_verified`,
-        { headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` } }
-      );
-      if (bizResp.ok) {
-        const bizRows: RawBusinessProfileRow[] = (await bizResp.json().catch(() => [])) || [];
-        for (const b of bizRows) {
-          if (b?.id) bizById.set(b.id, b);
+            const biz = row.business_profile_id ? bizById.get(row.business_profile_id) : undefined;
+            const price = Math.max(0, Number(row.price) || 0);
+            businessItems.push({
+              id: row.id,
+              source: 'business_listing',
+              business_profile_id: row.business_profile_id || null,
+              user_id: row.user_id || biz?.user_id || null,
+              title: String(row.title || 'Digital Product'),
+              description: String(row.description || ''),
+              long_description: row.long_description || undefined,
+              category: meta.category || DEFAULT_DIGITAL_PRODUCT_CATEGORIES[0],
+              price,
+              credit_cost: calculateRedeemCreditsCost(price, rate),
+              image_url: row.image_url || '',
+              extra_images: Array.isArray(row.extra_images) ? row.extra_images : [],
+              digital_access_url: safeUrl,
+              digital_file_name: null,
+              digital_file_size: null,
+              access_instructions:
+                meta.accessInstructions ||
+                'Unlocked via GGD Redeem Hub. Open your digital product link directly below.',
+              is_active: Boolean(row.is_active),
+              is_digital: true,
+              is_featured: Boolean(row.is_featured),
+              status: row.is_active ? 'published' : 'draft',
+              seller_name: biz?.business_name || 'GGD Verified Business',
+              seller_logo_url: biz?.logo_url || null,
+              seller_verified: Boolean(biz?.is_verified),
+              created_at: row.created_at || undefined,
+              updated_at: meta.updatedAt,
+            });
+          }
         }
+      } catch (err) {
+        console.warn('[DigitalProducts] Failed fetching business listings:', err);
       }
-    } catch {}
+    }
   }
 
-  const items: DigitalProductRecord[] = [];
-  for (const row of listingRows) {
-    const meta = metaMap[row.id];
-    const safeUrl = normalizeSafeHttpUrl(meta?.accessUrl);
-    if (!meta || !meta.isDigital || !safeUrl) continue;
-
-    const biz = row.business_profile_id ? bizById.get(row.business_profile_id) : undefined;
-    const price = Math.max(0, Number(row.price) || 0);
-    items.push({
-      id: row.id,
-      business_profile_id: row.business_profile_id || null,
-      user_id: row.user_id || biz?.user_id || null,
-      title: String(row.title || 'Digital Product'),
-      description: String(row.description || ''),
-      long_description: row.long_description || undefined,
-      category: meta.category || DEFAULT_DIGITAL_PRODUCT_CATEGORIES[0],
-      price,
-      credit_cost: calculateRedeemCreditsCost(price, rate),
-      image_url: row.image_url || '',
-      extra_images: Array.isArray(row.extra_images) ? row.extra_images : [],
-      digital_access_url: safeUrl,
-      access_instructions:
-        meta.accessInstructions ||
-        'Unlocked via GGD Redeem Hub. Open your digital product link directly below.',
-      is_active: Boolean(row.is_active),
-      is_digital: true,
-      is_featured: Boolean(row.is_featured),
-      status: row.is_active ? 'published' : 'draft',
-      seller_name: biz?.business_name || 'GGD Verified Business',
-      seller_logo_url: biz?.logo_url || null,
-      seller_verified: Boolean(biz?.is_verified),
-      created_at: row.created_at || undefined,
-      updated_at: meta.updatedAt,
-    });
-  }
-
-  return { items, rate };
+  return { items: [...adminItems, ...businessItems], rate };
 }
 
 export function registerDigitalProductsRoutes(
   app: Express,
   deps: DigitalProductsRouteDeps
 ): void {
-  const { verifyServerUserToken, getServerSupabaseConfig } = deps;
+  const { verifyServerUserToken, verifyServerAdminToken, getServerSupabaseConfig } = deps;
   const doFetch = deps.fetchImpl || fetch;
 
   // ----------------------------------------------------
@@ -316,6 +418,413 @@ export function registerDigitalProductsRoutes(
         success: false,
         error: err?.message || 'Failed to load categories',
         categories: [...DEFAULT_DIGITAL_PRODUCT_CATEGORIES],
+      });
+    }
+  });
+
+  // ----------------------------------------------------
+  // ADMIN DIGITAL PRODUCT FILE UPLOAD & CRUD (ADMIN ONLY)
+  // ----------------------------------------------------
+  app.post('/api/digital-products/admin/upload-file', async (req: Request, res: Response) => {
+    try {
+      const adminAuth = await verifyServerAdminToken(req);
+      if (!adminAuth.isAdmin || !adminAuth.userId) {
+        return res.status(adminAuth.status || 403).json({
+          success: false,
+          error: adminAuth.error || 'Admin access required to upload digital product files.',
+        });
+      }
+
+      const rawName = String(req.body?.fileName || 'digital_product').trim();
+      const rawData = String(req.body?.fileDataBase64 || '').trim();
+      const requestedMime = String(req.body?.mimeType || '').trim();
+
+      if (!rawData) {
+        return res.status(400).json({ success: false, error: 'Missing file payload.' });
+      }
+
+      let base64Body = rawData;
+      let detectedMime = requestedMime || 'application/octet-stream';
+      if (rawData.startsWith('data:')) {
+        const match = rawData.match(/^data:([^;]*);base64,(.+)$/);
+        if (!match || match.length !== 3) {
+          return res.status(400).json({ success: false, error: 'Invalid base64 file encoding.' });
+        }
+        detectedMime = match[1] || detectedMime;
+        base64Body = match[2];
+      }
+
+      const buffer = Buffer.from(base64Body, 'base64');
+      if (buffer.length === 0) {
+        return res.status(400).json({ success: false, error: 'Uploaded file is empty.' });
+      }
+      if (buffer.length > MAX_DIGITAL_FILE_BYTES) {
+        return res.status(413).json({ success: false, error: 'Digital product file exceeds 25MB limit.' });
+      }
+
+      const extMatch = path.extname(rawName).toLowerCase().replace(/[^a-z0-9.]/g, '');
+      const allowedExts = ['.pdf', '.zip', '.txt', '.csv', '.json', '.docx', '.xlsx', '.pptx', '.png', '.jpg', '.jpeg', '.webp', '.mp3', '.mp4', '.epub'];
+      const safeExt = allowedExts.includes(extMatch) ? extMatch : '.bin';
+      const fileKey = `dfile_${Date.now()}_${crypto.randomBytes(5).toString('hex')}${safeExt}`;
+      const safeDest = resolveSafeDigitalFilePath(fileKey);
+
+      if (!safeDest) {
+        return res.status(400).json({ success: false, error: 'Invalid file destination.' });
+      }
+
+      ensurePrivateDir();
+      fs.writeFileSync(safeDest, buffer);
+
+      return res.json({
+        success: true,
+        fileKey,
+        fileName: sanitizeDownloadFilename(rawName),
+        fileMime: detectedMime,
+        fileSize: buffer.length,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to upload digital product file',
+      });
+    }
+  });
+
+  app.get('/api/digital-products/admin', async (req: Request, res: Response) => {
+    try {
+      const adminAuth = await verifyServerAdminToken(req);
+      if (!adminAuth.isAdmin || !adminAuth.userId) {
+        return res.status(adminAuth.status || 403).json({
+          success: false,
+          error: adminAuth.error || 'Admin access required.',
+        });
+      }
+
+      const [products, categories, rate] = await Promise.all([
+        Promise.resolve(readAdminProducts()),
+        fetchCategoriesFromSupabase(deps),
+        fetchCreditExchangeRate(deps),
+      ]);
+
+      const sorted = [...products].sort((a, b) =>
+        String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt))
+      );
+
+      return res.json({
+        success: true,
+        products: sorted,
+        categories,
+        creditExchangeRate: rate,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to load admin digital products',
+      });
+    }
+  });
+
+  app.post('/api/digital-products/admin', async (req: Request, res: Response) => {
+    try {
+      const adminAuth = await verifyServerAdminToken(req);
+      if (!adminAuth.isAdmin || !adminAuth.userId) {
+        return res.status(adminAuth.status || 403).json({
+          success: false,
+          error: adminAuth.error || 'Admin access required.',
+        });
+      }
+
+      const title = String(req.body?.title || '').trim();
+      const description = String(req.body?.description || '').trim();
+      const longDescription = String(req.body?.long_description || req.body?.longDescription || '').trim() || undefined;
+      const category = String(req.body?.category || '').trim() || DEFAULT_DIGITAL_PRODUCT_CATEGORIES[0];
+      const price = Math.max(0, Number(req.body?.price) || 0);
+      const imageUrl = normalizeSafeProductImageUrl(req.body?.image_url ?? req.body?.imageUrl);
+      const deliveryType: 'link' | 'file' = req.body?.deliveryType === 'file' ? 'file' : 'link';
+      const isActive = req.body?.isActive !== false;
+      const isFeatured = Boolean(req.body?.isFeatured);
+      const accessInstructions = String(req.body?.accessInstructions || '').trim() || undefined;
+
+      if (!title) {
+        return res.status(400).json({ success: false, error: 'Product title is required.' });
+      }
+      if (!description) {
+        return res.status(400).json({ success: false, error: 'Product description is required.' });
+      }
+
+      const id = `dgt_admin_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+      let accessUrl = '';
+      let fileKey: string | null = null;
+      let fileName: string | null = null;
+      let fileMime: string | null = null;
+      let fileSize: number | null = null;
+
+      if (deliveryType === 'file') {
+        const candidateKey = String(req.body?.fileKey || '').trim();
+        const filePath = resolveSafeDigitalFilePath(candidateKey);
+        if (!filePath || !fs.existsSync(filePath)) {
+          return res.status(400).json({
+            success: false,
+            error: 'Please upload a valid digital product file before saving.',
+          });
+        }
+        fileKey = path.basename(filePath);
+        fileName = sanitizeDownloadFilename(req.body?.fileName || fileKey);
+        fileMime = String(req.body?.fileMime || 'application/octet-stream').trim();
+        fileSize = Number(req.body?.fileSize) || fs.statSync(filePath).size;
+        accessUrl = `/api/digital-products/download/${id}`;
+      } else {
+        const safeUrl = normalizeSafeHttpUrl(req.body?.accessUrl);
+        if (!safeUrl) {
+          return res.status(400).json({
+            success: false,
+            error: 'Please provide a valid digital access URL starting with http:// or https://.',
+          });
+        }
+        accessUrl = safeUrl;
+      }
+
+      const nowIso = new Date().toISOString();
+      const record: AdminDigitalProductRecord = {
+        id,
+        title,
+        description,
+        long_description: longDescription,
+        category,
+        price,
+        image_url: imageUrl,
+        deliveryType,
+        accessUrl,
+        fileKey,
+        fileName,
+        fileMime,
+        fileSize,
+        accessInstructions,
+        isActive,
+        isFeatured,
+        createdBy: adminAuth.userId,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      const existing = readAdminProducts();
+      existing.unshift(record);
+      writeAdminProducts(existing);
+
+      return res.status(201).json({ success: true, product: record });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to create admin digital product',
+      });
+    }
+  });
+
+  app.put('/api/digital-products/admin/:id', async (req: Request, res: Response) => {
+    try {
+      const adminAuth = await verifyServerAdminToken(req);
+      if (!adminAuth.isAdmin || !adminAuth.userId) {
+        return res.status(adminAuth.status || 403).json({
+          success: false,
+          error: adminAuth.error || 'Admin access required.',
+        });
+      }
+
+      const id = String(req.params.id || '').trim();
+      const products = readAdminProducts();
+      const idx = products.findIndex((p) => p.id === id);
+      if (idx < 0) {
+        return res.status(404).json({ success: false, error: 'Admin digital product not found.' });
+      }
+
+      const prev = products[idx];
+      const nextTitle = req.body?.title !== undefined ? String(req.body.title).trim() : prev.title;
+      const nextDescription =
+        req.body?.description !== undefined ? String(req.body.description).trim() : prev.description;
+      if (!nextTitle || !nextDescription) {
+        return res.status(400).json({ success: false, error: 'Title and description are required.' });
+      }
+
+      const nextDeliveryType: 'link' | 'file' =
+        req.body?.deliveryType === 'file' || req.body?.deliveryType === 'link'
+          ? req.body.deliveryType
+          : prev.deliveryType;
+
+      let nextAccessUrl = prev.accessUrl;
+      let nextFileKey = prev.fileKey || null;
+      let nextFileName = prev.fileName || null;
+      let nextFileMime = prev.fileMime || null;
+      let nextFileSize = prev.fileSize || null;
+
+      if (nextDeliveryType === 'file') {
+        const requestedKey = req.body?.fileKey ? String(req.body.fileKey).trim() : prev.fileKey;
+        const resolved = resolveSafeDigitalFilePath(requestedKey);
+        if (!resolved || !fs.existsSync(resolved)) {
+          return res.status(400).json({
+            success: false,
+            error: 'Please upload a valid digital product file.',
+          });
+        }
+        nextFileKey = path.basename(resolved);
+        nextFileName = sanitizeDownloadFilename(req.body?.fileName || prev.fileName || nextFileKey);
+        nextFileMime = String(req.body?.fileMime || prev.fileMime || 'application/octet-stream').trim();
+        nextFileSize = Number(req.body?.fileSize || prev.fileSize) || fs.statSync(resolved).size;
+        nextAccessUrl = `/api/digital-products/download/${prev.id}`;
+      } else {
+        const candidateUrl = req.body?.accessUrl !== undefined ? req.body.accessUrl : prev.accessUrl;
+        const safeUrl = normalizeSafeHttpUrl(candidateUrl);
+        if (!safeUrl) {
+          return res.status(400).json({
+            success: false,
+            error: 'Please enter a valid access link starting with http:// or https://.',
+          });
+        }
+        nextAccessUrl = safeUrl;
+        nextFileKey = null;
+        nextFileName = null;
+        nextFileMime = null;
+        nextFileSize = null;
+      }
+
+      const updated: AdminDigitalProductRecord = {
+        ...prev,
+        title: nextTitle,
+        description: nextDescription,
+        long_description:
+          req.body?.long_description !== undefined
+            ? String(req.body.long_description).trim() || undefined
+            : req.body?.longDescription !== undefined
+            ? String(req.body.longDescription).trim() || undefined
+            : prev.long_description,
+        category:
+          req.body?.category !== undefined
+            ? String(req.body.category).trim() || prev.category
+            : prev.category,
+        price: req.body?.price !== undefined ? Math.max(0, Number(req.body.price) || 0) : prev.price,
+        image_url:
+          req.body?.image_url !== undefined || req.body?.imageUrl !== undefined
+            ? normalizeSafeProductImageUrl(req.body?.image_url ?? req.body?.imageUrl)
+            : prev.image_url,
+        deliveryType: nextDeliveryType,
+        accessUrl: nextAccessUrl,
+        fileKey: nextFileKey,
+        fileName: nextFileName,
+        fileMime: nextFileMime,
+        fileSize: nextFileSize,
+        accessInstructions:
+          req.body?.accessInstructions !== undefined
+            ? String(req.body.accessInstructions).trim() || undefined
+            : prev.accessInstructions,
+        isActive: req.body?.isActive !== undefined ? Boolean(req.body.isActive) : prev.isActive,
+        isFeatured: req.body?.isFeatured !== undefined ? Boolean(req.body.isFeatured) : prev.isFeatured,
+        updatedAt: new Date().toISOString(),
+      };
+
+      products[idx] = updated;
+      writeAdminProducts(products);
+
+      return res.json({ success: true, product: updated });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to update admin digital product',
+      });
+    }
+  });
+
+  app.delete('/api/digital-products/admin/:id', async (req: Request, res: Response) => {
+    try {
+      const adminAuth = await verifyServerAdminToken(req);
+      if (!adminAuth.isAdmin || !adminAuth.userId) {
+        return res.status(adminAuth.status || 403).json({
+          success: false,
+          error: adminAuth.error || 'Admin access required.',
+        });
+      }
+
+      const id = String(req.params.id || '').trim();
+      const products = readAdminProducts();
+      const target = products.find((p) => p.id === id);
+      if (!target) {
+        return res.status(404).json({ success: false, error: 'Admin digital product not found.' });
+      }
+
+      const nextProducts = products.filter((p) => p.id !== id);
+      writeAdminProducts(nextProducts);
+
+      // Remove orphaned uploaded file only if no buyer has completed an order for this product
+      if (target.fileKey) {
+        const hasBuyerOrders = readLocalOrders().some(
+          (o) => o.productId === id && o.status === 'completed'
+        );
+        if (!hasBuyerOrders) {
+          const safeFile = resolveSafeDigitalFilePath(target.fileKey);
+          if (safeFile && fs.existsSync(safeFile)) {
+            try {
+              fs.unlinkSync(safeFile);
+            } catch {}
+          }
+        }
+      }
+
+      return res.json({ success: true });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to delete admin digital product',
+      });
+    }
+  });
+
+  // ----------------------------------------------------
+  // PROTECTED DIGITAL FILE DOWNLOAD (Entitled Buyers & Admins Only)
+  // ----------------------------------------------------
+  app.get('/api/digital-products/download/:productId', async (req: Request, res: Response) => {
+    try {
+      const auth = await verifyServerUserToken(req);
+      if (!auth.ok || !auth.userId) {
+        return res.status(auth.status || 401).json({
+          success: false,
+          error: auth.error || 'Please sign in to access this digital product file.',
+        });
+      }
+
+      const productId = String(req.params.productId || '').trim();
+      const hasOrder = readLocalOrders().some(
+        (o) => o.userId === auth.userId && o.productId === productId && o.status === 'completed'
+      );
+
+      if (!auth.isAdmin && !hasOrder) {
+        return res.status(403).json({
+          success: false,
+          error: 'You must unlock this digital product before downloading its file.',
+        });
+      }
+
+      const adminProduct = readAdminProducts().find((p) => p.id === productId);
+      if (!adminProduct || adminProduct.deliveryType !== 'file' || !adminProduct.fileKey) {
+        return res.status(404).json({ success: false, error: 'Digital product file not found.' });
+      }
+
+      const filePath = resolveSafeDigitalFilePath(adminProduct.fileKey);
+      if (!filePath || !fs.existsSync(filePath)) {
+        return res.status(404).json({ success: false, error: 'Stored digital file is missing.' });
+      }
+
+      const downloadName = sanitizeDownloadFilename(adminProduct.fileName || adminProduct.title);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
+      if (adminProduct.fileMime && !adminProduct.fileMime.includes('html') && !adminProduct.fileMime.includes('svg')) {
+        res.setHeader('Content-Type', adminProduct.fileMime);
+      } else {
+        res.setHeader('Content-Type', 'application/octet-stream');
+      }
+
+      return res.sendFile(filePath);
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to deliver digital product file',
       });
     }
   });
@@ -439,7 +948,7 @@ export function registerDigitalProductsRoutes(
   });
 
   // ----------------------------------------------------
-  // CUSTOMER DIGITAL PRODUCTS CATALOG (NEVER leaks access URLs)
+  // CUSTOMER DIGITAL PRODUCTS CATALOG (Admin + Business Listings, NEVER leaks access URLs)
   // ----------------------------------------------------
   app.get('/api/digital-products', async (req: Request, res: Response) => {
     try {
@@ -497,43 +1006,6 @@ export function registerDigitalProductsRoutes(
   });
 
   // ----------------------------------------------------
-  // SINGLE DIGITAL PRODUCT DETAIL
-  // ----------------------------------------------------
-  app.get('/api/digital-products/:id', async (req: Request, res: Response) => {
-    try {
-      const productId = String(req.params.id || '').trim();
-      const { items, rate } = await fetchActiveDigitalListings(deps);
-      const found = items.find((p) => p.id === productId);
-
-      if (!found) {
-        return res.status(404).json({ success: false, error: 'Digital product not found' });
-      }
-
-      let purchasedOrder: ReturnType<typeof sanitizeOrderForBuyer> | null = null;
-      try {
-        const auth = await verifyServerUserToken(req);
-        if (auth.ok && auth.userId) {
-          const existing = readLocalOrders().find(
-            (o) => o.userId === auth.userId && o.productId === productId && o.status === 'completed'
-          );
-          if (existing) {
-            purchasedOrder = sanitizeOrderForBuyer(existing);
-          }
-        }
-      } catch {}
-
-      return res.json({
-        success: true,
-        product: sanitizePublicDigitalProduct(found),
-        creditExchangeRate: rate,
-        purchasedOrder,
-      });
-    } catch (err: any) {
-      return res.status(500).json({ success: false, error: err?.message || 'Failed to load digital product' });
-    }
-  });
-
-  // ----------------------------------------------------
   // PURCHASE VIA EXISTING REDEEM HUB CREDITS (profiles.credits)
   // ----------------------------------------------------
   app.post('/api/digital-products/checkout/redeem', async (req: Request, res: Response) => {
@@ -569,7 +1041,7 @@ export function registerDigitalProductsRoutes(
                 alreadyOwned: true,
                 order: safeOrder,
                 accessUrl: safeOrder.accessUrl,
-                message: 'Purchase already confirmed. Digital access link unlocked.',
+                message: 'Purchase already confirmed. Digital access unlocked.',
               },
             };
           }
@@ -592,22 +1064,61 @@ export function registerDigitalProductsRoutes(
           };
         }
 
-        // 2. Authoritative product check from business_listings + private metadata
-        const listing = await fetchListingById(productId, deps, auth.token);
-        const metaMap = readAllListingMeta();
-        const meta = metaMap[productId];
-        const safeAccessUrl = normalizeSafeHttpUrl(meta?.accessUrl);
+        // 2. Authoritative product check from either Admin Digital Products OR Business Listings
+        const rate = await fetchCreditExchangeRate(deps);
+        let resolvedTitle = 'Digital Product';
+        let resolvedCoverImageUrl: string | undefined;
+        let resolvedCategory: string = DEFAULT_DIGITAL_PRODUCT_CATEGORIES[0];
+        let resolvedPrice = 0;
+        let resolvedAccessTarget: string | null = null;
+        let resolvedInstructions: string | undefined;
+        let resolvedSource: 'admin' | 'business_listing' = 'business_listing';
+        let resolvedFileName: string | null = null;
 
-        if (!listing || !listing.is_active || !meta?.isDigital || !safeAccessUrl) {
+        const adminProductRaw = readAdminProducts().find((p) => p.id === productId);
+        const mappedAdminProduct = adminProductRaw
+          ? mapAdminRecordToDigitalProduct(adminProductRaw, rate)
+          : null;
+
+        if (mappedAdminProduct && adminProductRaw) {
+          resolvedSource = 'admin';
+          resolvedTitle = mappedAdminProduct.title;
+          resolvedCoverImageUrl = mappedAdminProduct.image_url || undefined;
+          resolvedCategory = mappedAdminProduct.category;
+          resolvedPrice = mappedAdminProduct.price;
+          resolvedAccessTarget = normalizeSafeDigitalAccessTarget(mappedAdminProduct.digital_access_url);
+          resolvedInstructions = mappedAdminProduct.access_instructions;
+          resolvedFileName = adminProductRaw.deliveryType === 'file' ? adminProductRaw.fileName || null : null;
+        } else {
+          const listing = await fetchListingById(productId, deps, auth.token);
+          const metaMap = readAllListingMeta();
+          const meta = metaMap[productId];
+          const safeUrl = normalizeSafeHttpUrl(meta?.accessUrl);
+
+          if (!listing || !listing.is_active || !meta?.isDigital || !safeUrl) {
+            return {
+              status: 404,
+              body: { success: false, error: 'This digital product is currently unavailable.' },
+            };
+          }
+
+          resolvedSource = 'business_listing';
+          resolvedTitle = String(listing.title || 'Digital Product');
+          resolvedCoverImageUrl = listing.image_url || undefined;
+          resolvedCategory = meta.category;
+          resolvedPrice = Math.max(0, Number(listing.price) || 0);
+          resolvedAccessTarget = safeUrl;
+          resolvedInstructions = meta.accessInstructions;
+        }
+
+        if (!resolvedAccessTarget) {
           return {
             status: 404,
             body: { success: false, error: 'This digital product is currently unavailable.' },
           };
         }
 
-        const authoritativePrice = Math.max(0, Number(listing.price) || 0);
-        const rate = await fetchCreditExchangeRate(deps);
-        const creditCost = calculateRedeemCreditsCost(authoritativePrice, rate);
+        const creditCost = calculateRedeemCreditsCost(resolvedPrice, rate);
 
         const { url: supabaseUrl, key: supabaseKey } = getServerSupabaseConfig();
         const bearer = process.env.SUPABASE_SERVICE_ROLE_KEY || auth.token || supabaseKey;
@@ -674,16 +1185,17 @@ export function registerDigitalProductsRoutes(
           }
         }
 
-        // 5. Persist unlocked digital order record
+        // 5. Persist unlocked digital order record keyed to buyer's account
         const nowIso = new Date().toISOString();
         const orderId = `ord_dgt_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
         const orderRecord: DigitalOrderRecord = {
           orderId,
           productId,
-          productTitle: String(listing.title || 'Digital Product'),
-          coverImageUrl: listing.image_url || undefined,
-          category: meta.category,
-          amount: authoritativePrice,
+          productSource: resolvedSource,
+          productTitle: resolvedTitle,
+          coverImageUrl: resolvedCoverImageUrl,
+          category: resolvedCategory,
+          amount: resolvedPrice,
           creditCost,
           paymentMethod: 'redeem_credits',
           paymentReference: `REDEEM-${orderId}`,
@@ -692,10 +1204,11 @@ export function registerDigitalProductsRoutes(
           userEmail: userProfile.email || userEmail,
           purchasedAt: nowIso,
           completedAt: nowIso,
-          digitalAccessUrl: safeAccessUrl,
+          digitalAccessUrl: resolvedAccessTarget,
+          fileName: resolvedFileName,
           accessInstructions:
-            meta.accessInstructions ||
-            'Digital product unlocked via Redeem Hub. Click Open Resource Link anytime.',
+            resolvedInstructions ||
+            'Digital product unlocked via Redeem Hub. Access your unlocked link or file anytime from My Purchases.',
           status: 'completed',
         };
 
@@ -710,7 +1223,7 @@ export function registerDigitalProductsRoutes(
             remainingCredits,
             creditCost,
             accessUrl: safeOrder.accessUrl,
-            message: 'Digital product redeemed successfully! Access link unlocked.',
+            message: 'Digital product redeemed successfully! Saved to My Purchases.',
           },
         };
       });
@@ -719,6 +1232,46 @@ export function registerDigitalProductsRoutes(
     } catch (err: any) {
       console.error('Error during Redeem Hub digital checkout:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Digital product redemption failed' });
+    }
+  });
+
+  // ----------------------------------------------------
+  // SINGLE DIGITAL PRODUCT DETAIL (MUST stay after static sub-routes)
+  // ----------------------------------------------------
+  app.get('/api/digital-products/:id', async (req: Request, res: Response) => {
+    try {
+      const productId = String(req.params.id || '').trim();
+      const { items, rate } = await fetchActiveDigitalListings(deps);
+      const found = items.find((p) => p.id === productId);
+
+      let purchasedOrder: ReturnType<typeof sanitizeOrderForBuyer> | null = null;
+      try {
+        const auth = await verifyServerUserToken(req);
+        if (auth.ok && auth.userId) {
+          const existing = readLocalOrders().find(
+            (o) => o.userId === auth.userId && o.productId === productId && o.status === 'completed'
+          );
+          if (existing) {
+            purchasedOrder = sanitizeOrderForBuyer(existing);
+          }
+        }
+      } catch {}
+
+      if (!found) {
+        return res.status(404).json({ success: false, error: 'Digital product not found' });
+      }
+
+      return res.json({
+        success: true,
+        product: {
+          ...sanitizePublicDigitalProduct(found),
+          is_purchased: Boolean(purchasedOrder),
+        },
+        creditExchangeRate: rate,
+        purchasedOrder,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Failed to load digital product' });
     }
   });
 }
