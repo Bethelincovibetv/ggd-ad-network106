@@ -1,9 +1,22 @@
-
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Download, FileText, File } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Download, FileText, File, Store, Loader2, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { toast as sonnerToast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { buildPlaybookPdfBytes } from "@/lib/pdfGenerator";
+import { DIGITAL_PRODUCT_CATEGORIES, DigitalProductStatus, sanitizePdfFilename } from "@/lib/digitalProducts";
+import { uploadPrivateDigitalPdf, saveDigitalProduct } from "@/services/digitalProductsService";
+
+const SUPER_ADMIN_EMAILS = [
+  'goodgiftdigital@gmail.com',
+  'accessa787@gmail.com',
+  'bethelincovibetv@gmail.com',
+];
 
 interface EbookExportProps {
   ebookData: {
@@ -19,78 +32,95 @@ interface EbookExportProps {
     generatedContent: string;
   };
   onBack: () => void;
+  onPublishedToStore?: (status: DigitalProductStatus) => void;
 }
 
-const EbookExport = ({ ebookData, onBack }: EbookExportProps) => {
+const EbookExport = ({ ebookData, onBack, onPublishedToStore }: EbookExportProps) => {
   const [isExporting, setIsExporting] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+
+  const [storeTitle, setStoreTitle] = useState(ebookData.topic || '');
+  const [storePrice, setStorePrice] = useState('5000');
+  const [storeCategory, setStoreCategory] = useState<string>(DIGITAL_PRODUCT_CATEGORIES[0]);
+  const [storeDescription, setStoreDescription] = useState(
+    ebookData.description || `Actionable business playbook covering ${ebookData.topic}.`
+  );
+  const [storeHighlights, setStoreHighlights] = useState(
+    `Complete multi-chapter PDF playbook\nWritten by ${ebookData.authorName || 'Goodgift Digital'}\nReady-to-apply step-by-step action plan`
+  );
+  const [paymentMethods, setPaymentMethods] = useState<'both' | 'wallet_only' | 'paystack_only'>('both');
+  const [publishedSuccess, setPublishedSuccess] = useState<{ status: DigitalProductStatus; title: string } | null>(null);
+
   const { toast } = useToast();
+
+  useEffect(() => {
+    setStoreTitle(ebookData.topic || '');
+    if (ebookData.description) {
+      setStoreDescription(ebookData.description);
+    }
+  }, [ebookData.topic, ebookData.description]);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user || !mounted) return;
+        const email = (user.email || '').toLowerCase().trim();
+        if (SUPER_ADMIN_EMAILS.includes(email)) {
+          if (mounted) setIsAdmin(true);
+          return;
+        }
+        const { data: roleRow } = await supabase
+          .from('user_roles')
+          .select('role')
+          .eq('user_id', user.id)
+          .eq('role', 'admin')
+          .maybeSingle();
+        if (roleRow && mounted) {
+          setIsAdmin(true);
+        }
+      } catch {}
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const buildPdfBuffer = (): Uint8Array => {
+    return buildPlaybookPdfBytes({
+      title: storeTitle || ebookData.topic,
+      authorName: ebookData.authorName,
+      category: ebookData.category || storeCategory,
+      description: ebookData.description,
+      content: ebookData.generatedContent,
+    });
+  };
 
   const generatePDF = async () => {
     setIsExporting(true);
-    
     try {
-      // Simulate PDF generation
-      await new Promise(resolve => setTimeout(resolve, 2000));
-      
-      // Create a simple HTML content for PDF
-      const htmlContent = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <title>${ebookData.topic}</title>
-          <style>
-            body { font-family: Arial, sans-serif; margin: 40px; line-height: 1.6; }
-            .cover { text-align: center; page-break-after: always; }
-            .cover h1 { font-size: 2.5em; margin-bottom: 20px; color: #6B46C1; }
-            .cover .author { font-size: 1.2em; margin-top: 20px; }
-            .cover .category { background: #6B46C1; color: white; padding: 5px 10px; border-radius: 5px; display: inline-block; margin-top: 20px; }
-            .author-section { page-break-before: always; text-align: center; padding: 40px 0; }
-            .content { page-break-before: always; }
-            .chapter { page-break-before: always; margin-bottom: 30px; }
-            .chapter h2 { color: #6B46C1; border-bottom: 2px solid #6B46C1; padding-bottom: 10px; }
-            img { max-width: 100%; height: auto; }
-          </style>
-        </head>
-        <body>
-          <div class="cover">
-            ${ebookData.coverImage ? `<img loading="lazy" src="${ebookData.coverImage}" alt="Cover" style="max-width: 300px; margin-bottom: 20px;">` : ''}
-            <h1>${ebookData.topic}</h1>
-            <div class="author">by ${ebookData.authorName}</div>
-            <div class="category">${ebookData.category}</div>
-          </div>
-          
-          <div class="author-section">
-            <h2>About the Author</h2>
-            ${ebookData.authorImage ? `<img loading="lazy" src="${ebookData.authorImage}" alt="Author" style="width: 150px; height: 150px; border-radius: 50%; object-fit: cover; margin: 20px 0;">` : ''}
-            <p><strong>${ebookData.authorName}</strong> is an expert in ${ebookData.category.toLowerCase()}.</p>
-          </div>
-          
-          <div class="content">
-            ${ebookData.generatedContent.replace(/\n/g, '<br>')}
-          </div>
-        </body>
-        </html>
-      `;
-
-      // Create and download the HTML file (which can be converted to PDF)
-      const blob = new Blob([htmlContent], { type: 'text/html' });
+      const pdfBytes = buildPdfBuffer();
+      const blob = new Blob([pdfBytes], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${ebookData.topic.replace(/\s+/g, '_')}_ebook.html`;
+      a.download = `${sanitizePdfFilename(ebookData.topic)}_playbook.pdf`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
 
       toast({
-        title: "Ebook Exported Successfully!",
-        description: "Your ebook has been exported as HTML. Open in browser and print to PDF for final version.",
+        title: "PDF Playbook Exported",
+        description: "Your authentic multi-page PDF playbook has been downloaded.",
       });
-    } catch (error) {
+    } catch {
       toast({
         title: "Export Failed",
-        description: "Failed to export ebook. Please try again.",
+        description: "Failed to generate PDF playbook. Please try again.",
         variant: "destructive",
       });
     } finally {
@@ -100,12 +130,7 @@ const EbookExport = ({ ebookData, onBack }: EbookExportProps) => {
 
   const generateGoogleDocs = async () => {
     setIsExporting(true);
-    
     try {
-      // Simulate Google Docs format generation
-      await new Promise(resolve => setTimeout(resolve, 1500));
-      
-      // Create a formatted document content
       const docContent = `${ebookData.topic}
 By ${ebookData.authorName}
 
@@ -120,27 +145,24 @@ ${ebookData.generatedContent}
 ==========================================
 
 About the Author:
-${ebookData.authorName} is an expert in ${ebookData.category.toLowerCase()}.
-
-This ebook was generated using the Professional Ebook Generator.
-Ready for Amazon KDP and other publishing platforms.
+${ebookData.authorName} is an expert in ${(ebookData.category || 'business growth').toLowerCase()}.
 `;
 
       const blob = new Blob([docContent], { type: 'text/plain' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${ebookData.topic.replace(/\s+/g, '_')}_ebook.txt`;
+      a.download = `${sanitizePdfFilename(ebookData.topic)}_playbook.txt`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
 
       toast({
-        title: "Document Exported!",
-        description: "Your ebook content has been exported. Import this file into Google Docs for further editing.",
+        title: "Document Exported",
+        description: "Your playbook text file is ready to import into Google Docs.",
       });
-    } catch (error) {
+    } catch {
       toast({
         title: "Export Failed",
         description: "Failed to export document. Please try again.",
@@ -151,77 +173,151 @@ Ready for Amazon KDP and other publishing platforms.
     }
   };
 
+  const handleSaveToDigitalStore = async (targetStatus: DigitalProductStatus) => {
+    if (!isAdmin) {
+      sonnerToast.error('Only administrators can publish playbooks to the Digital Products Store.');
+      return;
+    }
+
+    const numericPrice = Number(storePrice);
+    if (!storeTitle.trim()) {
+      sonnerToast.error('Enter a product title for the storefront.');
+      return;
+    }
+    if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+      sonnerToast.error('Enter a valid price in Nigerian Naira (₦).');
+      return;
+    }
+
+    setPublishing(true);
+    try {
+      const pdfBytes = buildPdfBuffer();
+      const uploadRes = await uploadPrivateDigitalPdf(
+        `${sanitizePdfFilename(storeTitle)}.pdf`,
+        pdfBytes
+      );
+
+      if (!uploadRes.success || !uploadRes.file_ref) {
+        sonnerToast.error(uploadRes.error || 'Could not upload playbook PDF to private store storage.');
+        return;
+      }
+
+      const highlights = storeHighlights
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const saveRes = await saveDigitalProduct({
+        title: storeTitle.trim(),
+        description: storeDescription.trim(),
+        long_description: `${storeDescription.trim()}\n\nAuthored by ${ebookData.authorName || 'Goodgift Digital'}.`,
+        whats_included: highlights,
+        category: storeCategory,
+        tags: ['playbook', storeCategory.toLowerCase(), 'pdf'],
+        price: numericPrice,
+        image_url:
+          ebookData.coverImage ||
+          'https://images.unsplash.com/photo-1542744094-24638eff58bb?auto=format&fit=crop&w=1200&q=80',
+        storage_type: 'uploaded_pdf',
+        digital_access_url: uploadRes.file_ref,
+        file_name: uploadRes.file_name,
+        file_size_bytes: uploadRes.file_size_bytes,
+        access_instructions: 'Open or download your PDF playbook directly from My Purchased Products.',
+        payment_methods: paymentMethods,
+        status: targetStatus,
+        is_active: targetStatus === 'published',
+      });
+
+      if (!saveRes.success) {
+        sonnerToast.error(saveRes.error || 'Failed to create store listing.');
+        return;
+      }
+
+      setPublishedSuccess({ status: targetStatus, title: storeTitle.trim() });
+      sonnerToast.success(
+        targetStatus === 'published'
+          ? 'Playbook PDF published to GGD Digital Products Store!'
+          : 'Playbook PDF saved as Draft in Digital Products Store!'
+      );
+      onPublishedToStore?.(targetStatus);
+    } catch (err: any) {
+      sonnerToast.error(err?.message || 'Error publishing playbook to store');
+    } finally {
+      setPublishing(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="text-center">
-        <h3 className="text-xl font-semibold mb-2">Export Your Ebook</h3>
-        <p className="text-gray-600">Choose your preferred format and download your Amazon KDP-ready ebook</p>
+        <h3 className="text-xl font-semibold mb-2">Export Your Playbook</h3>
+        <p className="text-muted-foreground text-sm">
+          Download a genuine multi-page PDF playbook or export for Google Docs.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <Card className="border-2 border-purple-200 hover:border-purple-400 transition-colors">
+        <Card className="border-2 border-orange-200 dark:border-orange-900/40 hover:border-orange-400 transition-colors">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-purple-700">
+            <CardTitle className="flex items-center gap-2 text-orange-600 dark:text-orange-400">
               <FileText className="h-6 w-6" />
-              PDF Format
+              Authentic PDF Format
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <p className="text-sm text-gray-600">
-              Perfect for Amazon KDP, print-ready format with professional layout including cover and author page.
+            <p className="text-sm text-muted-foreground">
+              Clean multi-page PDF ready for digital distribution and private download delivery.
             </p>
-            <ul className="text-xs text-gray-500 space-y-1">
-              <li>• Amazon KDP ready</li>
-              <li>• Professional formatting</li>
-              <li>• Print-ready quality</li>
-              <li>• Includes cover & author page</li>
+            <ul className="text-xs text-muted-foreground space-y-1">
+              <li>Real binary PDF document (.pdf)</li>
+              <li>Paginated chapters &amp; author attribution</li>
+              <li>Ready for GGD Digital Products Store</li>
             </ul>
-            <Button 
+            <Button
               onClick={generatePDF}
               disabled={isExporting}
-              className="w-full bg-purple-600 hover:bg-purple-700"
+              className="w-full bg-[#E67E22] hover:bg-[#cf6e19] text-white"
             >
               {isExporting ? (
                 <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Generating PDF...
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
                   <Download className="h-4 w-4" />
-                  Export as PDF
+                  Download PDF Playbook
                 </div>
               )}
             </Button>
           </CardContent>
         </Card>
 
-        <Card className="border-2 border-blue-200 hover:border-blue-400 transition-colors">
+        <Card className="border-2 border-border hover:border-foreground/30 transition-colors">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-blue-700">
+            <CardTitle className="flex items-center gap-2 text-foreground">
               <File className="h-6 w-6" />
-              Google Docs Format
+              Google Docs Text Export
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <p className="text-sm text-gray-600">
-              Export as text document for easy editing in Google Docs, perfect for collaborative editing and revisions.
+            <p className="text-sm text-muted-foreground">
+              Export formatted manuscript text for further editing in Google Docs.
             </p>
-            <ul className="text-xs text-gray-500 space-y-1">
-              <li>• Easy to edit</li>
-              <li>• Collaborative editing</li>
-              <li>• Google Docs compatible</li>
-              <li>• Text-based format</li>
+            <ul className="text-xs text-muted-foreground space-y-1">
+              <li>Easy to edit and revise</li>
+              <li>Compatible with Google Docs &amp; Word</li>
+              <li>Full generated chapter content</li>
             </ul>
-            <Button 
+            <Button
               onClick={generateGoogleDocs}
               disabled={isExporting}
               variant="outline"
-              className="w-full border-blue-300 text-blue-700 hover:bg-blue-50"
+              className="w-full"
             >
               {isExporting ? (
                 <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 border-2 border-blue-700 border-t-transparent rounded-full animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Generating Document...
                 </div>
               ) : (
@@ -235,34 +331,165 @@ Ready for Amazon KDP and other publishing platforms.
         </Card>
       </div>
 
-      <Card className="bg-green-50 border-green-200">
-        <CardContent className="p-4">
-          <h4 className="font-semibold text-green-800 mb-2">🎉 Your Ebook is Ready!</h4>
-          <div className="text-sm text-green-700 space-y-2">
-            <p><strong>What's included:</strong></p>
-            <ul className="list-disc list-inside space-y-1 ml-4">
-              <li>Professional cover design with your uploaded image</li>
-              <li>Author page with your photo and bio</li>
-              <li>{ebookData.pages} pages of generated content</li>
-              <li>Table of contents and chapter structure</li>
-              <li>{ebookData.pageImages.length} additional page images</li>
-              <li>Amazon KDP-ready formatting</li>
-            </ul>
-          </div>
-        </CardContent>
-      </Card>
+      {/* ADMIN-ONLY STORE PUBLISHING BRIDGE */}
+      {isAdmin && (
+        <Card className="border-2 border-orange-500/40 bg-orange-500/5 rounded-2xl">
+          <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-orange-600 flex items-center gap-1.5">
+                <ShieldCheck className="h-4 w-4" /> Admin Digital Store Publisher
+              </p>
+              <h4 className="font-bold text-base text-foreground">
+                Send Playbook directly to GGD Digital Products Store
+              </h4>
+              <p className="text-xs text-muted-foreground">
+                Set your Naira price, category, and save as Draft or Publish immediately with secure private PDF storage.
+              </p>
+            </div>
+            <Button
+              onClick={() => {
+                setPublishedSuccess(null);
+                setPublishOpen(true);
+              }}
+              className="bg-[#E67E22] hover:bg-[#cf6e19] text-white font-bold rounded-xl shrink-0 h-11 px-5"
+            >
+              <Store className="h-4 w-4 mr-2" />
+              Save / Publish to Digital Store
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="flex gap-4">
         <Button variant="outline" onClick={onBack} className="flex-1">
           Back to Preview
         </Button>
-        <Button 
-          onClick={() => window.location.reload()} 
-          className="flex-1 bg-green-600 hover:bg-green-700"
-        >
-          Create New Ebook
-        </Button>
       </div>
+
+      {/* Admin Store Listing Modal */}
+      {isAdmin && (
+        <Dialog open={publishOpen} onOpenChange={setPublishOpen}>
+          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl">
+            <DialogHeader className="text-left">
+              <DialogTitle className="font-black text-lg">
+                Publish AI Playbook to Digital Products Store
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                Playbooks are stored privately and never published automatically without your confirmation.
+              </DialogDescription>
+            </DialogHeader>
+
+            {publishedSuccess ? (
+              <div className="py-6 text-center space-y-3">
+                <CheckCircle2 className="h-11 w-11 text-emerald-600 mx-auto" />
+                <h4 className="font-bold text-base">
+                  {publishedSuccess.status === 'published'
+                    ? 'Published to GGD Digital Products Store'
+                    : 'Saved to Digital Products Store as Draft'}
+                </h4>
+                <p className="text-xs text-muted-foreground">
+                  "{publishedSuccess.title}" PDF has been uploaded to private server storage.
+                </p>
+                <Button onClick={() => setPublishOpen(false)} className="w-full h-11 bg-[#E67E22] hover:bg-[#cf6e19] text-white font-bold rounded-xl">
+                  Done
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-4 pt-2">
+                <div>
+                  <label className="text-xs font-bold block mb-1">Storefront Title *</label>
+                  <Input
+                    value={storeTitle}
+                    onChange={(e) => setStoreTitle(e.target.value)}
+                    placeholder="Playbook Title"
+                    className="rounded-xl text-sm"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold block mb-1">Price (₦ Naira) *</label>
+                    <Input
+                      type="number"
+                      min="0"
+                      value={storePrice}
+                      onChange={(e) => setStorePrice(e.target.value)}
+                      className="rounded-xl text-sm font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold block mb-1">Category</label>
+                    <select
+                      value={storeCategory}
+                      onChange={(e) => setStoreCategory(e.target.value)}
+                      className="w-full h-10 rounded-xl border border-input bg-background px-3 text-sm"
+                    >
+                      {DIGITAL_PRODUCT_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold block mb-1">Short Description</label>
+                  <Textarea
+                    value={storeDescription}
+                    onChange={(e) => setStoreDescription(e.target.value)}
+                    rows={2}
+                    className="rounded-xl text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold block mb-1">What&apos;s Included (one per line)</label>
+                  <Textarea
+                    value={storeHighlights}
+                    onChange={(e) => setStoreHighlights(e.target.value)}
+                    rows={3}
+                    className="rounded-xl text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold block mb-1">Payment Methods</label>
+                  <select
+                    value={paymentMethods}
+                    onChange={(e) => setPaymentMethods(e.target.value as any)}
+                    className="w-full h-10 rounded-xl border border-input bg-background px-3 text-sm"
+                  >
+                    <option value="both">Both (Naira Wallet &amp; Paystack)</option>
+                    <option value="wallet_only">Naira Wallet Only</option>
+                    <option value="paystack_only">Paystack Only</option>
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 pt-2 border-t">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={publishing}
+                    onClick={() => handleSaveToDigitalStore('draft')}
+                    className="h-11 rounded-xl text-xs font-bold"
+                  >
+                    {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save as Draft'}
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={publishing}
+                    onClick={() => handleSaveToDigitalStore('published')}
+                    className="h-11 rounded-xl text-xs font-bold bg-[#E67E22] hover:bg-[#cf6e19] text-white"
+                  >
+                    {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Publish Now'}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 };

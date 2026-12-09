@@ -138,6 +138,8 @@ const App = () => (
                 <Route path="/campaigns" element={<Index initialTab="campaigns" />} />
                 <Route path="/directory" element={<Index initialTab="directory" />} />
                 <Route path="/marketplace" element={<Index initialTab="marketplace" />} />
+                <Route path="/my-purchases" element={<Index initialTab="my-purchases" />} />
+                <Route path="/purchased-products" element={<Index initialTab="my-purchases" />} />
                 <Route path="/favorites" element={<Index initialTab="favorites" />} />
                 <Route path="/my-business" element={<Index initialTab="my-business" />} />
                 <Route path="/business-inside" element={<Index initialTab="business-inside" />} />

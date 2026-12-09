@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Wallet, CreditCard, Send, Coins, TrendingUp, Banknote, ShieldCheck, Smartphone, Zap } from "lucide-react";
+import { Wallet, Send, Coins, TrendingUp, Banknote, ShieldCheck, Smartphone, Store, BookOpen } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import CreditFunding from "@/components/CreditFunding";
 import CreditTransfer from "@/components/CreditTransfer";
@@ -311,6 +312,43 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, onNavigate, isPre
           </div>
         </div>
       </div>
+
+      {onNavigate && (
+        <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl border border-border/80 bg-card">
+          <p className="text-xs text-muted-foreground">
+            Use your Naira Task Wallet to unlock official GGD Digital PDF Playbooks.
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 rounded-xl text-xs font-bold gap-1.5"
+              onClick={() => {
+                if (typeof window !== 'undefined') {
+                  try {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('section', 'digital_products');
+                    window.history.replaceState(null, '', url.toString());
+                  } catch {}
+                }
+                onNavigate('marketplace');
+              }}
+            >
+              <Store className="h-3.5 w-3.5 text-[#E67E22]" />
+              Browse Digital Store
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 rounded-xl text-xs font-bold gap-1.5"
+              onClick={() => onNavigate('my-purchases')}
+            >
+              <BookOpen className="h-3.5 w-3.5 text-emerald-600" />
+              My Purchased Products
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)} className="w-full">
