@@ -11,6 +11,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import AdminAnalytics from "@/components/AdminAnalytics";
 import AdminCampaignFinancials from "@/components/admin/AdminCampaignFinancials";
+import AdminHomepageImageManager from "@/components/admin/AdminHomepageImageManager";
 import SlideManager from "@/components/SlideManager";
 import TaskManager from "@/components/TaskManager";
 import TaskProofReviewList from "@/components/taskproof/TaskProofReviewList";
@@ -99,7 +100,8 @@ const navGroups: NavGroup[] = [
       { id: 'tasks', icon: ClipboardList, label: 'Task Manager', sublabel: 'Daily tasks, types & categories', color: 'text-white', gradient: 'from-green-500 to-emerald-600' },
       { id: 'task-proofs', icon: ClipboardList, label: 'Task Proofs', sublabel: 'Review credit task proofs', color: 'text-white', gradient: 'from-green-500 to-emerald-600' },
       { id: 'task-withdrawals', icon: Wallet, label: 'Task Withdrawals', sublabel: 'Daily credit cashouts · Fri/Sat payouts', color: 'text-white', gradient: 'from-[#e67e22] to-orange-600' },
-      { id: 'slides', icon: Image, label: 'Slide Manager', sublabel: 'Homepage hero banners', color: 'text-white', gradient: 'from-violet-500 to-purple-600' },
+      { id: 'homepage-images', icon: Image, label: 'Homepage Image Manager', sublabel: 'Hero, sections & CTA visuals', color: 'text-white', gradient: 'from-[#e67e22] via-amber-500 to-red-600' },
+      { id: 'slides', icon: Image, label: 'Slide Manager', sublabel: 'Dashboard carousel slides', color: 'text-white', gradient: 'from-violet-500 to-purple-600' },
     ]
   },
   {
@@ -436,6 +438,7 @@ const AdminPage = () => {
             initialTab={featureProps.featureTab}
           />
         );
+      case 'homepage-images': return <AdminHomepageImageManager />;
       case 'slides': return <SlideManager />;
       case 'tasks': return <TaskManager />;
       case 'task-proofs':

@@ -14,26 +14,12 @@ import GlobalSearchBar from "@/components/GlobalSearchBar";
 import MarketingAppsMarketplace from "@/components/MarketingAppsMarketplace";
 import AdNetworkFAQ from "@/components/AdNetworkFAQ";
 import ggdLogo from '@/assets/ggd-logo.png';
-import businessImg from '@/assets/landing-business.jpg';
 import { supabase } from "@/integrations/supabase/client";
 import { getActiveContactCampaigns } from "@/services/contactGainService";
 import { useFeatureToggles } from "@/hooks/useFeatureToggles";
 import AdminChatWidget from "@/components/AdminChatWidget";
-
-// Commercial photography assets generated for Landing Page
-import heroImg from '@/assets/images/landing_hero_wa_1793015067993.jpg';
-import howItWorks1Img from '@/assets/images/how_it_works_1_1793015068731.jpg';
-import howItWorks2Img from '@/assets/images/how_it_works_2_1793015068756.jpg';
-import howItWorks3Img from '@/assets/images/how_it_works_3_1793015068688.jpg';
-import howItWorks4Img from '@/assets/images/how_it_works_4_1793015086090.jpg';
-import stateTargetingImg from '@/assets/images/landing_state_map_1793015085850.jpg';
-import promoterTeamImg from '@/assets/images/landing_promoter_team_1793015086506.jpg';
-import ctaBannerImg from '@/assets/images/landing_cta_photo_1793015086490.jpg';
-import growthFlyerImg from '@/assets/images/flyer_guide_growth_1789298441003.jpg';
-import tasksFlyerImg from '@/assets/images/flyer_guide_tasks_1789298456727.jpg';
-import bannerAdsFlyerImg from '@/assets/images/flyer_guide_bannerads_1789298482554.jpg';
-import syndicateFlyerImg from '@/assets/images/flyer_guide_syndicate_1789298469399.jpg';
-import viralGrowthImg from '@/assets/images/viral_growth_banner_1786110948420.jpg';
+import { useHomepageImages } from "@/hooks/useHomepageImages";
+import { HomepageSectionImage } from "@/components/HomepageSectionImage";
 
 interface LandingPageProps {
   onGetStarted: () => void;
@@ -188,6 +174,22 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
 
   const { isEnabled } = useFeatureToggles();
   const allowNonWhatsapp = isEnabled('syndicate_non_whatsapp_channels');
+  const { getImage } = useHomepageImages();
+
+  const heroImage = getImage('hero');
+  const forBusinessesImage = getImage('for_businesses');
+  const forPeopleImage = getImage('for_people');
+  const howItWorksImage = getImage('how_it_works');
+  const howItWorks2Image = getImage('how_it_works_2');
+  const howItWorks3Image = getImage('how_it_works_3');
+  const howItWorks4Image = getImage('how_it_works_4');
+  const stateTargetingImage = getImage('state_targeting');
+  const promoterNetworkImage = getImage('promoter_network');
+  const finalCtaImage = getImage('final_cta');
+  const featureCommunityImage = getImage('feature_community');
+  const featureBannerAdsImage = getImage('feature_banner_ads');
+  const featureWalletImage = getImage('feature_wallet');
+  const featureMarketplaceImage = getImage('feature_marketplace');
 
   const navItems = whatsappPositioning
     ? [
@@ -489,9 +491,12 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
             <div className="lg:col-span-5 relative group">
               <div className="absolute -inset-3 bg-[#e67e22]/20 rounded-3xl blur-3xl opacity-80 group-hover:opacity-100 transition duration-500 pointer-events-none" />
               <div className="relative rounded-2xl overflow-hidden border border-[#3f3f3f] bg-[#1e1e1e] shadow-2xl">
-                <img
-                  src={heroImg}
-                  alt="Nigerian small-business owner managing WhatsApp campaign"
+                <HomepageSectionImage
+                  src={heroImage.src}
+                  fallbackSrc={heroImage.fallbackSrc}
+                  alt={heroImage.alt}
+                  width={1200}
+                  height={900}
                   className="w-full h-[320px] sm:h-[400px] object-cover object-center group-hover:scale-[1.02] transition-transform duration-700"
                   loading="eager"
                 />
@@ -727,45 +732,48 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 {
                   title: "Community & Social Feed",
                   desc: "Connect with local entrepreneurs, share business updates, build brand loyalty, and engage in community discussions.",
-                  img: growthFlyerImg,
+                  media: featureCommunityImage,
                   badge: "Community"
                 },
                 {
                   title: "Credit Tasks & Earning",
                   desc: "Complete social shares, video views, and daily tasks to earn GGG credits redeemable for real value, ECO rewards, and free advertising for your business.",
-                  img: tasksFlyerImg,
+                  media: forPeopleImage,
                   badge: "Tasks"
                 },
                 {
                   title: "Banner Ads & Visibility",
                   desc: "Promote your business through banner advertising placements across GGD and supported partner sites.",
-                  img: bannerAdsFlyerImg,
+                  media: featureBannerAdsImage,
                   badge: "Ads"
                 },
                 {
                   title: "Wallet & Cash Rewards",
                   desc: "Manage Naira cash balances, earnings from syndicate campaigns, and instant airtime redemptions seamlessly.",
-                  img: syndicateFlyerImg,
+                  media: featureWalletImage,
                   badge: "Wallet"
                 },
                 {
                   title: "Marketing Apps Marketplace",
                   desc: "Access admin-curated marketing apps, AI tools, and growth engines designed to scale Nigerian businesses.",
-                  img: viralGrowthImg,
+                  media: featureMarketplaceImage,
                   badge: "Marketplace"
                 },
                 {
                   title: "Syndicate Promoter Network",
                   desc: "Work with verified promoters to introduce your business to audiences through supported social and messaging channels.",
-                  img: promoterTeamImg,
+                  media: promoterNetworkImage,
                   badge: "Syndicate"
                 }
               ].map((card, idx) => (
                 <Card key={idx} className="bg-[#1c1c1c] border-[#333] overflow-hidden hover:border-[#e67e22]/50 transition-all duration-300 group hover:-translate-y-1.5 shadow-lg flex flex-col">
                   <div className="relative h-44 w-full overflow-hidden bg-[#121212]">
-                    <img 
-                      src={card.img} 
-                      alt={card.title} 
+                    <HomepageSectionImage
+                      src={card.media.src}
+                      fallbackSrc={card.media.fallbackSrc}
+                      alt={card.title}
+                      width={960}
+                      height={540}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       loading="lazy"
                     />
@@ -841,43 +849,42 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
         {howItWorksTab === 'business' ? (
           <div className="space-y-10">
             {whatsappPositioning ? (
-              /* 4 Responsive Step Cards with Generated Commercial Photographs */
+              /* 4 Responsive Step Cards with Commercial Photography */
               <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto">
                 {[
                   {
                     step: "01",
                     title: "Choose Your Campaign",
                     desc: "Select WhatsApp Status, groups or channels, choose your target states, and specify campaign requirements.",
-                    img: howItWorks1Img,
-                    alt: "Nigerian business owner selecting campaign on laptop and phone"
+                    media: howItWorksImage,
                   },
                   {
                     step: "02",
                     title: "Our Team Promotes Your Business",
                     desc: "Managed promoters receive your flyer and approved text, sharing them directly with active local audiences.",
-                    img: howItWorks2Img,
-                    alt: "Nigerian promoter posting business flyer to WhatsApp status"
+                    media: howItWorks2Image,
                   },
                   {
                     step: "03",
                     title: "We Verify Delivery",
                     desc: "Submitted campaign evidence and screenshot proof are audited according to our strict verification system.",
-                    img: howItWorks3Img,
-                    alt: "Digital campaign reviewer verifying screenshot evidence"
+                    media: howItWorks3Image,
                   },
                   {
                     step: "04",
                     title: "Review Your Report",
                     desc: "Access verified view counts, screenshot evidence, and campaign analytics as customers message your business.",
-                    img: howItWorks4Img,
-                    alt: "Nigerian store owner reviewing campaign analytics report"
+                    media: howItWorks4Image,
                   }
                 ].map((card, i) => (
                   <Card key={i} className="bg-[#202020] border-[#333] overflow-hidden hover:border-[#e67e22]/50 transition-all duration-300 group hover:-translate-y-1.5 flex flex-col shadow-xl">
                     <div className="relative h-48 w-full overflow-hidden bg-[#121212]">
-                      <img
-                        src={card.img}
-                        alt={card.alt}
+                      <HomepageSectionImage
+                        src={card.media.src}
+                        fallbackSrc={card.media.fallbackSrc}
+                        alt={card.media.alt}
+                        width={960}
+                        height={540}
                         className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                         loading="lazy"
                       />
@@ -895,6 +902,20 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 ))}
               </div>
             ) : (
+              <div className="space-y-8 max-w-6xl mx-auto">
+                {howItWorksImage.isCustomPublished && (
+                  <div className="max-w-4xl mx-auto rounded-2xl overflow-hidden border border-[#333] bg-[#141414] shadow-xl">
+                    <HomepageSectionImage
+                      src={howItWorksImage.src}
+                      fallbackSrc={howItWorksImage.fallbackSrc}
+                      alt={howItWorksImage.alt}
+                      width={1280}
+                      height={720}
+                      className="w-full aspect-[16/7] object-cover object-center"
+                      loading="lazy"
+                    />
+                  </div>
+                )}
               <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto">
                 {[
                   {
@@ -933,6 +954,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                     <p className="text-gray-400 text-xs leading-relaxed">{s.desc}</p>
                   </div>
                 ))}
+              </div>
               </div>
             )}
 
@@ -1040,8 +1062,8 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
         )}
       </div>
 
-      {/* State Targeting & Managed Promoter Team Section (when WhatsApp Positioning is ON) */}
-      {whatsappPositioning && (
+      {/* State Targeting & Managed Promoter Team Section */}
+      {(whatsappPositioning || stateTargetingImage.isCustomPublished) && (
         <div id="targeting" className="container mx-auto px-4 py-16 md:py-20 space-y-12">
           {/* Card 1: State Targeting */}
           <div className="bg-gradient-to-br from-[#1c1a24] via-[#1f1a29] to-[#15121e] border border-[#382f4d] rounded-3xl p-6 md:p-10 max-w-6xl mx-auto overflow-hidden shadow-2xl">
@@ -1073,9 +1095,12 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
               </div>
               <div className="lg:col-span-6">
                 <div className="rounded-2xl overflow-hidden border border-purple-500/30 shadow-xl">
-                  <img 
-                    src={stateTargetingImg} 
-                    alt="Nigerian business owner planning regional campaign by state" 
+                  <HomepageSectionImage
+                    src={stateTargetingImage.src}
+                    fallbackSrc={stateTargetingImage.fallbackSrc}
+                    alt={stateTargetingImage.alt}
+                    width={1200}
+                    height={675}
                     className="w-full h-[260px] sm:h-[320px] object-cover object-center"
                     loading="lazy"
                   />
@@ -1085,13 +1110,17 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
           </div>
 
           {/* Card 2: Managed Promoter Team */}
+          {whatsappPositioning && (
           <div className="bg-gradient-to-br from-[#1c221a] via-[#1a251b] to-[#121c13] border border-[#2e402f] rounded-3xl p-6 md:p-10 max-w-6xl mx-auto overflow-hidden shadow-2xl">
             <div className="grid lg:grid-cols-12 gap-8 items-center">
               <div className="lg:col-span-6 order-2 lg:order-1">
                 <div className="rounded-2xl overflow-hidden border border-emerald-500/30 shadow-xl">
-                  <img 
-                    src={promoterTeamImg} 
-                    alt="Vetted team of Nigerian marketing promoters collaborating" 
+                  <HomepageSectionImage
+                    src={promoterNetworkImage.src}
+                    fallbackSrc={promoterNetworkImage.fallbackSrc}
+                    alt={promoterNetworkImage.alt}
+                    width={1200}
+                    height={675}
                     className="w-full h-[260px] sm:h-[320px] object-cover object-center"
                     loading="lazy"
                   />
@@ -1124,6 +1153,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
               </div>
             </div>
           </div>
+          )}
         </div>
       )}
 
@@ -1162,8 +1192,15 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
 
               <div className="relative mx-auto w-full max-w-md group">
                 <div className="absolute -inset-2 bg-gradient-to-r from-blue-500/30 to-orange-500/30 blur-2xl rounded-2xl animate-pulse" />
-                <img src={businessImg} alt="Grow your business on GGD" loading="lazy" width={1024} height={768}
-                  className="relative rounded-2xl shadow-2xl shadow-blue-500/20 hover:scale-[1.02] transition-transform duration-500" />
+                <HomepageSectionImage
+                  src={forBusinessesImage.src}
+                  fallbackSrc={forBusinessesImage.fallbackSrc}
+                  alt={forBusinessesImage.alt}
+                  loading="lazy"
+                  width={1024}
+                  height={768}
+                  className="relative w-full aspect-[4/3] object-cover rounded-2xl shadow-2xl shadow-blue-500/20 hover:scale-[1.02] transition-transform duration-500"
+                />
               </div>
 
               <div className="grid sm:grid-cols-2 gap-4 pt-2">
@@ -1234,6 +1271,20 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 : 'Partner with verified Syndicate promoters to amplify your message across targeted WhatsApp audiences with proof of delivery.'}
             </p>
           </div>
+
+          {forPeopleImage.isCustomPublished && (
+            <div className="max-w-5xl mx-auto mb-8 rounded-2xl overflow-hidden border border-emerald-500/30 bg-[#141414] shadow-xl">
+              <HomepageSectionImage
+                src={forPeopleImage.src}
+                fallbackSrc={forPeopleImage.fallbackSrc}
+                alt={forPeopleImage.alt}
+                width={1280}
+                height={720}
+                loading="lazy"
+                className="w-full aspect-[16/7] object-cover object-center"
+              />
+            </div>
+          )}
 
           <div className={`gap-6 ${isEnabled('credit_tasks') ? 'grid md:grid-cols-2 max-w-5xl mx-auto' : 'max-w-2xl mx-auto flex justify-center'}`}>
             {/* Credit Tasks Card */}
@@ -1468,9 +1519,12 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
         <div className="relative rounded-3xl overflow-hidden border border-[#e67e22]/40 shadow-2xl">
           {/* Background Commercial Photography */}
           <div className="absolute inset-0 z-0">
-            <img 
-              src={ctaBannerImg} 
-              alt="Successful Nigerian business owner with smartphone" 
+            <HomepageSectionImage
+              src={finalCtaImage.src}
+              fallbackSrc={finalCtaImage.fallbackSrc}
+              alt={finalCtaImage.alt}
+              width={1600}
+              height={680}
               className="w-full h-full object-cover object-center"
               loading="lazy"
             />

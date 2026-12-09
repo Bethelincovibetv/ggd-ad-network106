@@ -203,6 +203,16 @@ const STATIC_ADMIN_ENTRIES: SearchEntry[] = [
     color: 'from-[#e67e22] to-orange-600'
   },
   {
+    id: 'homepage-image-manager',
+    sectionId: 'homepage-images',
+    title: 'Homepage Image Manager',
+    category: 'ADVERTISING & CAMPAIGNS',
+    description: 'Upload, replace, preview, publish, and revert live landing page section images',
+    keywords: ['homepage', 'landing page', 'images', 'hero image', 'for businesses', 'state targeting', 'cta', 'media'],
+    icon: Image,
+    color: 'from-[#e67e22] to-amber-600'
+  },
+  {
     id: 'slide-manager',
     sectionId: 'slides',
     title: 'Slide Manager (Hero Banners)',
