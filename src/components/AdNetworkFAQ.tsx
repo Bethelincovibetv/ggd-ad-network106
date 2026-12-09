@@ -256,24 +256,24 @@ export const AdNetworkFAQ: React.FC<AdNetworkFAQProps> = ({
   return (
     <section
       id={id}
-      className={`py-16 md:py-24 transition-colors ${
-        isDark ? 'bg-[#0f0c14] text-white' : 'bg-slate-50 text-slate-900'
+      className={`py-14 sm:py-20 transition-colors ${
+        isDark ? 'bg-[#111114] text-white border-t border-white/[0.07]' : 'bg-slate-50 text-slate-900'
       } ${className}`}
     >
-      <div className="container mx-auto px-4 max-w-5xl">
+      <div className="container mx-auto px-4 sm:px-6 max-w-4xl">
         {/* Header Section */}
-        <div className="text-center space-y-3 mb-10 md:mb-14">
+        <div className="text-center space-y-3 mb-9 sm:mb-12">
           {badge && (
-            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-bold tracking-wide uppercase bg-orange-500/10 text-orange-500 border border-orange-500/20">
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold tracking-[0.16em] uppercase text-[#e67e22]">
               <HelpCircle className="h-3.5 w-3.5" />
-              {badge}
-            </div>
+              <span>{badge}</span>
+            </p>
           )}
-          <h2 className="text-3xl md:text-4xl lg:text-5xl font-black tracking-tight">
+          <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight [text-wrap:balance]">
             {title}
           </h2>
           {activeSubtitle && (
-            <p className={`max-w-2xl mx-auto text-sm md:text-base leading-relaxed ${
+            <p className={`max-w-2xl mx-auto text-sm sm:text-base leading-relaxed ${
               isDark ? 'text-gray-300' : 'text-slate-600'
             }`}>
               {activeSubtitle}
@@ -291,9 +291,9 @@ export const AdNetworkFAQ: React.FC<AdNetworkFAQProps> = ({
                 placeholder="Search questions by keyword, topic, or feature..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className={`pl-11 pr-10 h-12 rounded-xl text-sm transition-all ${
+                className={`pl-11 pr-10 h-12 rounded-2xl text-sm transition-all ${
                   isDark
-                    ? 'bg-[#1b1624] border-gray-800 text-white placeholder:text-gray-500 focus:border-orange-500 focus:ring-orange-500/20'
+                    ? 'bg-[#18181d] border-white/[0.1] text-white placeholder:text-gray-400 focus:border-[#e67e22] focus:ring-[#e67e22]/20'
                     : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-orange-500 focus:ring-orange-500/20 shadow-sm'
                 }`}
               />
@@ -301,7 +301,7 @@ export const AdNetworkFAQ: React.FC<AdNetworkFAQProps> = ({
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-gray-400 hover:text-white bg-gray-700/40 hover:bg-gray-700 transition"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-gray-400 hover:text-white bg-white/10 hover:bg-white/15 transition cursor-pointer"
                   aria-label="Clear search"
                 >
                   <X className="h-3.5 w-3.5" />
@@ -311,18 +311,19 @@ export const AdNetworkFAQ: React.FC<AdNetworkFAQProps> = ({
           )}
 
           {/* Category Tabs */}
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
             {categories.map((cat) => {
               const active = selectedCategory === cat;
               return (
                 <button
                   key={cat}
+                  type="button"
                   onClick={() => setSelectedCategory(cat)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  className={`inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                     active
-                      ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-md shadow-orange-500/20 scale-105'
+                      ? 'bg-[#e67e22] text-white shadow-md shadow-[#e67e22]/20'
                       : isDark
-                      ? 'bg-[#1b1624] text-gray-400 hover:text-white hover:bg-[#261f33] border border-gray-800/80'
+                      ? 'bg-[#18181d] text-gray-300 hover:text-white hover:bg-[#222228] border border-white/[0.08]'
                       : 'bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 shadow-sm'
                   }`}
                 >
@@ -336,18 +337,19 @@ export const AdNetworkFAQ: React.FC<AdNetworkFAQProps> = ({
 
         {/* Results Counter if filtering */}
         {(searchQuery || selectedCategory !== 'All') && (
-          <div className="flex items-center justify-between text-xs text-gray-400 mb-4 px-2">
+          <div className="flex items-center justify-between text-xs text-gray-400 mb-4 px-1">
             <span>
-              Showing <strong className="text-orange-400">{filteredItems.length}</strong> {filteredItems.length === 1 ? 'question' : 'questions'}
+              Showing <strong className="text-[#f39c12] tabular-nums">{filteredItems.length}</strong> {filteredItems.length === 1 ? 'question' : 'questions'}
               {searchQuery && ` for "${searchQuery}"`}
             </span>
             {(searchQuery || selectedCategory !== 'All') && (
               <button
+                type="button"
                 onClick={() => {
                   setSearchQuery('');
                   setSelectedCategory('All');
                 }}
-                className="text-orange-400 hover:underline font-semibold"
+                className="text-[#f39c12] hover:underline font-semibold cursor-pointer"
               >
                 Reset filters
               </button>
@@ -357,19 +359,19 @@ export const AdNetworkFAQ: React.FC<AdNetworkFAQProps> = ({
 
         {/* Accordion List */}
         {filteredItems.length === 0 ? (
-          <div className={`text-center py-12 px-4 rounded-2xl border ${
-            isDark ? 'bg-[#171220] border-gray-800 text-gray-400' : 'bg-white border-slate-200 text-slate-500'
+          <div className={`text-center py-12 px-5 rounded-2xl border ${
+            isDark ? 'bg-[#18181d] border-white/[0.08] text-gray-400' : 'bg-white border-slate-200 text-slate-500'
           }`}>
-            <QuestionIcon className="h-10 w-10 mx-auto text-orange-400 mb-3 opacity-80" />
+            <QuestionIcon className="h-10 w-10 mx-auto text-[#e67e22] mb-3 opacity-85" />
             <h4 className="font-bold text-base text-foreground mb-1">No matching questions found</h4>
-            <p className="text-xs max-w-md mx-auto">
+            <p className="text-xs sm:text-sm max-w-md mx-auto leading-relaxed">
               We couldn't find an answer matching your search. Try different keywords or reach out directly to our support team.
             </p>
             {onContactSupport && (
               <Button
                 onClick={onContactSupport}
                 size="sm"
-                className="mt-4 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-xl"
+                className="mt-5 h-10 px-5 bg-[#e67e22] hover:bg-[#d35400] text-white font-bold rounded-xl cursor-pointer"
               >
                 <MessageCircle className="h-4 w-4 mr-1.5" /> Contact Support Team
               </Button>
@@ -388,41 +390,36 @@ export const AdNetworkFAQ: React.FC<AdNetworkFAQProps> = ({
                 value={item.id}
                 className={`rounded-2xl border transition-all duration-200 overflow-hidden ${
                   isDark
-                    ? 'bg-gradient-to-b from-[#1b1527] to-[#140e1f] border-gray-800/80 hover:border-orange-500/40 data-[state=open]:border-orange-500/60 data-[state=open]:shadow-lg data-[state=open]:shadow-orange-500/5'
+                    ? 'bg-[#18181d] border-white/[0.08] hover:border-[#e67e22]/40 data-[state=open]:border-[#e67e22]/55 data-[state=open]:bg-[#1c1c22]'
                     : 'bg-white border-slate-200/90 hover:border-orange-400/50 data-[state=open]:border-orange-500 shadow-sm'
                 }`}
               >
-                <AccordionTrigger className="px-5 py-4.5 hover:no-underline text-left text-sm md:text-base font-bold group">
-                  <div className="flex items-start md:items-center gap-3 pr-4 flex-1">
-                    <span className={`p-1.5 rounded-lg flex-shrink-0 mt-0.5 md:mt-0 ${
-                      isDark ? 'bg-orange-500/10 text-orange-400 group-hover:bg-orange-500/20' : 'bg-orange-50 text-orange-600'
+                <AccordionTrigger className="px-4 sm:px-6 py-4 sm:py-5 hover:no-underline text-left text-sm sm:text-base font-bold group">
+                  <div className="flex items-start sm:items-center gap-3 pr-3 flex-1">
+                    <span className={`p-2 rounded-xl flex-shrink-0 mt-0.5 sm:mt-0 ${
+                      isDark ? 'bg-[#e67e22]/15 text-[#f39c12]' : 'bg-orange-50 text-orange-600'
                     }`}>
                       {CATEGORY_ICONS[item.category] || <HelpCircle className="h-4 w-4" />}
                     </span>
-                    <span className="flex-1 group-hover:text-orange-400 transition-colors">
+                    <span className="flex-1 leading-snug group-hover:text-[#f39c12] transition-colors">
                       {item.question}
                     </span>
                     {item.featured && (
-                      <span className="hidden sm:inline-flex items-center text-[10px] font-bold tracking-wide uppercase px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 flex-shrink-0">
+                      <span className="hidden sm:inline-flex items-center text-[11px] font-semibold text-[#f39c12] flex-shrink-0">
                         Popular
                       </span>
                     )}
                   </div>
                 </AccordionTrigger>
-                <AccordionContent className="px-5 pb-5 pt-1 text-xs md:text-sm leading-relaxed text-gray-300">
-                  <div className={`p-4 rounded-xl border ${
-                    isDark ? 'bg-[#0f0a17]/70 border-gray-800/60 text-gray-300' : 'bg-slate-50 border-slate-100 text-slate-700'
+                <AccordionContent className="px-4 sm:px-6 pb-5 pt-0 text-sm leading-relaxed">
+                  <div className={`pt-3 border-t ${
+                    isDark ? 'border-white/[0.07] text-gray-300' : 'border-slate-100 text-slate-700'
                   }`}>
-                    <p className="whitespace-pre-line">{item.answer}</p>
+                    <p className="whitespace-pre-line leading-relaxed">{item.answer}</p>
                     {item.tags && item.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 mt-3 pt-3 border-t border-gray-800/50">
+                      <div className="flex flex-wrap gap-x-3 gap-y-1 mt-3 text-[11px] text-gray-400">
                         {item.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className={`text-[10px] px-2 py-0.5 rounded-md font-medium ${
-                              isDark ? 'bg-gray-800/80 text-gray-400' : 'bg-slate-200 text-slate-600'
-                            }`}
-                          >
+                          <span key={tag} className="font-medium">
                             #{tag}
                           </span>
                         ))}
@@ -437,30 +434,30 @@ export const AdNetworkFAQ: React.FC<AdNetworkFAQProps> = ({
 
         {/* Still Have Questions CTA */}
         {showContactCta && (
-          <div className={`mt-12 p-6 md:p-8 rounded-2xl border text-center relative overflow-hidden ${
+          <div className={`mt-10 sm:mt-12 p-6 sm:p-8 rounded-3xl border text-center relative overflow-hidden ${
             isDark
-              ? 'bg-gradient-to-r from-[#1d142b] via-[#241738] to-[#1b1228] border-orange-500/20'
+              ? 'bg-[#18181d] border-white/[0.09]'
               : 'bg-gradient-to-r from-orange-50 via-amber-50 to-orange-50 border-orange-200'
           }`}>
-            <div className="max-w-xl mx-auto space-y-3 relative z-10">
-              <div className="inline-flex items-center justify-center h-10 w-10 rounded-xl bg-orange-500/20 text-orange-400 mx-auto">
+            <div className="max-w-xl mx-auto space-y-3.5 relative z-10">
+              <div className="inline-flex items-center justify-center h-11 w-11 rounded-2xl bg-[#e67e22]/15 text-[#f39c12] mx-auto">
                 <MessageCircle className="h-5 w-5" />
               </div>
-              <h3 className="text-lg md:text-xl font-black">
+              <h3 className="text-lg sm:text-xl font-extrabold">
                 Still have questions or need personalized guidance?
               </h3>
-              <p className={`text-xs md:text-sm leading-relaxed ${
+              <p className={`text-sm leading-relaxed ${
                 isDark ? 'text-gray-300' : 'text-slate-600'
               }`}>
                 Our support specialists and community managers are available 24/7 on WhatsApp and Live Chat to assist with onboarding, campaign setup, and payouts.
               </p>
-              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
                 {onGetStarted && (
                   <Button
                     onClick={onGetStarted}
-                    className="bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-bold rounded-xl px-5 h-10 text-xs shadow-lg shadow-orange-500/20"
+                    className="w-full sm:w-auto min-h-[44px] bg-[#e67e22] hover:bg-[#d35400] text-white font-bold rounded-xl px-6 text-sm shadow-lg shadow-[#e67e22]/20 cursor-pointer"
                   >
-                    Get Started Free <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
+                    Get Started Free <ArrowRight className="h-4 w-4 ml-1.5" />
                   </Button>
                 )}
                 <Button
@@ -472,13 +469,13 @@ export const AdNetworkFAQ: React.FC<AdNetworkFAQProps> = ({
                       window.open('https://wa.me/2348131107416?text=' + encodeURIComponent('Hello GGD Ad Network Team, I have a question about the platform.'), '_blank');
                     }
                   }}
-                  className={`font-bold rounded-xl px-5 h-10 text-xs border ${
+                  className={`w-full sm:w-auto min-h-[44px] font-semibold rounded-xl px-6 text-sm border cursor-pointer ${
                     isDark
-                      ? 'border-gray-700 bg-[#160f21] hover:bg-[#201630] text-white'
+                      ? 'border-white/[0.15] bg-white/[0.04] hover:bg-white/[0.09] text-white'
                       : 'border-slate-300 bg-white hover:bg-slate-50 text-slate-800'
                   }`}
                 >
-                  <MessageCircle className="h-3.5 w-3.5 mr-1.5 text-emerald-400" />
+                  <MessageCircle className="h-4 w-4 mr-1.5 text-emerald-400" />
                   Chat on WhatsApp
                 </Button>
               </div>

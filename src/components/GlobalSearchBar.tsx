@@ -99,19 +99,24 @@ const GlobalSearchBar: React.FC = () => {
     : 'Search users, businesses, syndicates…';
 
   return (
-    <div ref={ref} className="relative w-full max-w-md">
+    <div ref={ref} className="relative w-full max-w-xl mx-auto">
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <input
           type="text"
           value={q}
           onChange={e => { setQ(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           placeholder={placeholder}
-          className="w-full h-9 pl-9 pr-9 rounded-full bg-muted/60 border border-border text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+          className="w-full h-11 pl-10 pr-10 rounded-2xl bg-card/90 border border-border/80 text-sm text-foreground placeholder:text-muted-foreground shadow-sm focus:outline-none focus:ring-2 focus:ring-[#e67e22]/40 focus:border-[#e67e22]/60 transition-all"
         />
         {q && (
-          <button onClick={() => { setQ(''); setResults([]); }} className="absolute right-2 top-1/2 -translate-y-1/2 h-6 w-6 rounded-full hover:bg-muted flex items-center justify-center">
+          <button
+            type="button"
+            onClick={() => { setQ(''); setResults([]); }}
+            aria-label="Clear search"
+            className="absolute right-2 top-1/2 -translate-y-1/2 h-7 w-7 rounded-full hover:bg-muted flex items-center justify-center cursor-pointer"
+          >
             <X className="h-3.5 w-3.5 text-muted-foreground" />
           </button>
         )}

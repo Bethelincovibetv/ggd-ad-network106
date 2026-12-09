@@ -282,27 +282,39 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
   ];
 
   return (
-    <div className="min-h-screen bg-[#141414] dark text-foreground antialiased selection:bg-[#e67e22] selection:text-white">
+    <div className="min-h-screen overflow-x-hidden bg-[#111114] dark text-foreground font-['Plus_Jakarta_Sans',system-ui,sans-serif] antialiased selection:bg-[#e67e22] selection:text-white">
       {/* Navigation */}
-      <nav className="sticky top-0 z-50 bg-[#e67e22] shadow-lg border-b border-[#e67e22]/20" aria-label="Main navigation">
-        <div className="container mx-auto px-4 py-3 flex items-center justify-between gap-4">
+      <nav
+        className="sticky top-0 z-50 bg-[#141417]/95 backdrop-blur-xl border-t-2 border-t-[#e67e22] border-b border-white/[0.08] shadow-sm"
+        aria-label="Main navigation"
+      >
+        <div className="container mx-auto px-4 sm:px-6 max-w-6xl h-16 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => scrollTo('home')}
             aria-label="Scroll to top of GGD Ad Network"
-            className="flex items-center gap-2.5 text-left cursor-pointer rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80 group"
+            className="flex items-center gap-2.5 text-left cursor-pointer rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e67e22] group shrink-0"
           >
-            <img src={ggdLogo} alt="GGD Ad Network Logo" className="h-9 w-9 rounded-xl shadow-md border border-white/20 object-contain bg-black/20 p-0.5 group-hover:scale-105 transition-transform" />
-            <span className="font-black text-xl text-white tracking-tight">GGD <span className="text-orange-100 font-medium text-xs ml-1 hidden sm:inline-block">AD NETWORK</span></span>
+            <img
+              src={ggdLogo}
+              alt="GGD Ad Network Logo"
+              className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl shadow-md border border-[#e67e22]/35 object-contain bg-black/40 p-0.5 group-hover:scale-105 transition-transform"
+            />
+            <span className="font-black text-lg sm:text-xl text-white tracking-tight flex items-baseline gap-1.5">
+              <span>GGD</span>
+              <span className="text-[#f39c12] font-bold text-[11px] tracking-wider hidden sm:inline-block">
+                AD NETWORK
+              </span>
+            </span>
           </button>
 
-          <div className="hidden md:flex items-center gap-5">
+          <div className="hidden lg:flex items-center gap-1">
             {navItems.map(item => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => scrollTo(item.id)}
-                className="text-sm text-white/90 hover:text-white font-medium transition-colors cursor-pointer"
+                className="px-3 py-2 rounded-xl text-sm text-gray-300 hover:text-white hover:bg-white/[0.05] font-medium transition-colors cursor-pointer"
               >
                 {item.label}
               </button>
@@ -310,120 +322,129 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
             <button
               type="button"
               onClick={() => navigate('/syndicate-register')}
-              className="text-sm text-amber-100 hover:text-white font-bold transition-colors flex items-center gap-1 cursor-pointer px-2.5 py-1.5 rounded-lg hover:bg-white/10"
+              className="px-3 py-2 rounded-xl text-sm text-[#f39c12] hover:text-white hover:bg-white/[0.05] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
             >
-              <Users className="h-4 w-4 text-amber-200" /> Join Syndicate
+              <Users className="h-4 w-4 text-[#e67e22]" /> Join Syndicate
             </button>
           </div>
 
-          <div className="hidden md:flex items-center gap-2.5">
+          <div className="hidden md:flex items-center gap-2.5 shrink-0">
             <Button
               type="button"
               variant="ghost"
               onClick={onGetStarted}
               aria-label="Sign in to your account"
-              className="text-white hover:bg-white/15 hover:text-white font-semibold px-4 py-2.5 rounded-xl border border-white/25 transition-all cursor-pointer"
+              className="h-10 text-gray-200 hover:bg-white/[0.07] hover:text-white font-semibold px-4 rounded-xl border border-white/[0.12] transition-all cursor-pointer"
             >
               Sign In
             </Button>
             <Button
               type="button"
               onClick={onGetStarted}
-              className="bg-white text-[#e67e22] hover:bg-orange-50 font-bold px-5 py-2.5 rounded-xl shadow-md hover:scale-[1.02] transition-all cursor-pointer"
+              className="h-10 bg-[#e67e22] hover:bg-[#d35400] text-white font-bold px-5 rounded-xl shadow-md shadow-[#e67e22]/25 transition-all cursor-pointer"
             >
               {whatsappPositioning ? "Start My Campaign" : "Get Started"}
             </Button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setMenuOpen(!menuOpen)}
-            aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
-            aria-expanded={menuOpen}
-            className="md:hidden text-white p-2 border border-white/30 rounded-xl bg-white/10 hover:bg-white/20 transition cursor-pointer"
-          >
-            {menuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-          </button>
+          <div className="flex items-center gap-2 md:hidden shrink-0">
+            <Button
+              type="button"
+              size="sm"
+              onClick={onGetStarted}
+              className="h-10 px-3.5 bg-[#e67e22] hover:bg-[#d35400] text-white text-xs font-bold rounded-xl shadow-md shadow-[#e67e22]/25 cursor-pointer"
+            >
+              {whatsappPositioning ? "Start Campaign" : "Get Started"}
+            </Button>
+            <button
+              type="button"
+              onClick={() => setMenuOpen(!menuOpen)}
+              aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={menuOpen}
+              className="h-11 w-11 inline-flex items-center justify-center text-white border border-white/[0.14] rounded-xl bg-white/[0.05] hover:bg-white/[0.1] transition cursor-pointer"
+            >
+              {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          </div>
         </div>
       </nav>
 
-      {/* Mobile Menu */}
+      {/* Mobile App-Style Drawer */}
       {menuOpen && (
-        <div className="fixed inset-x-0 top-[60px] z-40 bg-[#1a1a1a] border-b border-[#333] animate-fade-in md:hidden shadow-2xl">
-          <div className="flex flex-col p-6 space-y-3.5">
-            {navItems.map(item => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  scrollTo(item.id);
-                }}
-                className="text-left text-base text-gray-200 hover:text-white font-medium py-1.5 transition-colors cursor-pointer"
-              >
-                {item.label}
-              </button>
-            ))}
-            <div className="pt-2 border-t border-[#2d2d2d] flex flex-col gap-3">
-              <Button
-                type="button"
-                onClick={() => { setMenuOpen(false); navigate('/syndicate-register'); }}
-                className="w-full bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 text-white py-5 text-base font-bold rounded-xl shadow-lg cursor-pointer"
-              >
-                <Users className="mr-2 h-5 w-5" /> Register as Syndicate Member
-              </Button>
-              <div className="grid grid-cols-2 gap-3">
+        <>
+          <div
+            className="fixed inset-0 top-[66px] z-40 bg-black/60 backdrop-blur-sm md:hidden"
+            onClick={() => setMenuOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="fixed inset-x-0 top-[66px] z-50 bg-[#16161a] border-b border-white/[0.1] animate-fade-in md:hidden shadow-2xl max-h-[calc(100vh-66px)] overflow-y-auto">
+            <div className="flex flex-col p-4 sm:p-6 space-y-1.5">
+              {navItems.map(item => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    scrollTo(item.id);
+                  }}
+                  className="w-full min-h-[48px] px-4 rounded-xl text-left text-base text-gray-200 hover:text-white hover:bg-white/[0.06] font-medium transition-colors flex items-center justify-between cursor-pointer"
+                >
+                  <span>{item.label}</span>
+                  <ArrowRight className="h-4 w-4 text-gray-500" />
+                </button>
+              ))}
+              <div className="pt-4 mt-2 border-t border-white/[0.08] flex flex-col gap-3">
                 <Button
                   type="button"
-                  variant="outline"
-                  onClick={() => { setMenuOpen(false); onGetStarted(); }}
-                  className="w-full border-[#444] bg-[#242424] hover:bg-[#2f2f2f] text-white py-5 text-base font-semibold rounded-xl cursor-pointer"
+                  onClick={() => { setMenuOpen(false); navigate('/syndicate-register'); }}
+                  className="w-full min-h-[48px] bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 text-white text-sm font-bold rounded-xl shadow-lg cursor-pointer"
                 >
-                  Sign In
+                  <Users className="mr-2 h-4 w-4" /> Register as Syndicate Member
                 </Button>
-                <Button
-                  type="button"
-                  onClick={() => { setMenuOpen(false); onGetStarted(); }}
-                  className="w-full bg-gradient-to-r from-[#e67e22] to-[#e74c3c] text-white py-5 text-base font-bold rounded-xl shadow-lg cursor-pointer"
-                >
-                  {whatsappPositioning ? "Start Campaign" : "Get Started"}
-                </Button>
+                <div className="grid grid-cols-2 gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => { setMenuOpen(false); onGetStarted(); }}
+                    className="w-full min-h-[48px] border-white/[0.14] bg-white/[0.04] hover:bg-white/[0.09] text-white text-sm font-semibold rounded-xl cursor-pointer"
+                  >
+                    Sign In
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => { setMenuOpen(false); onGetStarted(); }}
+                    className="w-full min-h-[48px] bg-[#e67e22] hover:bg-[#d35400] text-white text-sm font-bold rounded-xl shadow-lg cursor-pointer"
+                  >
+                    {whatsappPositioning ? "Start Campaign" : "Get Started"}
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        </>
       )}
 
       {/* Unified Hero Section */}
-      <div id="home" className="relative overflow-hidden pt-8 pb-16 md:pt-12 md:pb-24 border-b border-[#2a2a2a]">
-        <div className="absolute inset-0 bg-gradient-to-b from-[#e67e22]/15 via-[#1a1a1a] to-[#141414] pointer-events-none" />
+      <div id="home" className="relative overflow-hidden pt-7 pb-14 sm:pt-10 sm:pb-16 lg:pt-14 lg:pb-24 border-b border-white/[0.07]">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(230,126,34,0.13),transparent_65%)] pointer-events-none" />
 
-        {/* Ambient glow spots */}
-        <div className="absolute top-10 left-1/4 w-96 h-96 bg-[#e67e22]/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-10 right-1/4 w-96 h-96 bg-[#e74c3c]/10 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="container mx-auto px-4 relative z-10">
+        <div className="container mx-auto px-4 sm:px-6 max-w-6xl relative z-10">
           {!whatsappPositioning && searchEnabled && (
-            <div className="max-w-md mx-auto mb-8">
+            <div className="mb-7 sm:mb-10">
               <GlobalSearchBar />
             </div>
           )}
 
-          <div className="grid lg:grid-cols-12 gap-8 md:gap-12 items-center max-w-6xl mx-auto">
-            <div className="lg:col-span-7 space-y-6 text-left">
-              {/* Pill Badge */}
-              <div className="inline-flex items-center gap-2 bg-[#222] border border-[#e67e22]/40 rounded-full px-4 py-1.5 shadow-sm">
-                <span className="relative flex h-2.5 w-2.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#e67e22] opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#e67e22]"></span>
-                </span>
-                <span className="text-xs md:text-sm font-semibold text-gray-200">
-                  Nigeria&apos;s Local Advertising Network
-                </span>
-              </div>
+          <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            <div className="lg:col-span-7 space-y-5 sm:space-y-6 text-left">
+              {/* Clean Eyebrow Tagline */}
+              <p className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-[#f39c12] tracking-wide">
+                <span className="h-1.5 w-6 rounded-full bg-[#e67e22]" aria-hidden="true" />
+                <span>Nigeria&apos;s Local Advertising Network</span>
+              </p>
 
               {/* Master Headline */}
-              <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-[3.25rem] font-black text-white leading-[1.14] tracking-tight animate-fade-in">
+              <h1 className="text-[2rem] sm:text-4xl md:text-5xl lg:text-[3.35rem] font-extrabold text-white leading-[1.12] tracking-[-0.02em] [text-wrap:balance] animate-fade-in">
                 Everyone Has Influence. Every{" "}
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#e67e22] via-[#f39c12] to-[#e74c3c]">
                   Business Deserves Visibility.
@@ -431,32 +452,32 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
               </h1>
 
               {/* Sub-headline Paragraph */}
-              <p className="text-base md:text-lg text-gray-300 leading-relaxed max-w-2xl animate-fade-in">
+              <p className="text-[15px] sm:text-lg text-gray-300 leading-[1.65] max-w-2xl animate-fade-in">
                 GGD connects businesses with people, communities and local promotional networks across Nigeria. Advertise through targeted digital campaigns, while everyday people can take part in available promotional tasks and earn eligible rewards.
               </p>
 
-              {/* 4 Key Checkpoint Badges (2x2 Grid) */}
-              <div className="grid sm:grid-cols-2 gap-3 pt-1 text-sm text-gray-300 animate-fade-in">
+              {/* 4 Key Checkpoints (2x2 Grid) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-sm text-gray-200 animate-fade-in">
                 <div className="flex items-center gap-2.5">
-                  <div className="h-5 w-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center flex-shrink-0">
+                  <div className="h-5 w-5 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center flex-shrink-0">
                     <Check className="h-3.5 w-3.5" />
                   </div>
                   <span>Reach audiences by state and local market</span>
                 </div>
                 <div className="flex items-center gap-2.5">
-                  <div className="h-5 w-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center flex-shrink-0">
+                  <div className="h-5 w-5 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center flex-shrink-0">
                     <Check className="h-3.5 w-3.5" />
                   </div>
                   <span>Take part in tasks and earn eligible rewards</span>
                 </div>
                 <div className="flex items-center gap-2.5">
-                  <div className="h-5 w-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center flex-shrink-0">
+                  <div className="h-5 w-5 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center flex-shrink-0">
                     <Check className="h-3.5 w-3.5" />
                   </div>
                   <span>Advertising options for Nigerian businesses</span>
                 </div>
                 <div className="flex items-center gap-2.5">
-                  <div className="h-5 w-5 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center flex-shrink-0">
+                  <div className="h-5 w-5 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center flex-shrink-0">
                     <Check className="h-3.5 w-3.5" />
                   </div>
                   <span>Campaign reporting and proof where applicable</span>
@@ -464,11 +485,11 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
               </div>
 
               {/* Dual CTA Buttons */}
-              <div className="flex flex-col sm:flex-row gap-3.5 pt-4">
+              <div className="flex flex-col sm:flex-row gap-3 pt-2">
                 <Button
                   onClick={onGetStarted}
                   size="lg"
-                  className="bg-gradient-to-r from-[#e67e22] to-[#e74c3c] hover:from-[#d35400] hover:to-[#c0392b] text-white px-8 py-6 text-base font-bold shadow-xl shadow-[#e67e22]/25 rounded-xl hover:scale-105 transition-all cursor-pointer"
+                  className="w-full sm:w-auto min-h-[52px] bg-[#e67e22] hover:bg-[#d35400] text-white px-7 text-base font-bold shadow-lg shadow-[#e67e22]/25 rounded-2xl transition-all cursor-pointer"
                 >
                   Advertise Your Business <ArrowRight className="ml-2 h-5 w-5" />
                 </Button>
@@ -480,7 +501,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                       ? scrollTo('promote-earn')
                       : navigate('/syndicate-register')
                   }
-                  className="border-[#444] text-gray-200 hover:bg-[#282828] hover:text-white px-7 py-6 text-base font-semibold rounded-xl bg-[#222] hover:scale-105 transition-all cursor-pointer"
+                  className="w-full sm:w-auto min-h-[52px] border-white/[0.15] text-gray-100 hover:bg-white/[0.08] hover:text-white px-6 text-base font-semibold rounded-2xl bg-white/[0.04] transition-all cursor-pointer"
                 >
                   <Coins className="mr-2 h-5 w-5 text-[#f39c12]" /> Explore Ways to Participate
                 </Button>
@@ -489,26 +510,25 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
 
             {/* Hero Commercial Photograph Card */}
             <div className="lg:col-span-5 relative group">
-              <div className="absolute -inset-3 bg-[#e67e22]/20 rounded-3xl blur-3xl opacity-80 group-hover:opacity-100 transition duration-500 pointer-events-none" />
-              <div className="relative rounded-2xl overflow-hidden border border-[#3f3f3f] bg-[#1e1e1e] shadow-2xl">
+              <div className="relative rounded-3xl overflow-hidden border border-white/[0.12] bg-[#1a1a1f] shadow-2xl">
                 <HomepageSectionImage
                   src={heroImage.src}
                   fallbackSrc={heroImage.fallbackSrc}
                   alt={heroImage.alt}
                   width={1200}
                   height={900}
-                  className="w-full h-[320px] sm:h-[400px] object-cover object-center group-hover:scale-[1.02] transition-transform duration-700"
+                  className="w-full h-[270px] sm:h-[360px] lg:h-[410px] object-cover object-center group-hover:scale-[1.02] transition-transform duration-700"
                   loading="eager"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#141414] via-transparent to-transparent opacity-90"></div>
-                <div className="absolute bottom-4 left-4 right-4 p-4 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 text-left">
+                <div className="absolute inset-0 bg-gradient-to-t from-[#111114]/90 via-transparent to-transparent" />
+                <div className="absolute bottom-3.5 left-3.5 right-3.5 p-3.5 sm:p-4 rounded-2xl bg-[#111114]/85 backdrop-blur-md border border-white/[0.12] text-left">
                   <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-xl bg-[#e67e22]/20 border border-[#e67e22]/40 text-[#e67e22] flex items-center justify-center flex-shrink-0">
+                    <div className="h-10 w-10 rounded-xl bg-[#e67e22]/20 border border-[#e67e22]/35 text-[#f39c12] flex items-center justify-center flex-shrink-0">
                       <MessageCircle className="h-5 w-5" />
                     </div>
-                    <div>
-                      <p className="text-xs font-bold text-white">Every Connection Counts</p>
-                      <p className="text-[11px] text-gray-300">Local people, trusted connections and digital reach</p>
+                    <div className="min-w-0">
+                      <p className="text-xs sm:text-sm font-bold text-white">Every Connection Counts</p>
+                      <p className="text-[11px] sm:text-xs text-gray-300 truncate">Local people, trusted connections and digital reach</p>
                     </div>
                   </div>
                 </div>
@@ -519,26 +539,25 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
       </div>
 
       {/* The Problem We Are Solving Section */}
-      <section id="problem-solving" className="relative border-b border-[#2a2a2a] bg-[#121212] py-16 md:py-20 overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(230,126,34,0.08),transparent_55%)] pointer-events-none" />
-        <div className="container mx-auto px-4 relative z-10 max-w-6xl space-y-10">
+      <section id="problem-solving" className="relative border-b border-white/[0.07] bg-[#141417] py-14 sm:py-20 overflow-hidden">
+        <div className="container mx-auto px-4 sm:px-6 relative z-10 max-w-6xl space-y-8 sm:space-y-10">
           {/* Editorial Section Header */}
-          <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 pb-8 border-b border-[#262626]">
-            <div className="space-y-3 max-w-2xl">
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#e67e22]">
+          <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-5 pb-7 border-b border-white/[0.08]">
+            <div className="space-y-2.5 max-w-2xl">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#e67e22]">
                 The Problem We Are Solving
               </p>
-              <h2 className="text-3xl sm:text-4xl md:text-[2.6rem] font-black text-white leading-[1.12] tracking-tight [text-wrap:balance]">
+              <h2 className="text-2xl sm:text-3xl md:text-[2.5rem] font-extrabold text-white leading-[1.15] tracking-tight [text-wrap:balance]">
                 Making Business Visibility More Accessible
               </h2>
             </div>
-            <p className="text-sm md:text-base text-gray-300 max-w-md leading-relaxed">
+            <p className="text-sm sm:text-base text-gray-300 max-w-md leading-relaxed">
               Many small businesses struggle to get noticed, while everyday people have connections and influence that often go unrecognised. GGD brings businesses, local audiences and promotional opportunities together in one network.
             </p>
           </div>
 
           {/* 3 Problem -> Solution Rows */}
-          <div className="space-y-5">
+          <div className="space-y-4 sm:space-y-5">
             {[
               {
                 num: "01",
@@ -582,47 +601,47 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
               return (
                 <div
                   key={item.num}
-                  className="grid lg:grid-cols-12 rounded-2xl border border-[#2a2a2a] bg-[#181818] overflow-hidden shadow-lg hover:border-[#e67e22]/40 transition-colors"
+                  className="grid lg:grid-cols-12 rounded-2xl border border-white/[0.08] bg-[#19191d] overflow-hidden shadow-sm hover:border-[#e67e22]/40 transition-colors"
                 >
                   {/* Left: The Problem */}
-                  <div className="lg:col-span-5 p-6 md:p-7 flex flex-col justify-between gap-4 border-b lg:border-b-0 lg:border-r border-[#262626] bg-[#161616]">
+                  <div className="lg:col-span-5 p-5 sm:p-7 flex flex-col justify-between gap-4 border-b lg:border-b-0 lg:border-r border-white/[0.07] bg-[#16161a]">
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-3">
-                        <span className="text-xs font-bold tracking-wider text-gray-500 tabular-nums">
+                        <span className="text-xs font-bold tracking-wider text-gray-400 tabular-nums">
                           {item.num} · THE CHALLENGE
                         </span>
-                        <div className="h-9 w-9 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 flex items-center justify-center shrink-0">
+                        <div className="h-9 w-9 rounded-xl bg-red-500/10 text-red-400 flex items-center justify-center shrink-0">
                           <ProblemIcon className="h-4 w-4" />
                         </div>
                       </div>
-                      <h3 className="text-xl font-bold text-white leading-snug">
+                      <h3 className="text-lg sm:text-xl font-bold text-white leading-snug">
                         {item.problemTitle}
                       </h3>
-                      <p className="text-xs sm:text-sm text-gray-400 leading-relaxed">
+                      <p className="text-sm text-gray-400 leading-relaxed">
                         {item.problemDesc}
                       </p>
                     </div>
                   </div>
 
                   {/* Right: The GGD Solution */}
-                  <div className="lg:col-span-7 p-6 md:p-7 bg-gradient-to-br from-[#201913] via-[#1b1917] to-[#171717] flex flex-col justify-between gap-4">
+                  <div className="lg:col-span-7 p-5 sm:p-7 bg-[#1d1814] flex flex-col justify-between gap-4">
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-3">
-                        <span className="text-xs font-bold tracking-wider text-[#e67e22]">
+                        <span className="text-xs font-bold tracking-wider text-[#f39c12]">
                           GGD SOLUTION
                         </span>
-                        <div className="h-9 w-9 rounded-xl bg-[#e67e22]/15 border border-[#e67e22]/30 text-[#e67e22] flex items-center justify-center shrink-0">
+                        <div className="h-9 w-9 rounded-xl bg-[#e67e22]/15 text-[#f39c12] flex items-center justify-center shrink-0">
                           <SolutionIcon className="h-4 w-4" />
                         </div>
                       </div>
-                      <h3 className="text-xl font-bold text-white leading-snug">
+                      <h3 className="text-lg sm:text-xl font-bold text-white leading-snug">
                         {item.solutionTitle}
                       </h3>
-                      <p className="text-xs sm:text-sm text-gray-300 leading-relaxed">
+                      <p className="text-sm text-gray-300 leading-relaxed">
                         {item.solutionDesc}
                       </p>
                     </div>
-                    <div className="pt-2 border-t border-white/5 flex items-center gap-2 text-xs font-semibold text-emerald-400">
+                    <div className="pt-3 border-t border-white/[0.07] flex items-center gap-2 text-xs sm:text-sm font-semibold text-emerald-400">
                       <CheckCircle2 className="h-4 w-4 shrink-0" />
                       <span>{item.solutionHighlight}</span>
                     </div>
@@ -633,19 +652,19 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
           </div>
 
           {/* Section Decision CTA */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-2xl border border-[#e67e22]/30 bg-gradient-to-r from-[#221912] via-[#1c1a18] to-[#191919] p-6">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-5 rounded-2xl border border-[#e67e22]/30 bg-[#1c1713] p-6 sm:p-7">
             <div className="text-center sm:text-left space-y-1">
               <p className="text-base sm:text-lg font-bold text-white">
                 Ready to make your business visible or take part in GGD?
               </p>
-              <p className="text-xs sm:text-sm text-gray-400">
+              <p className="text-sm text-gray-300 leading-relaxed">
                 Join the network to explore business advertising, local promotion and available participation opportunities.
               </p>
             </div>
             <Button
               onClick={onGetStarted}
               size="lg"
-              className="w-full sm:w-auto shrink-0 bg-gradient-to-r from-[#e67e22] to-[#e74c3c] hover:from-[#d35400] hover:to-[#c0392b] text-white font-bold px-7 py-5 rounded-xl shadow-lg shadow-[#e67e22]/20"
+              className="w-full sm:w-auto min-h-[48px] shrink-0 bg-[#e67e22] hover:bg-[#d35400] text-white font-bold px-7 rounded-2xl shadow-lg shadow-[#e67e22]/20 cursor-pointer"
             >
               Get Started Free <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
@@ -656,32 +675,32 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
       {/* Stats Bar */}
       {whatsappPositioning ? (
         (verifiedWhatsappReach !== null && verifiedWhatsappReach > 0) ? (
-          <div className="border-b border-[#2f2f2f] bg-[#111]">
-            <div className="container mx-auto px-4 py-8" ref={statsRef}>
+          <div className="border-b border-white/[0.07] bg-[#101012]">
+            <div className="container mx-auto px-4 sm:px-6 max-w-6xl py-8 sm:py-10" ref={statsRef}>
               <div className="flex justify-center max-w-xl mx-auto">
                 <div className="text-center">
-                  <div className="text-2xl md:text-3xl font-black text-[#e67e22]">
+                  <div className="text-2xl sm:text-3xl font-extrabold text-[#f39c12] tabular-nums">
                     {whatsappReachCount.toLocaleString()}+
                   </div>
-                  <div className="text-xs text-gray-400 mt-1">Verified WhatsApp Reach Delivered</div>
+                  <div className="text-xs sm:text-sm text-gray-400 mt-1">Verified WhatsApp Reach Delivered</div>
                 </div>
               </div>
             </div>
           </div>
         ) : null
       ) : (
-        <div className="border-b border-[#2f2f2f] bg-[#111]">
-          <div className="container mx-auto px-4 py-8" ref={statsRef}>
+        <div className="border-b border-white/[0.07] bg-[#101012]">
+          <div className="container mx-auto px-4 sm:px-6 max-w-6xl py-8 sm:py-10" ref={statsRef}>
             <div className="grid grid-cols-2 max-w-xl mx-auto gap-6 sm:gap-12">
               {[
                 { value: impressionsCount, suffix: "+", label: "Impressions Served" },
                 { value: null, display: "Free", label: "To Get Started" },
               ].map((s, i) => (
                 <div key={i} className="text-center">
-                  <div className="text-2xl md:text-3xl font-black text-[#e67e22]">
+                  <div className="text-2xl sm:text-3xl font-extrabold text-[#f39c12] tabular-nums">
                     {s.value !== null ? `${s.value.toLocaleString()}${s.suffix}` : s.display}
                   </div>
-                  <div className="text-xs text-gray-400 mt-1">{s.label}</div>
+                  <div className="text-xs sm:text-sm text-gray-400 mt-1">{s.label}</div>
                 </div>
               ))}
             </div>
@@ -690,44 +709,45 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
       )}
 
       {/* Features Section */}
-      <div id="why-us" className="container mx-auto px-4 py-16 md:py-20">
+      <div id="why-us" className="container mx-auto px-4 sm:px-6 max-w-6xl py-14 sm:py-20">
         {whatsappPositioning ? (
-          <div className="space-y-12">
-            <div className="text-center space-y-3">
-              <div className="inline-flex items-center gap-2 bg-[#222] border border-[#444] rounded-full px-3.5 py-1 text-xs font-semibold text-gray-300">
-                <BadgeCheck className="h-3.5 w-3.5 text-[#e67e22]" /> Verified WhatsApp Marketing
-              </div>
-              <h2 className="text-3xl md:text-4xl font-black text-white">Why Businesses Use GGD</h2>
-              <p className="text-gray-400 max-w-xl mx-auto text-sm md:text-base">
+          <div className="space-y-10 sm:space-y-12">
+            <div className="text-center space-y-2.5">
+              <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-[#f39c12]">
+                <BadgeCheck className="h-3.5 w-3.5" />
+                <span>Verified WhatsApp Marketing</span>
+              </p>
+              <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white [text-wrap:balance]">Why Businesses Use GGD</h2>
+              <p className="text-gray-300 max-w-xl mx-auto text-sm sm:text-base leading-relaxed">
                 Reach real customers in your target states with verified screenshot proof.
               </p>
             </div>
 
-            <div className="grid md:grid-cols-3 gap-6 max-w-5xl mx-auto">
+            <div className="grid md:grid-cols-3 gap-5 sm:gap-6 max-w-5xl mx-auto">
               {whatsappWhyCards.map((item, i) => (
-                <Card key={i} className="bg-[#1c1c1c] border-[#333] hover:border-[#e67e22]/50 transition-all duration-300 group hover:-translate-y-1 flex flex-col justify-between shadow-lg">
+                <Card key={i} className="bg-[#19191d] border-white/[0.08] rounded-2xl hover:border-[#e67e22]/45 transition-all duration-200 group flex flex-col justify-between shadow-sm hover:shadow-xl">
                   <CardContent className="p-6 space-y-4">
-                    <div className={`p-3.5 rounded-xl w-fit ${item.color}`}>
-                      <item.icon className="h-7 w-7" />
+                    <div className={`p-3 rounded-xl w-fit ${item.color}`}>
+                      <item.icon className="h-6 w-6" />
                     </div>
-                    <h3 className="text-lg font-bold text-white group-hover:text-[#e67e22] transition-colors leading-snug">
+                    <h3 className="text-base sm:text-lg font-bold text-white group-hover:text-[#f39c12] transition-colors leading-snug">
                       {item.title}
                     </h3>
-                    <p className="text-gray-400 text-xs md:text-sm leading-relaxed">{item.description}</p>
+                    <p className="text-gray-400 text-sm leading-relaxed">{item.description}</p>
                   </CardContent>
                 </Card>
               ))}
             </div>
           </div>
         ) : (
-          <div className="space-y-12">
-            <div className="text-center space-y-2">
-              <h2 className="text-3xl md:text-4xl font-black text-white">What GGD Helps You Do</h2>
-              <p className="text-gray-400 max-w-xl mx-auto text-sm md:text-base">
+          <div className="space-y-10 sm:space-y-12">
+            <div className="text-center space-y-2.5">
+              <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white [text-wrap:balance]">What GGD Helps You Do</h2>
+              <p className="text-gray-300 max-w-xl mx-auto text-sm sm:text-base leading-relaxed">
                 Build your business presence, reach relevant local audiences and make it easier for people to discover what you offer.
               </p>
             </div>
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 pt-2">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
               {[
                 {
                   title: "Community & Social Feed",
@@ -766,8 +786,8 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   badge: "Syndicate"
                 }
               ].map((card, idx) => (
-                <Card key={idx} className="bg-[#1c1c1c] border-[#333] overflow-hidden hover:border-[#e67e22]/50 transition-all duration-300 group hover:-translate-y-1.5 shadow-lg flex flex-col">
-                  <div className="relative h-44 w-full overflow-hidden bg-[#121212]">
+                <Card key={idx} className="bg-[#19191d] border-white/[0.08] rounded-2xl overflow-hidden hover:border-[#e67e22]/45 transition-all duration-200 group shadow-sm hover:shadow-xl flex flex-col">
+                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#121215]">
                     <HomepageSectionImage
                       src={card.media.src}
                       fallbackSrc={card.media.fallbackSrc}
@@ -777,13 +797,16 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       loading="lazy"
                     />
-                    <div className="absolute top-3 left-3 bg-[#e67e22] text-white font-black text-[10px] px-2.5 py-1 rounded-lg shadow-md uppercase tracking-wider">
-                      {card.badge}
-                    </div>
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#19191d]/70 via-transparent to-transparent pointer-events-none" />
                   </div>
-                  <CardContent className="p-5 space-y-2 flex-1 flex flex-col">
-                    <h3 className="text-base font-bold text-white group-hover:text-[#e67e22] transition-colors">{card.title}</h3>
-                    <p className="text-gray-400 text-xs leading-relaxed">{card.desc}</p>
+                  <CardContent className="p-5 sm:p-6 space-y-2 flex-1 flex flex-col">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#f39c12]">
+                      {card.badge}
+                    </p>
+                    <h3 className="text-base sm:text-lg font-bold text-white group-hover:text-[#f39c12] transition-colors leading-snug">
+                      {card.title}
+                    </h3>
+                    <p className="text-gray-400 text-xs sm:text-sm leading-relaxed">{card.desc}</p>
                   </CardContent>
                 </Card>
               ))}
@@ -793,13 +816,15 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
       </div>
 
       {/* How It Works Section */}
-      <div id="how-it-works" className="container mx-auto px-4 py-16 md:py-20 bg-[#171717] border-y border-[#282828]">
+      <section id="how-it-works" className="py-14 sm:py-20 bg-[#151519] border-y border-white/[0.07]">
+        <div className="container mx-auto px-4 sm:px-6 max-w-6xl">
         <div className="text-center mb-10 space-y-3">
-          <div className="inline-flex items-center gap-2 bg-[#252525] border border-[#444] rounded-full px-3.5 py-1 text-xs font-semibold text-gray-300">
-            <Layers className="h-3.5 w-3.5 text-[#e67e22]" /> Transparent Process
-          </div>
-          <h2 className="text-3xl md:text-4xl font-black text-white">How It Works</h2>
-          <p className="text-gray-400 max-w-2xl mx-auto text-sm md:text-base">
+          <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-[#f39c12]">
+            <Layers className="h-3.5 w-3.5" />
+            <span>Transparent Process</span>
+          </p>
+          <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white [text-wrap:balance]">How It Works</h2>
+          <p className="text-gray-300 max-w-2xl mx-auto text-sm sm:text-base leading-relaxed">
             {howItWorksTab === 'business'
               ? (whatsappPositioning
                   ? "Select your target location, deploy vetted promoters, verify proof, and review campaign metrics."
@@ -812,17 +837,17 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
             <div
               role="tablist"
               aria-label="How It Works audience switcher"
-              className="inline-flex flex-col sm:flex-row p-1.5 rounded-2xl bg-[#111] border border-[#333] gap-1.5 shadow-inner"
+              className="w-full sm:w-auto max-w-md sm:max-w-none grid grid-cols-1 sm:inline-flex p-1.5 rounded-2xl bg-[#0e0e11] border border-white/[0.09] gap-1.5"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={howItWorksTab === 'business'}
                 onClick={() => setHowItWorksTab('business')}
-                className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                className={`min-h-[44px] px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
                   howItWorksTab === 'business'
-                    ? 'bg-gradient-to-r from-[#e67e22] to-[#e74c3c] text-white shadow-lg shadow-[#e67e22]/25'
-                    : 'text-gray-400 hover:text-white hover:bg-[#1e1e1e]'
+                    ? 'bg-[#e67e22] text-white shadow-md shadow-[#e67e22]/25'
+                    : 'text-gray-400 hover:text-white hover:bg-white/[0.05]'
                 }`}
               >
                 <Briefcase className="h-4 w-4" />
@@ -833,10 +858,10 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 role="tab"
                 aria-selected={howItWorksTab === 'earners'}
                 onClick={() => setHowItWorksTab('earners')}
-                className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                className={`min-h-[44px] px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
                   howItWorksTab === 'earners'
-                    ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-500/25'
-                    : 'text-gray-400 hover:text-white hover:bg-[#1e1e1e]'
+                    ? 'bg-emerald-600 text-white shadow-md shadow-emerald-600/25'
+                    : 'text-gray-400 hover:text-white hover:bg-white/[0.05]'
                 }`}
               >
                 <Coins className="h-4 w-4" />
@@ -850,7 +875,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
           <div className="space-y-10">
             {whatsappPositioning ? (
               /* 4 Responsive Step Cards with Commercial Photography */
-              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto">
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
                 {[
                   {
                     step: "01",
@@ -877,8 +902,8 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                     media: howItWorks4Image,
                   }
                 ].map((card, i) => (
-                  <Card key={i} className="bg-[#202020] border-[#333] overflow-hidden hover:border-[#e67e22]/50 transition-all duration-300 group hover:-translate-y-1.5 flex flex-col shadow-xl">
-                    <div className="relative h-48 w-full overflow-hidden bg-[#121212]">
+                  <Card key={i} className="bg-[#1b1b20] border-white/[0.08] rounded-2xl overflow-hidden hover:border-[#e67e22]/45 transition-all duration-200 group flex flex-col shadow-sm hover:shadow-xl">
+                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#121215]">
                       <HomepageSectionImage
                         src={card.media.src}
                         fallbackSrc={card.media.fallbackSrc}
@@ -888,23 +913,23 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                         className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                         loading="lazy"
                       />
-                      <div className="absolute top-3 left-3 bg-[#e67e22] text-white font-black text-xs px-2.5 py-1 rounded-lg shadow-md">
-                        STEP {card.step}
-                      </div>
                     </div>
-                    <CardContent className="p-5 space-y-2 flex-1 flex flex-col">
-                      <h3 className="text-base font-bold text-white group-hover:text-[#e67e22] transition-colors leading-snug">
+                    <CardContent className="p-5 sm:p-6 space-y-2 flex-1 flex flex-col">
+                      <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#f39c12] tabular-nums">
+                        STEP {card.step}
+                      </p>
+                      <h3 className="text-base font-bold text-white group-hover:text-[#f39c12] transition-colors leading-snug">
                         {card.title}
                       </h3>
-                      <p className="text-gray-400 text-xs leading-relaxed">{card.desc}</p>
+                      <p className="text-gray-400 text-xs sm:text-sm leading-relaxed">{card.desc}</p>
                     </CardContent>
                   </Card>
                 ))}
               </div>
             ) : (
-              <div className="space-y-8 max-w-6xl mx-auto">
+              <div className="space-y-8">
                 {howItWorksImage.isCustomPublished && (
-                  <div className="max-w-4xl mx-auto rounded-2xl overflow-hidden border border-[#333] bg-[#141414] shadow-xl">
+                  <div className="max-w-4xl mx-auto rounded-2xl overflow-hidden border border-white/[0.1] bg-[#141416] shadow-xl">
                     <HomepageSectionImage
                       src={howItWorksImage.src}
                       fallbackSrc={howItWorksImage.fallbackSrc}
@@ -916,7 +941,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                     />
                   </div>
                 )}
-              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto">
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
                 {[
                   {
                     step: "01",
@@ -948,10 +973,10 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                     desc: "Convert increased high-intent visibility into inquiries, customer orders, and long-term business growth."
                   },
                 ].map((s, i) => (
-                  <div key={i} className="text-center space-y-3 bg-[#202020] border border-[#333] rounded-2xl p-6 hover:border-[#e67e22]/50 hover:scale-[1.02] transition-all">
-                    <div className="text-4xl font-black text-[#e67e22]">{s.step}</div>
-                    <h3 className="text-base font-bold text-white">{s.title}</h3>
-                    <p className="text-gray-400 text-xs leading-relaxed">{s.desc}</p>
+                  <div key={i} className="text-left space-y-3 bg-[#1b1b20] border border-white/[0.08] rounded-2xl p-6 hover:border-[#e67e22]/45 transition-all shadow-sm">
+                    <div className="text-3xl font-extrabold text-[#f39c12] tabular-nums">{s.step}</div>
+                    <h3 className="text-base sm:text-lg font-bold text-white">{s.title}</h3>
+                    <p className="text-gray-400 text-xs sm:text-sm leading-relaxed">{s.desc}</p>
                   </div>
                 ))}
               </div>
@@ -964,7 +989,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 type="button"
                 onClick={onGetStarted}
                 size="lg"
-                className="bg-gradient-to-r from-[#e67e22] to-[#e74c3c] hover:from-[#d35400] hover:to-[#c0392b] text-white px-8 py-6 text-base font-bold shadow-xl shadow-[#e67e22]/25 rounded-xl hover:scale-105 transition-all cursor-pointer"
+                className="w-full sm:w-auto min-h-[52px] bg-[#e67e22] hover:bg-[#d35400] text-white px-8 text-base font-bold shadow-lg shadow-[#e67e22]/25 rounded-2xl transition-all cursor-pointer"
               >
                 {whatsappPositioning ? "Launch WhatsApp Campaign" : "Advertise Your Business"} <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
@@ -973,7 +998,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
         ) : (
           /* Dedicated 4-Step Earning Guide: Community Credit Tasks + WhatsApp Syndicate */
           <div className="space-y-10">
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
               {[
                 {
                   step: "01",
@@ -981,7 +1006,6 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   title: "Sign Up & Choose Your Channel",
                   desc: "Create an account to explore available community tasks or apply to join the verified promoter network.",
                   icon: Users,
-                  accent: "text-emerald-400 bg-emerald-500/15 border-emerald-500/30"
                 },
                 {
                   step: "02",
@@ -989,7 +1013,6 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   title: "Complete Tasks or Share Flyers",
                   desc: "Complete available tasks such as video views and link visits, or take part in approved paid campaigns by sharing business promotions through supported channels.",
                   icon: Share2,
-                  accent: "text-amber-400 bg-amber-500/15 border-amber-500/30"
                 },
                 {
                   step: "03",
@@ -997,7 +1020,6 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   title: "Submit Screenshot Proof",
                   desc: "Upload clear screenshot evidence showing your completed engagement or live WhatsApp Status view count. Automated and human audits verify your delivery fast.",
                   icon: BadgeCheck,
-                  accent: "text-purple-400 bg-purple-500/15 border-purple-500/30"
                 },
                 {
                   step: "04",
@@ -1005,30 +1027,29 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   title: "Withdraw Cash, Airtime & Data",
                   desc: "Receive eligible campaign rewards or use GGG Credits through the redemption options available on the platform. Rewards depend on approved activity and applicable terms.",
                   icon: Coins,
-                  accent: "text-orange-400 bg-orange-500/15 border-orange-500/30"
                 }
               ].map((item, idx) => {
                 const StepIcon = item.icon;
                 return (
                   <Card
                     key={idx}
-                    className="bg-[#202020] border-[#333] hover:border-emerald-500/50 transition-all duration-300 group hover:-translate-y-1.5 flex flex-col shadow-xl"
+                    className="bg-[#1b1b20] border-white/[0.08] rounded-2xl hover:border-emerald-500/45 transition-all duration-200 group flex flex-col shadow-sm"
                   >
                     <CardContent className="p-6 space-y-4 flex-1 flex flex-col">
-                      <div className="flex items-center justify-between">
-                        <span className="text-3xl font-black text-emerald-400">{item.step}</span>
-                        <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full border ${item.accent}`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-2xl font-extrabold text-emerald-400 tabular-nums">{item.step}</span>
+                        <span className="text-[11px] font-semibold text-emerald-300">
                           {item.badge}
                         </span>
                       </div>
-                      <div className="h-11 w-11 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center group-hover:scale-105 transition-transform">
+                      <div className="h-11 w-11 rounded-xl bg-emerald-500/12 text-emerald-400 flex items-center justify-center">
                         <StepIcon className="h-5 w-5" />
                       </div>
                       <div className="space-y-2 flex-1">
                         <h3 className="text-base font-bold text-white group-hover:text-emerald-400 transition-colors leading-snug">
                           {item.title}
                         </h3>
-                        <p className="text-gray-400 text-xs leading-relaxed">
+                        <p className="text-gray-400 text-xs sm:text-sm leading-relaxed">
                           {item.desc}
                         </p>
                       </div>
@@ -1044,7 +1065,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 type="button"
                 onClick={() => navigate('/syndicate-register')}
                 size="lg"
-                className="bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white px-8 py-6 text-base font-bold shadow-xl shadow-emerald-500/25 rounded-xl hover:scale-105 transition-all cursor-pointer"
+                className="w-full sm:w-auto min-h-[52px] bg-emerald-600 hover:bg-emerald-700 text-white px-8 text-base font-bold shadow-lg shadow-emerald-600/20 rounded-2xl transition-all cursor-pointer"
               >
                 Apply as Syndicate Promoter <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
@@ -1053,55 +1074,57 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 variant="outline"
                 onClick={onGetStarted}
                 size="lg"
-                className="border-[#444] text-gray-200 hover:bg-[#282828] hover:text-white px-7 py-6 text-base font-semibold rounded-xl bg-[#222] hover:scale-105 transition-all cursor-pointer"
+                className="w-full sm:w-auto min-h-[52px] border-white/[0.15] text-gray-100 hover:bg-white/[0.08] hover:text-white px-7 text-base font-semibold rounded-2xl bg-white/[0.04] transition-all cursor-pointer"
               >
                 <Coins className="mr-2 h-5 w-5 text-[#f39c12]" /> Start Credit Tasks
               </Button>
             </div>
           </div>
         )}
-      </div>
+        </div>
+      </section>
 
       {/* State Targeting & Managed Promoter Team Section */}
       {(whatsappPositioning || stateTargetingImage.isCustomPublished) && (
-        <div id="targeting" className="container mx-auto px-4 py-16 md:py-20 space-y-12">
+        <div id="targeting" className="container mx-auto px-4 sm:px-6 max-w-6xl py-14 sm:py-20 space-y-8 sm:space-y-10">
           {/* Card 1: State Targeting */}
-          <div className="bg-gradient-to-br from-[#1c1a24] via-[#1f1a29] to-[#15121e] border border-[#382f4d] rounded-3xl p-6 md:p-10 max-w-6xl mx-auto overflow-hidden shadow-2xl">
-            <div className="grid lg:grid-cols-12 gap-8 items-center">
+          <div className="bg-[#18181e] border border-white/[0.09] rounded-3xl p-6 sm:p-10 overflow-hidden shadow-xl">
+            <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
               <div className="lg:col-span-6 space-y-4 text-left">
-                <div className="inline-flex items-center gap-2 bg-purple-500/10 border border-purple-500/30 text-purple-400 rounded-full px-3.5 py-1 text-xs font-semibold">
-                  <MapPin className="h-3.5 w-3.5" /> Regional Reach across Nigeria
-                </div>
-                <h3 className="text-2xl sm:text-3xl font-black text-white">
+                <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.14em] text-purple-400">
+                  <MapPin className="h-3.5 w-3.5" />
+                  <span>Regional Reach across Nigeria</span>
+                </p>
+                <h3 className="text-2xl sm:text-3xl font-extrabold text-white [text-wrap:balance]">
                   Target Customers by Nigerian State
                 </h3>
-                <p className="text-gray-300 text-sm md:text-base leading-relaxed">
+                <p className="text-gray-300 text-sm sm:text-base leading-relaxed">
                   Focus your campaign on active local audiences in Lagos, Abuja, Rivers, Oyo, Kano, and across Nigeria. Your business offer reaches potential buyers exactly in the states where you deliver.
                 </p>
-                <ul className="space-y-2 text-xs md:text-sm text-gray-300 pt-1">
-                  <li className="flex items-center gap-2">
+                <ul className="space-y-2.5 text-sm text-gray-200 pt-1">
+                  <li className="flex items-center gap-2.5">
                     <CheckCircle2 className="h-4 w-4 text-emerald-400 flex-shrink-0" />
                     <span>Geo-targeted audience distribution by state</span>
                   </li>
-                  <li className="flex items-center gap-2">
+                  <li className="flex items-center gap-2.5">
                     <CheckCircle2 className="h-4 w-4 text-emerald-400 flex-shrink-0" />
                     <span>Local status viewers & active group members</span>
                   </li>
-                  <li className="flex items-center gap-2">
+                  <li className="flex items-center gap-2.5">
                     <CheckCircle2 className="h-4 w-4 text-emerald-400 flex-shrink-0" />
                     <span>Direct inquiry routing to your WhatsApp number</span>
                   </li>
                 </ul>
               </div>
               <div className="lg:col-span-6">
-                <div className="rounded-2xl overflow-hidden border border-purple-500/30 shadow-xl">
+                <div className="rounded-2xl overflow-hidden border border-white/[0.1] shadow-lg bg-[#111114]">
                   <HomepageSectionImage
                     src={stateTargetingImage.src}
                     fallbackSrc={stateTargetingImage.fallbackSrc}
                     alt={stateTargetingImage.alt}
                     width={1200}
                     height={675}
-                    className="w-full h-[260px] sm:h-[320px] object-cover object-center"
+                    className="w-full h-[240px] sm:h-[320px] object-cover object-center"
                     loading="lazy"
                   />
                 </div>
@@ -1111,41 +1134,42 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
 
           {/* Card 2: Managed Promoter Team */}
           {whatsappPositioning && (
-          <div className="bg-gradient-to-br from-[#1c221a] via-[#1a251b] to-[#121c13] border border-[#2e402f] rounded-3xl p-6 md:p-10 max-w-6xl mx-auto overflow-hidden shadow-2xl">
-            <div className="grid lg:grid-cols-12 gap-8 items-center">
+          <div className="bg-[#171c19] border border-white/[0.09] rounded-3xl p-6 sm:p-10 overflow-hidden shadow-xl">
+            <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
               <div className="lg:col-span-6 order-2 lg:order-1">
-                <div className="rounded-2xl overflow-hidden border border-emerald-500/30 shadow-xl">
+                <div className="rounded-2xl overflow-hidden border border-white/[0.1] shadow-lg bg-[#111114]">
                   <HomepageSectionImage
                     src={promoterNetworkImage.src}
                     fallbackSrc={promoterNetworkImage.fallbackSrc}
                     alt={promoterNetworkImage.alt}
                     width={1200}
                     height={675}
-                    className="w-full h-[260px] sm:h-[320px] object-cover object-center"
+                    className="w-full h-[240px] sm:h-[320px] object-cover object-center"
                     loading="lazy"
                   />
                 </div>
               </div>
               <div className="lg:col-span-6 space-y-4 text-left order-1 lg:order-2">
-                <div className="inline-flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-full px-3.5 py-1 text-xs font-semibold">
-                  <Users className="h-3.5 w-3.5" /> Managed Promoter Network
-                </div>
-                <h3 className="text-2xl sm:text-3xl font-black text-white">
+                <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.14em] text-emerald-400">
+                  <Users className="h-3.5 w-3.5" />
+                  <span>Managed Promoter Network</span>
+                </p>
+                <h3 className="text-2xl sm:text-3xl font-extrabold text-white [text-wrap:balance]">
                   Vetted & Managed Promoter Team
                 </h3>
-                <p className="text-gray-300 text-sm md:text-base leading-relaxed">
+                <p className="text-gray-300 text-sm sm:text-base leading-relaxed">
                   Our network consists of active, verified Nigerian promoters who are vetted and managed. They post your promotional graphics and approved copy to genuine WhatsApp contacts.
                 </p>
-                <ul className="space-y-2 text-xs md:text-sm text-gray-300 pt-1">
-                  <li className="flex items-center gap-2">
+                <ul className="space-y-2.5 text-sm text-gray-200 pt-1">
+                  <li className="flex items-center gap-2.5">
                     <CheckCircle2 className="h-4 w-4 text-emerald-400 flex-shrink-0" />
                     <span>Vetted promoters with authentic local status viewers</span>
                   </li>
-                  <li className="flex items-center gap-2">
+                  <li className="flex items-center gap-2.5">
                     <CheckCircle2 className="h-4 w-4 text-emerald-400 flex-shrink-0" />
                     <span>Strict anti-fraud review of every screenshot submission</span>
                   </li>
-                  <li className="flex items-center gap-2">
+                  <li className="flex items-center gap-2.5">
                     <CheckCircle2 className="h-4 w-4 text-emerald-400 flex-shrink-0" />
                     <span>Audited proof report provided upon campaign completion</span>
                   </li>
@@ -1159,8 +1183,8 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
 
       {/* Hidden when whatsappPositioning is ON: Marketing Apps Marketplace */}
       {!whatsappPositioning && isEnabled('marketing_apps_marketplace') && (
-        <div id="marketing-apps" className="container mx-auto px-4 py-16 bg-[#161616]/80 border-y border-[#2a2a2a]">
-          <div className="max-w-6xl mx-auto">
+        <section id="marketing-apps" className="py-14 sm:py-20 bg-[#141418] border-y border-white/[0.07]">
+          <div className="container mx-auto px-4 sm:px-6 max-w-6xl">
             <MarketingAppsMarketplace
               pagePlacement="landing"
               onRequireAuth={onGetStarted}
@@ -1168,42 +1192,42 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
               subtitle="Admin-curated commercial applications and marketing solutions to accelerate enterprise growth on GGD"
             />
           </div>
-        </div>
+        </section>
       )}
 
       {/* Hidden when whatsappPositioning is ON: For Businesses Section */}
       {!whatsappPositioning && (
-        <div id="business" className="container mx-auto px-4 py-16">
-          <Card className="bg-gradient-to-br from-[#0a1628] via-[#102038] to-[#1a2744] border-[#2a3f5f] max-w-4xl mx-auto overflow-hidden">
-            <CardContent className="p-8 md:p-12 space-y-8 relative">
-              <div className="absolute top-0 right-0 w-48 h-48 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
-
+        <div id="business" className="container mx-auto px-4 sm:px-6 max-w-6xl py-14 sm:py-20">
+          <Card className="bg-[#161a24] border-blue-500/20 rounded-3xl max-w-5xl mx-auto overflow-hidden shadow-xl">
+            <CardContent className="p-6 sm:p-10 md:p-12 space-y-8 relative">
               <div className="text-center space-y-3">
-                <div className="inline-flex items-center gap-2 bg-blue-500/10 border border-blue-500/30 text-blue-400 rounded-full px-3.5 py-1 text-xs font-semibold">
-                  <Building2 className="h-3.5 w-3.5" /> For Growing Businesses
-                </div>
-                <h2 className="text-2xl md:text-4xl font-black text-white">
+                <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-blue-400">
+                  <Building2 className="h-3.5 w-3.5" />
+                  <span>For Growing Businesses</span>
+                </p>
+                <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white [text-wrap:balance]">
                   Your Business Deserves to Be Seen
                 </h2>
-                <p className="text-gray-300 max-w-2xl mx-auto text-sm md:text-base leading-relaxed">
+                <p className="text-gray-300 max-w-2xl mx-auto text-sm sm:text-base leading-relaxed">
                   Create a business presence, showcase what you offer and choose from GGD advertising and promotional channels to reach relevant audiences.
                 </p>
               </div>
 
-              <div className="relative mx-auto w-full max-w-md group">
-                <div className="absolute -inset-2 bg-gradient-to-r from-blue-500/30 to-orange-500/30 blur-2xl rounded-2xl animate-pulse" />
-                <HomepageSectionImage
-                  src={forBusinessesImage.src}
-                  fallbackSrc={forBusinessesImage.fallbackSrc}
-                  alt={forBusinessesImage.alt}
-                  loading="lazy"
-                  width={1024}
-                  height={768}
-                  className="relative w-full aspect-[4/3] object-cover rounded-2xl shadow-2xl shadow-blue-500/20 hover:scale-[1.02] transition-transform duration-500"
-                />
+              <div className="mx-auto w-full max-w-lg">
+                <div className="rounded-2xl overflow-hidden border border-white/[0.12] bg-[#111520] shadow-xl">
+                  <HomepageSectionImage
+                    src={forBusinessesImage.src}
+                    fallbackSrc={forBusinessesImage.fallbackSrc}
+                    alt={forBusinessesImage.alt}
+                    loading="lazy"
+                    width={1024}
+                    height={768}
+                    className="w-full aspect-[4/3] object-cover hover:scale-[1.02] transition-transform duration-500"
+                  />
+                </div>
               </div>
 
-              <div className="grid sm:grid-cols-2 gap-4 pt-2">
+              <div className="grid sm:grid-cols-2 gap-4 pt-1">
                 {[
                   ...(isEnabled('business_directory') ? [{
                     icon: Building2,
@@ -1234,20 +1258,20 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                     desc: "Monitor impressions, clicks, CTR, and customer engagement to continuously turn visibility into real business growth."
                   },
                 ].map((item, i) => (
-                  <div key={i} className="bg-[#1a2744]/70 border border-[#2a3f5f] rounded-xl p-4 space-y-2">
-                    <div className="flex items-center gap-2.5">
-                      <div className="h-8 w-8 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center">
+                  <div key={i} className="bg-white/[0.03] border border-white/[0.08] rounded-2xl p-5 space-y-2.5">
+                    <div className="flex items-center gap-3">
+                      <div className="h-9 w-9 rounded-xl bg-blue-500/15 text-blue-400 flex items-center justify-center shrink-0">
                         <item.icon className="h-4 w-4" />
                       </div>
-                      <h3 className="text-sm font-bold text-white">{item.title}</h3>
+                      <h3 className="text-sm sm:text-base font-bold text-white">{item.title}</h3>
                     </div>
-                    <p className="text-xs text-gray-300 leading-relaxed pl-10">{item.desc}</p>
+                    <p className="text-xs sm:text-sm text-gray-300 leading-relaxed">{item.desc}</p>
                   </div>
                 ))}
               </div>
 
               <div className="text-center pt-2">
-                <Button onClick={onGetStarted} size="lg" className="bg-blue-600 hover:bg-blue-700 text-white px-8 py-6 text-base font-bold rounded-xl shadow-lg shadow-blue-600/20 hover:scale-105 transition-transform">
+                <Button onClick={onGetStarted} size="lg" className="w-full sm:w-auto min-h-[52px] bg-blue-600 hover:bg-blue-700 text-white px-8 text-base font-bold rounded-2xl shadow-lg shadow-blue-600/20 transition-all cursor-pointer">
                   Start Your Business Presence <ArrowRight className="ml-2 h-5 w-5" />
                 </Button>
               </div>
@@ -1258,14 +1282,14 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
 
       {/* Hidden when whatsappPositioning is ON: Promote & Earn Section */}
       {!whatsappPositioning && (
-        <div id="promote-earn" className="container mx-auto px-4 py-16">
-          <div className="text-center mb-12 space-y-2">
-            <div className="inline-flex items-center gap-2 bg-[#2a2a2a] border border-[#444] rounded-full px-3.5 py-1 text-xs font-semibold text-gray-200">
-              <Coins className="h-3.5 w-3.5 text-[#e67e22]" />
-              {isEnabled('credit_tasks') ? 'Two Distinct Channels' : 'Verified Syndicate Network'}
-            </div>
-            <h2 className="text-3xl md:text-4xl font-black text-white">Your Influence Has Value</h2>
-            <p className="text-gray-400 max-w-2xl mx-auto text-sm md:text-base">
+        <div id="promote-earn" className="container mx-auto px-4 sm:px-6 max-w-6xl py-14 sm:py-20">
+          <div className="text-center mb-10 sm:mb-12 space-y-2.5">
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-[#f39c12]">
+              <Coins className="h-3.5 w-3.5" />
+              <span>{isEnabled('credit_tasks') ? 'Two Distinct Channels' : 'Verified Syndicate Network'}</span>
+            </p>
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white [text-wrap:balance]">Your Influence Has Value</h2>
+            <p className="text-gray-300 max-w-2xl mx-auto text-sm sm:text-base leading-relaxed">
               {isEnabled('credit_tasks')
                 ? 'Everyday people can participate through available community tasks or apply for verified paid promotional campaigns. Each pathway has its own requirements and rewards.'
                 : 'Partner with verified Syndicate promoters to amplify your message across targeted WhatsApp audiences with proof of delivery.'}
@@ -1273,7 +1297,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
           </div>
 
           {forPeopleImage.isCustomPublished && (
-            <div className="max-w-5xl mx-auto mb-8 rounded-2xl overflow-hidden border border-emerald-500/30 bg-[#141414] shadow-xl">
+            <div className="max-w-5xl mx-auto mb-8 rounded-2xl overflow-hidden border border-emerald-500/30 bg-[#141416] shadow-xl">
               <HomepageSectionImage
                 src={forPeopleImage.src}
                 fallbackSrc={forPeopleImage.fallbackSrc}
@@ -1289,36 +1313,36 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
           <div className={`gap-6 ${isEnabled('credit_tasks') ? 'grid md:grid-cols-2 max-w-5xl mx-auto' : 'max-w-2xl mx-auto flex justify-center'}`}>
             {/* Credit Tasks Card */}
             {isEnabled('credit_tasks') && (
-              <Card className="bg-gradient-to-br from-[#1c281e] via-[#162217] to-[#121c13] border-emerald-500/30 overflow-hidden flex flex-col">
-                <CardContent className="p-6 md:p-8 space-y-5 flex-1 flex flex-col">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold bg-emerald-500/20 text-emerald-400 px-3 py-1 rounded-full uppercase tracking-wider">
+              <Card className="bg-[#151c17] border-emerald-500/25 rounded-3xl overflow-hidden flex flex-col shadow-lg">
+                <CardContent className="p-6 sm:p-8 space-y-5 flex-1 flex flex-col">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold uppercase tracking-wider text-emerald-400">
                       Community Economy
                     </span>
-                    <span className="text-xs text-gray-400">Earn & Spend</span>
+                    <span className="text-gray-400">Earn &amp; Spend</span>
                   </div>
 
-                  <div className="space-y-2">
-                    <div className="h-12 w-12 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                  <div className="space-y-2.5">
+                    <div className="h-12 w-12 rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
                       <Share2 className="h-6 w-6" />
                     </div>
-                    <h3 className="text-xl font-bold text-white">Credit Tasks</h3>
-                    <p className="text-xs md:text-sm text-gray-300 leading-relaxed">
+                    <h3 className="text-xl font-extrabold text-white">Credit Tasks</h3>
+                    <p className="text-sm text-gray-300 leading-relaxed">
                       Take part in available engagement tasks such as watching videos, sharing promotional content and visiting links to earn GGG Credits when requirements are met.
                     </p>
                   </div>
 
-                  <div className="space-y-2 bg-[#0c140e]/60 rounded-xl p-4 border border-emerald-500/20 text-xs text-gray-300">
+                  <div className="space-y-2.5 bg-black/25 rounded-2xl p-4 sm:p-5 border border-white/[0.06] text-xs sm:text-sm text-gray-300">
                     <p className="font-semibold text-emerald-400">How the Credit Economy Works:</p>
-                    <ul className="space-y-1.5 list-disc list-inside text-gray-400">
+                    <ul className="space-y-1.5 list-disc list-inside text-gray-300">
                       <li>Accumulate <strong className="text-white">GGG Credits</strong> for every verified task you complete.</li>
                       <li>Redeem credits for <strong className="text-white">airtime, ECO network rewards, or convert to cash balance</strong>.</li>
                       <li>Re-invest your credits to <strong className="text-white">promote your own products, channels, and offers</strong> across the network for free.</li>
                     </ul>
                   </div>
 
-                  <div className="pt-4 mt-auto">
-                    <Button onClick={onGetStarted} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-6 rounded-xl">
+                  <div className="pt-2 mt-auto">
+                    <Button onClick={onGetStarted} className="w-full min-h-[48px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-2xl cursor-pointer">
                       Explore Credit Tasks <ArrowRight className="ml-2 h-4 w-4" />
                     </Button>
                   </div>
@@ -1327,38 +1351,38 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
             )}
 
             {/* Syndicate Card */}
-            <Card className="bg-gradient-to-br from-[#24172f] via-[#1b1224] to-[#140c1c] border-purple-500/30 overflow-hidden flex flex-col w-full">
-              <CardContent className="p-6 md:p-8 space-y-5 flex-1 flex flex-col">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-bold bg-gradient-to-r from-purple-500 to-pink-500 text-white px-3 py-1 rounded-full uppercase tracking-wider">
+            <Card className="bg-[#1a1520] border-purple-500/25 rounded-3xl overflow-hidden flex flex-col w-full shadow-lg">
+              <CardContent className="p-6 sm:p-8 space-y-5 flex-1 flex flex-col">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold uppercase tracking-wider text-purple-300">
                     Paid Syndicate Network
                   </span>
-                  <span className="text-xs text-gray-400">Real Paid Rewards</span>
+                  <span className="text-gray-400">Real Paid Rewards</span>
                 </div>
 
-                <div className="space-y-2">
-                  <div className="h-12 w-12 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center">
+                <div className="space-y-2.5">
+                  <div className="h-12 w-12 rounded-2xl bg-purple-500/15 text-purple-400 flex items-center justify-center">
                     <Users className="h-6 w-6" />
                   </div>
-                  <h3 className="text-xl font-bold text-white">Syndicate Promoters</h3>
-                  <p className="text-xs md:text-sm text-gray-300 leading-relaxed">
+                  <h3 className="text-xl font-extrabold text-white">Syndicate Promoters</h3>
+                  <p className="text-sm text-gray-300 leading-relaxed">
                     {allowNonWhatsapp
                       ? 'Verified promoters take on eligible paid campaigns and share business offers through the channels supported for each campaign, submitting proof as required.'
                       : 'Verified promoters take on eligible paid campaigns and share business offers through WhatsApp Status, Groups or Channels, submitting proof as required.'}
                   </p>
                 </div>
 
-                <div className="space-y-2 bg-[#0e0714]/60 rounded-xl p-4 border border-purple-500/20 text-xs text-gray-300">
-                  <p className="font-semibold text-purple-400">How the Syndicate Economy Works:</p>
-                  <ul className="space-y-1.5 list-disc list-inside text-gray-400">
+                <div className="space-y-2.5 bg-black/25 rounded-2xl p-4 sm:p-5 border border-white/[0.06] text-xs sm:text-sm text-gray-300">
+                  <p className="font-semibold text-purple-300">How the Syndicate Economy Works:</p>
+                  <ul className="space-y-1.5 list-disc list-inside text-gray-300">
                     <li>Businesses create campaigns to reach <strong className="text-white">selected audiences</strong> through supported promotional channels.</li>
                     <li>Verified Syndicate promoters share content and upload <strong className="text-white">proof of posting</strong>.</li>
                     <li>Promoters earn cash rewards into their <strong className="text-white">separate Syndicate wallet</strong>.</li>
                   </ul>
                 </div>
 
-                <div className="pt-4 mt-auto">
-                  <Button onClick={() => navigate('/syndicate-register')} className="w-full bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-bold py-6 rounded-xl">
+                <div className="pt-2 mt-auto">
+                  <Button onClick={() => navigate('/syndicate-register')} className="w-full min-h-[48px] bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-bold rounded-2xl cursor-pointer">
                     Become a Syndicate Promoter <ArrowRight className="ml-2 h-4 w-4" />
                   </Button>
                 </div>
@@ -1370,43 +1394,42 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
 
       {/* Hidden when whatsappPositioning is ON: AI Content Section */}
       {!whatsappPositioning && isEnabled('blog_creator') && (
-        <div id="content-ai" className="container mx-auto px-4 py-16">
-          <Card className="bg-gradient-to-br from-[#1f192b] via-[#241738] to-[#171124] border-purple-500/30 max-w-4xl mx-auto overflow-hidden">
-            <CardContent className="p-8 md:p-12 space-y-6 relative">
-              <div className="absolute top-0 right-0 w-48 h-48 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
-
+        <div id="content-ai" className="container mx-auto px-4 sm:px-6 max-w-6xl py-14 sm:py-20">
+          <Card className="bg-[#181521] border-purple-500/25 rounded-3xl max-w-5xl mx-auto overflow-hidden shadow-xl">
+            <CardContent className="p-6 sm:p-10 md:p-12 space-y-6 relative">
               <div className="text-center space-y-3">
-                <div className="inline-flex items-center gap-2 bg-purple-500/20 border border-purple-500/40 text-purple-300 rounded-full px-3.5 py-1 text-xs font-semibold">
-                  <Sparkles className="h-3.5 w-3.5" /> Marketing & Content Tool
-                </div>
-                <h2 className="text-2xl md:text-3xl font-black text-white">
-                  AI Content Assistant — Marketing & Content Creation
+                <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-purple-300">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Marketing &amp; Content Tool</span>
+                </p>
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-white [text-wrap:balance]">
+                  AI Content Assistant — Marketing &amp; Content Creation
                 </h2>
-                <p className="text-gray-300 max-w-2xl mx-auto text-sm md:text-base leading-relaxed">
+                <p className="text-gray-300 max-w-2xl mx-auto text-sm sm:text-base leading-relaxed">
                   AI Content Assistant is a marketing and content creation tool inside GGD Ad Network. Turn business ideas into compelling articles, social posts, promotional ads, and sales copy in seconds.
                 </p>
               </div>
 
-              <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-3 pt-2">
+              <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-3.5 pt-2">
                 {[
                   { step: "1. Generate", desc: "Draft high-converting articles and promo copy tailored to your business." },
                   { step: "2. Edit & Save", desc: "Refine content in the editor and save to your private drafts library." },
                   { step: "3. Publish", desc: "Publish content to build organic search and platform discoverability." },
                   { step: "4. Promote", desc: "Link content directly to Banner Ads or Syndicate campaigns for maximum reach." },
                 ].map((item, i) => (
-                  <div key={i} className="bg-[#120a1c]/80 border border-purple-500/20 rounded-xl p-4 text-center space-y-1.5">
-                    <h4 className="text-xs font-bold text-purple-400">{item.step}</h4>
-                    <p className="text-[11px] text-gray-400 leading-relaxed">{item.desc}</p>
+                  <div key={i} className="bg-black/25 border border-white/[0.07] rounded-2xl p-4 sm:p-5 text-left sm:text-center space-y-1.5">
+                    <h4 className="text-xs sm:text-sm font-bold text-purple-300">{item.step}</h4>
+                    <p className="text-xs text-gray-400 leading-relaxed">{item.desc}</p>
                   </div>
                 ))}
               </div>
 
-              <div className="text-center space-y-2 pt-2">
-                <p className="text-xs text-gray-400">
+              <div className="text-center space-y-3 pt-2">
+                <p className="text-xs sm:text-sm text-gray-400">
                   Content AI is one of several marketing tools within GGD designed to power your business growth.
                 </p>
-                <Button onClick={onGetStarted} size="lg" className="bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-600 hover:to-pink-700 text-white px-8 py-6 text-sm font-bold rounded-xl shadow-lg hover:scale-105 transition-transform">
-                  Explore Marketing Tools <ArrowRight className="ml-4 w-4 h-4" />
+                <Button onClick={onGetStarted} size="lg" className="w-full sm:w-auto min-h-[48px] bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-600 hover:to-pink-700 text-white px-8 text-sm font-bold rounded-2xl shadow-lg transition-all cursor-pointer">
+                  Explore Marketing Tools <ArrowRight className="ml-2 w-4 h-4" />
                 </Button>
               </div>
             </CardContent>
@@ -1415,22 +1438,21 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
       )}
 
       {/* Enhanced Homepage Video Section */}
-      <section className="py-16 border-t border-[#2a2a2a] bg-gradient-to-b from-[#141414] via-[#1a1a1a] to-[#121212]">
-        <div className="container mx-auto px-4">
-          <div className="max-w-3xl mx-auto text-center space-y-3 mb-8 animate-fade-in">
-            <p className="uppercase tracking-[0.18em] text-[#e67e22] text-xs font-bold">
+      <section className="py-14 sm:py-20 border-t border-white/[0.07] bg-[#131317]">
+        <div className="container mx-auto px-4 sm:px-6 max-w-6xl">
+          <div className="max-w-3xl mx-auto text-center space-y-3 mb-8 sm:mb-10 animate-fade-in">
+            <p className="uppercase tracking-[0.16em] text-[#e67e22] text-xs font-bold">
               PLATFORM IN ACTION
             </p>
-            <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-white leading-tight [text-wrap:balance]">
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white leading-tight [text-wrap:balance]">
               See How Businesses Get Seen and People Take Part on GGD
             </h2>
-            <p className="text-sm md:text-base text-gray-300 max-w-2xl mx-auto leading-relaxed">
+            <p className="text-sm sm:text-base text-gray-300 max-w-2xl mx-auto leading-relaxed">
               Discover how businesses can promote their offers to local audiences and how everyday people can participate in available tasks and promotional opportunities.
             </p>
           </div>
-          <div className="max-w-2xl mx-auto relative group">
-            <div className="absolute -inset-1.5 bg-gradient-to-r from-[#e67e22]/30 via-[#f39c12]/25 to-[#e74c3c]/30 rounded-2xl blur-xl opacity-70 group-hover:opacity-100 transition duration-500 pointer-events-none" />
-            <div className="relative rounded-2xl overflow-hidden border border-[#e67e22]/40 shadow-[0_0_40px_rgba(230,126,34,0.18)] bg-[#141414]">
+          <div className="max-w-3xl mx-auto relative">
+            <div className="relative rounded-2xl overflow-hidden border border-[#e67e22]/35 shadow-2xl bg-[#141416]">
               <YouTubeEmbed section="homepage" />
             </div>
           </div>
@@ -1453,27 +1475,28 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
       />
 
       {/* Contact & Office Location Section */}
-      <div id="contact-info" className="container mx-auto px-4 py-12">
-        <div className="bg-[#1c1c1c] border border-[#333] rounded-3xl p-6 md:p-10 max-w-5xl mx-auto shadow-2xl space-y-6">
-          <div className="text-center space-y-2">
-            <div className="inline-flex items-center gap-2 bg-[#e67e22]/10 border border-[#e67e22]/30 text-[#e67e22] rounded-full px-3.5 py-1 text-xs font-semibold">
-              <Building2 className="h-3.5 w-3.5" /> Head Office & Contact Details
-            </div>
-            <h2 className="text-2xl md:text-3xl font-black text-white">Get in Touch with GGD</h2>
-            <p className="text-gray-400 text-xs md:text-sm max-w-md mx-auto">
+      <div id="contact-info" className="container mx-auto px-4 sm:px-6 max-w-6xl py-12 sm:py-16">
+        <div className="bg-[#18181d] border border-white/[0.08] rounded-3xl p-6 sm:p-10 max-w-5xl mx-auto shadow-xl space-y-7">
+          <div className="text-center space-y-2.5">
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-[#f39c12]">
+              <Building2 className="h-3.5 w-3.5" />
+              <span>Head Office &amp; Contact Details</span>
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-white">Get in Touch with GGD</h2>
+            <p className="text-gray-300 text-sm max-w-md mx-auto leading-relaxed">
               Visit our office, email us, or reach out directly on phone or WhatsApp.
             </p>
           </div>
 
-          <div className="grid sm:grid-cols-3 gap-4 pt-2">
+          <div className="grid sm:grid-cols-3 gap-4">
             {/* Address */}
-            <div className="bg-[#141414] border border-[#2a2a2a] rounded-2xl p-5 text-center space-y-3 hover:border-[#e67e22]/50 transition-all">
-              <div className="p-3 bg-[#e67e22]/10 text-[#e67e22] rounded-xl w-fit mx-auto">
-                <MapPin className="h-6 w-6" />
+            <div className="bg-[#121216] border border-white/[0.07] rounded-2xl p-5 sm:p-6 text-center space-y-3 hover:border-[#e67e22]/40 transition-colors">
+              <div className="p-3 bg-[#e67e22]/15 text-[#f39c12] rounded-xl w-fit mx-auto">
+                <MapPin className="h-5 w-5" />
               </div>
               <div>
                 <p className="text-xs font-bold uppercase text-gray-400 tracking-wider">Office Address</p>
-                <p className="text-sm font-semibold text-white mt-1 leading-snug">
+                <p className="text-sm font-semibold text-white mt-1.5 leading-snug">
                   23a Adebayo Doherty Rd, Lekki Phase 1, Lagos
                 </p>
               </div>
@@ -1482,14 +1505,14 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
             {/* Email */}
             <a
               href="mailto:goodgiftdigital@gmail.com"
-              className="bg-[#141414] border border-[#2a2a2a] rounded-2xl p-5 text-center space-y-3 hover:border-[#e67e22]/50 transition-all group cursor-pointer block"
+              className="bg-[#121216] border border-white/[0.07] rounded-2xl p-5 sm:p-6 text-center space-y-3 hover:border-[#e67e22]/40 transition-colors group cursor-pointer block"
             >
-              <div className="p-3 bg-blue-500/10 text-blue-400 rounded-xl w-fit mx-auto group-hover:scale-110 transition-transform">
-                <Mail className="h-6 w-6" />
+              <div className="p-3 bg-blue-500/15 text-blue-400 rounded-xl w-fit mx-auto">
+                <Mail className="h-5 w-5" />
               </div>
               <div>
                 <p className="text-xs font-bold uppercase text-gray-400 tracking-wider">Email Us</p>
-                <p className="text-sm font-semibold text-white mt-1 group-hover:text-[#e67e22] transition-colors">
+                <p className="text-sm font-semibold text-white mt-1.5 group-hover:text-[#f39c12] transition-colors break-all">
                   goodgiftdigital@gmail.com
                 </p>
               </div>
@@ -1498,14 +1521,14 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
             {/* Phone / WhatsApp */}
             <a
               href="tel:07043537401"
-              className="bg-[#141414] border border-[#2a2a2a] rounded-2xl p-5 text-center space-y-3 hover:border-[#e67e22]/50 transition-all group cursor-pointer block"
+              className="bg-[#121216] border border-white/[0.07] rounded-2xl p-5 sm:p-6 text-center space-y-3 hover:border-[#e67e22]/40 transition-colors group cursor-pointer block"
             >
-              <div className="p-3 bg-emerald-500/10 text-emerald-400 rounded-xl w-fit mx-auto group-hover:scale-110 transition-transform">
-                <Phone className="h-6 w-6" />
+              <div className="p-3 bg-emerald-500/15 text-emerald-400 rounded-xl w-fit mx-auto">
+                <Phone className="h-5 w-5" />
               </div>
               <div>
                 <p className="text-xs font-bold uppercase text-gray-400 tracking-wider">Phone / WhatsApp</p>
-                <p className="text-sm font-semibold text-white mt-1 group-hover:text-emerald-400 transition-colors">
+                <p className="text-sm font-semibold text-white mt-1.5 group-hover:text-emerald-400 transition-colors tabular-nums">
                   07043537401
                 </p>
               </div>
@@ -1515,8 +1538,8 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
       </div>
 
       {/* Closing CTA Banner */}
-      <div id="contact" className="container mx-auto px-4 py-8">
-        <div className="relative rounded-3xl overflow-hidden border border-[#e67e22]/40 shadow-2xl">
+      <div id="contact" className="container mx-auto px-4 sm:px-6 max-w-6xl pb-14 pt-4">
+        <div className="relative rounded-3xl overflow-hidden border border-[#e67e22]/35 shadow-2xl">
           {/* Background Commercial Photography */}
           <div className="absolute inset-0 z-0">
             <HomepageSectionImage
@@ -1528,24 +1551,24 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
               className="w-full h-full object-cover object-center"
               loading="lazy"
             />
-            <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/85 to-black/75"></div>
+            <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/85 to-black/75" />
           </div>
 
-          <div className="relative z-10 p-8 md:p-14 text-center max-w-3xl mx-auto space-y-6">
-            <h2 className="text-3xl md:text-5xl font-black text-white leading-tight">
+          <div className="relative z-10 px-6 py-10 sm:p-12 md:p-16 text-center max-w-3xl mx-auto space-y-6">
+            <h2 className="text-2xl sm:text-4xl md:text-5xl font-extrabold text-white leading-tight [text-wrap:balance]">
               {whatsappPositioning ? "Ready to Get Customers Messaging You?" : "Ready to Grow Your Business?"}
             </h2>
-            <p className="text-gray-200 text-base md:text-lg leading-relaxed">
+            <p className="text-gray-200 text-sm sm:text-base md:text-lg leading-relaxed">
               {whatsappPositioning
                 ? "Pick your target state, set your campaign budget, and our managed promoter team will handle the posting."
                 : "Connect with a network that helps businesses reach people and gives everyday influence room to count. 10 contacts. 100 contacts. Every connection counts."}
             </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center pt-2">
-              <Button onClick={onGetStarted} size="lg" className="bg-[#e67e22] hover:bg-[#d35400] text-white px-9 py-6 text-lg font-bold rounded-xl shadow-xl hover:scale-105 transition-all cursor-pointer">
+            <div className="flex flex-col sm:flex-row gap-3.5 justify-center pt-2">
+              <Button onClick={onGetStarted} size="lg" className="w-full sm:w-auto min-h-[52px] bg-[#e67e22] hover:bg-[#d35400] text-white px-8 text-base sm:text-lg font-bold rounded-2xl shadow-xl transition-all cursor-pointer">
                 {whatsappPositioning ? "Start My Campaign" : "Start Free"} <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
               <Button size="lg" variant="outline" onClick={() => window.open('https://wa.me/2347043537401?text=' + encodeURIComponent('Hello GGD Ad Network Support, I would like to inquire about advertising on GGD.'), '_blank')}
-                className="border-white/40 text-white hover:bg-white/10 px-8 py-6 text-lg rounded-xl bg-black/40 backdrop-blur-md cursor-pointer">
+                className="w-full sm:w-auto min-h-[52px] border-white/35 text-white hover:bg-white/10 px-8 text-base sm:text-lg font-semibold rounded-2xl bg-black/45 backdrop-blur-md cursor-pointer">
                 <MessageCircle className="mr-2 h-5 w-5 text-emerald-400" /> WhatsApp Direct Care
               </Button>
             </div>
@@ -1554,13 +1577,13 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
       </div>
 
       {/* Footer */}
-      <footer className="border-t border-[#333] py-10 bg-[#0e0e0e]">
-        <div className="container mx-auto px-4 max-w-5xl space-y-6">
-          <div className="grid sm:grid-cols-3 gap-6 text-center sm:text-left border-b border-[#222] pb-6">
+      <footer className="border-t border-white/[0.08] py-10 sm:py-12 bg-[#0d0d10]">
+        <div className="container mx-auto px-4 sm:px-6 max-w-5xl space-y-6">
+          <div className="grid sm:grid-cols-3 gap-6 text-center sm:text-left border-b border-white/[0.07] pb-7">
             <div className="space-y-2">
               <div className="flex items-center justify-center sm:justify-start gap-2">
-                <img src={ggdLogo} alt="GGD Ad Network" className="h-6 w-6 rounded-lg opacity-90" />
-                <span className="font-bold text-gray-200">GGD Ad Network</span>
+                <img src={ggdLogo} alt="GGD Ad Network" className="h-6 w-6 rounded-lg opacity-95" />
+                <span className="font-bold text-white">GGD Ad Network</span>
               </div>
               <p className="text-xs text-gray-400 leading-relaxed">
                 Nigeria's local advertising network — connecting businesses with people, communities and local promotional opportunities.
@@ -1585,19 +1608,20 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
               </p>
               <p className="flex items-center justify-center sm:justify-start gap-1.5 text-gray-300">
                 <Phone className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                <a href="tel:07043537401" className="hover:text-white transition-colors">
+                <a href="tel:07043537401" className="hover:text-white transition-colors tabular-nums">
                   07043537401
                 </a>
               </p>
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-500">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-400">
             <p>© {new Date().getFullYear()} GGD Ad Network. All rights reserved.</p>
-            <p>Powered by <span className="text-[#e67e22] font-semibold">Goodgift Digital</span></p>
+            <p>Powered by <span className="text-[#f39c12] font-semibold">Goodgift Digital</span></p>
             <button
+              type="button"
               onClick={() => navigate('/syndicate-register')}
-              className="text-xs text-[#e67e22] hover:text-[#f39c12] hover:underline font-medium transition-colors cursor-pointer"
+              className="text-xs text-[#f39c12] hover:text-white hover:underline font-medium transition-colors cursor-pointer"
             >
               Become a promoter
             </button>
