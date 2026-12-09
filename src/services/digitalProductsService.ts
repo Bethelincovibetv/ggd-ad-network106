@@ -1,319 +1,238 @@
-/**
- * Authoritative Digital Products & Direct Purchases Client Service
- * Connects to /api/digital-products* and /api/admin/digital-products* endpoints.
- * Keeps PDF / Google Drive references private on the backend until purchase entitlement is verified.
- */
-
 import { getSupabaseAuthHeaders } from '@/lib/supabaseAuthHeaders';
 import {
+  DEFAULT_DIGITAL_PRODUCT_CATEGORIES,
+  DigitalListingMetaRecord,
   DigitalOrderRecord,
   DigitalProductRecord,
-  DigitalProductStatus,
-  DigitalSalesSummary,
+  parseDigitalProductCategories,
 } from '@/lib/digitalProducts';
+import { DEFAULT_RATES } from '@/utils/conversionRates';
+import { supabase } from '@/integrations/supabase/client';
 
-export type DigitalProduct = DigitalProductRecord;
-export type DigitalProductOrder = DigitalOrderRecord;
-export type { DigitalProductStatus, DigitalSalesSummary };
+export interface PublicDigitalCatalogResponse {
+  success: boolean;
+  products: DigitalProductRecord[];
+  categories: string[];
+  creditExchangeRate: number;
+  error?: string;
+}
 
-export async function fetchDigitalProducts(includeAllAdmin = false): Promise<DigitalProduct[]> {
+export async function getDigitalProductCategories(): Promise<string[]> {
   try {
-    const headers = await getSupabaseAuthHeaders();
-    const url = includeAllAdmin ? '/api/admin/digital-products' : '/api/digital-products';
-    const res = await fetch(url, { headers });
+    const res = await fetch('/api/digital-products/categories');
     if (res.ok) {
-      const data = await res.json();
-      if (data.success && Array.isArray(data.products)) {
-        return data.products;
+      const json = await res.json();
+      if (Array.isArray(json?.categories) && json.categories.length > 0) {
+        return parseDigitalProductCategories(json.categories);
       }
     }
-  } catch (err) {
-    console.warn('Could not fetch digital products:', err);
-  }
-  return [];
+  } catch {}
+
+  try {
+    const { data } = await supabase
+      .from('app_settings')
+      .select('value')
+      .eq('key', 'digital_product_categories')
+      .maybeSingle();
+    if (data?.value) {
+      return parseDigitalProductCategories(data.value);
+    }
+  } catch {}
+
+  return [...DEFAULT_DIGITAL_PRODUCT_CATEGORIES];
 }
 
-export async function fetchAdminDigitalCatalogAndSales(): Promise<{
-  products: DigitalProduct[];
-  salesSummary: DigitalSalesSummary | null;
-  orders: DigitalProductOrder[];
-}> {
+export async function fetchDigitalProductsCatalog(): Promise<PublicDigitalCatalogResponse> {
   try {
     const headers = await getSupabaseAuthHeaders();
-    const [catRes, salesRes] = await Promise.all([
-      fetch('/api/admin/digital-products', { headers }),
-      fetch('/api/admin/digital-products/sales', { headers }),
-    ]);
-
-    let products: DigitalProduct[] = [];
-    let salesSummary: DigitalSalesSummary | null = null;
-    let orders: DigitalProductOrder[] = [];
-
-    if (catRes.ok) {
-      const catData = await catRes.json();
-      if (catData.success && Array.isArray(catData.products)) {
-        products = catData.products;
-        salesSummary = catData.salesSummary || null;
-      }
+    const res = await fetch('/api/digital-products', { headers });
+    const json = await res.json();
+    if (!res.ok) {
+      return {
+        success: false,
+        products: [],
+        categories: [...DEFAULT_DIGITAL_PRODUCT_CATEGORIES],
+        creditExchangeRate: DEFAULT_RATES.nairaPerGgg,
+        error: json?.error || 'Failed to load digital products',
+      };
     }
-    if (salesRes.ok) {
-      const salesData = await salesRes.json();
-      if (salesData.success) {
-        if (salesData.summary) salesSummary = salesData.summary;
-        if (Array.isArray(salesData.orders)) orders = salesData.orders;
-      }
-    }
-    return { products, salesSummary, orders };
-  } catch (err) {
-    console.warn('Could not fetch admin digital catalog:', err);
-    return { products: [], salesSummary: null, orders: [] };
+
+    return {
+      success: true,
+      products: json.products || [],
+      categories: parseDigitalProductCategories(json.categories),
+      creditExchangeRate: Number(json.creditExchangeRate) || DEFAULT_RATES.nairaPerGgg,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      products: [],
+      categories: [...DEFAULT_DIGITAL_PRODUCT_CATEGORIES],
+      creditExchangeRate: DEFAULT_RATES.nairaPerGgg,
+      error: err?.message || 'Failed to load digital products',
+    };
   }
 }
 
-export async function fetchDigitalProductById(id: string): Promise<{
-  product: DigitalProduct | null;
-  purchasedOrder: DigitalProductOrder | null;
+export async function fetchDigitalProductDetail(id: string): Promise<{
+  success: boolean;
+  product?: DigitalProductRecord;
+  creditExchangeRate: number;
+  purchasedOrder?: ReturnType<typeof Object> & Partial<DigitalOrderRecord> | null;
+  error?: string;
 }> {
   try {
     const headers = await getSupabaseAuthHeaders();
     const res = await fetch(`/api/digital-products/${encodeURIComponent(id)}`, { headers });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.success && data.product) {
-        return {
-          product: data.product,
-          purchasedOrder: data.purchasedOrder || null,
-        };
-      }
-    }
-  } catch (err) {
-    console.warn(`Could not fetch digital product ${id}:`, err);
-  }
-  return { product: null, purchasedOrder: null };
-}
-
-export async function uploadPrivateDigitalPdf(
-  fileName: string,
-  pdfBytesOrFile: File | Uint8Array
-): Promise<{
-  success: boolean;
-  storage_type?: 'uploaded_pdf';
-  file_ref?: string;
-  file_name?: string;
-  file_size_bytes?: number;
-  error?: string;
-}> {
-  try {
-    let bytes: Uint8Array;
-    if (pdfBytesOrFile instanceof Uint8Array) {
-      bytes = pdfBytesOrFile;
-    } else {
-      const buf = await pdfBytesOrFile.arrayBuffer();
-      bytes = new Uint8Array(buf);
-    }
-
-    // Encode Uint8Array safely to base64
-    let binary = '';
-    const chunkSize = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunkSize) {
-      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-    }
-    const pdfBase64 = btoa(binary);
-
-    const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
-    const res = await fetch('/api/admin/digital-products/upload-pdf', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ fileName, pdfBase64 }),
-    });
-    const data = await res.json();
-    if (res.ok && data.success) {
+    const json = await res.json();
+    if (!res.ok) {
       return {
-        success: true,
-        storage_type: 'uploaded_pdf',
-        file_ref: data.file_ref,
-        file_name: data.file_name,
-        file_size_bytes: data.file_size_bytes,
-      };
-    }
-    return { success: false, error: data.error || 'Failed to upload PDF' };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'PDF upload network error' };
-  }
-}
-
-export async function saveDigitalProduct(
-  productData: Partial<DigitalProduct>,
-  _adminEmail?: string,
-  _userId?: string
-): Promise<{ success: boolean; product?: DigitalProduct; error?: string }> {
-  try {
-    const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
-    const res = await fetch('/api/digital-products', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ ...productData }),
-    });
-    const data = await res.json();
-    if (res.ok && data.success) {
-      return { success: true, product: data.product };
-    }
-    return { success: false, error: data.error || 'Failed to save digital product' };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Network error saving product' };
-  }
-}
-
-export async function updateDigitalProductStatus(
-  id: string,
-  status: DigitalProductStatus
-): Promise<{ success: boolean; product?: DigitalProduct; error?: string }> {
-  try {
-    const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
-    const res = await fetch(`/api/admin/digital-products/${encodeURIComponent(id)}/status`, {
-      method: 'PATCH',
-      headers,
-      body: JSON.stringify({ status }),
-    });
-    const data = await res.json();
-    if (res.ok && data.success) {
-      return { success: true, product: data.product };
-    }
-    return { success: false, error: data.error || 'Failed to update product status' };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Status update failed' };
-  }
-}
-
-export async function deleteDigitalProduct(
-  id: string,
-  _adminEmail?: string,
-  _userId?: string
-): Promise<{ success: boolean; archived?: boolean; message?: string; error?: string }> {
-  try {
-    const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
-    const res = await fetch(`/api/digital-products/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      headers,
-      body: JSON.stringify({}),
-    });
-    const data = await res.json();
-    if (res.ok && data.success) {
-      return { success: true, archived: Boolean(data.archived), message: data.message };
-    }
-    return { success: false, error: data.error || 'Failed to delete digital product' };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Network error deleting product' };
-  }
-}
-
-export async function purchaseDigitalProductWithWallet(
-  productId: string,
-  userId: string,
-  userEmail?: string,
-  idempotencyKey?: string
-): Promise<{
-  success: boolean;
-  replayed?: boolean;
-  alreadyOwned?: boolean;
-  order?: DigitalProductOrder;
-  accessUrl?: string;
-  downloadUrl?: string;
-  accessInstructions?: string;
-  newWalletBalance?: number;
-  error?: string;
-  code?: string;
-  requiredBalance?: number;
-  currentBalance?: number;
-  shortfall?: number;
-  walletFundUrl?: string;
-}> {
-  try {
-    const idem = idempotencyKey || `wallet_${productId}_${Date.now()}`;
-    const headers = await getSupabaseAuthHeaders({
-      'Content-Type': 'application/json',
-      'Idempotency-Key': idem,
-    });
-    const res = await fetch('/api/digital-products/checkout/wallet', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ productId, userId, userEmail, idempotencyKey: idem }),
-    });
-    const data = await res.json();
-    if (res.ok && data.success) {
-      return {
-        success: true,
-        replayed: Boolean(data.replayed),
-        alreadyOwned: Boolean(data.alreadyOwned),
-        order: data.order,
-        accessUrl: data.accessUrl || data.order?.accessUrl,
-        downloadUrl: data.downloadUrl || data.order?.downloadUrl,
-        accessInstructions: data.accessInstructions,
-        newWalletBalance: data.newWalletBalance,
+        success: false,
+        creditExchangeRate: DEFAULT_RATES.nairaPerGgg,
+        error: json?.error || 'Product not found',
       };
     }
     return {
-      success: false,
-      code: data.code,
-      error: data.error || 'Wallet payment was not successful',
-      requiredBalance: data.requiredBalance,
-      currentBalance: data.currentBalance,
-      shortfall: data.shortfall,
-      walletFundUrl: data.walletFundUrl,
+      success: true,
+      product: json.product,
+      creditExchangeRate: Number(json.creditExchangeRate) || DEFAULT_RATES.nairaPerGgg,
+      purchasedOrder: json.purchasedOrder || null,
     };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Network error during purchase' };
+    return {
+      success: false,
+      creditExchangeRate: DEFAULT_RATES.nairaPerGgg,
+      error: err?.message || 'Network error loading product',
+    };
   }
 }
 
-export async function verifyPaystackDigitalPurchase(
-  reference: string,
-  productId: string,
-  userId: string,
-  userEmail?: string
+export async function fetchListingDigitalMeta(listingId: string): Promise<{
+  success: boolean;
+  meta: DigitalListingMetaRecord | null;
+  error?: string;
+}> {
+  try {
+    const headers = await getSupabaseAuthHeaders();
+    const res = await fetch(`/api/digital-products/listing-meta/${encodeURIComponent(listingId)}`, {
+      headers,
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      return { success: false, meta: null, error: json?.error };
+    }
+    return { success: true, meta: json.meta || null };
+  } catch (err: any) {
+    return { success: false, meta: null, error: err?.message };
+  }
+}
+
+export async function saveListingDigitalMeta(
+  listingId: string,
+  payload: {
+    isDigital: boolean;
+    category?: string;
+    accessUrl?: string;
+    accessInstructions?: string;
+  }
 ): Promise<{
   success: boolean;
-  order?: DigitalProductOrder;
-  accessUrl?: string;
-  downloadUrl?: string;
-  accessInstructions?: string;
+  meta?: DigitalListingMetaRecord | null;
   error?: string;
 }> {
   try {
     const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
-    const res = await fetch('/api/digital-products/checkout/paystack/verify', {
-      method: 'POST',
+    const res = await fetch(`/api/digital-products/listing-meta/${encodeURIComponent(listingId)}`, {
+      method: 'PUT',
       headers,
-      body: JSON.stringify({ reference, productId, userId, userEmail }),
+      body: JSON.stringify(payload),
     });
-    const data = await res.json();
-    if (res.ok && data.success) {
-      return {
-        success: true,
-        order: data.order,
-        accessUrl: data.accessUrl || data.order?.accessUrl,
-        downloadUrl: data.downloadUrl || data.order?.downloadUrl,
-        accessInstructions: data.accessInstructions,
-      };
+    const json = await res.json();
+    if (!res.ok) {
+      return { success: false, error: json?.error || 'Failed to save digital product details' };
     }
-    return { success: false, error: data.error || 'Payment verification failed' };
+    return { success: true, meta: json.meta || null };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Network error verifying Paystack payment' };
+    return { success: false, error: err?.message || 'Failed to save digital product details' };
   }
 }
 
-export async function fetchMyPurchasedDigitalProducts(userId: string): Promise<DigitalProductOrder[]> {
+export async function deleteListingDigitalMeta(listingId: string): Promise<void> {
   try {
     const headers = await getSupabaseAuthHeaders();
-    const res = await fetch(`/api/digital-products/my-purchases?userId=${encodeURIComponent(userId)}`, { headers });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.success && Array.isArray(data.purchases)) {
-        return data.purchases;
-      }
-    }
-  } catch (err) {
-    console.warn('Could not fetch user purchases:', err);
+    await fetch(`/api/digital-products/listing-meta/${encodeURIComponent(listingId)}`, {
+      method: 'DELETE',
+      headers,
+    });
+  } catch {}
+}
+
+export async function redeemDigitalProduct(
+  productId: string,
+  idempotencyKey?: string
+): Promise<{
+  success: boolean;
+  alreadyOwned?: boolean;
+  code?: string;
+  order?: DigitalOrderRecord;
+  remainingCredits?: number;
+  creditCost?: number;
+  requiredCredits?: number;
+  currentCredits?: number;
+  shortfall?: number;
+  accessUrl?: string;
+  message?: string;
+  error?: string;
+}> {
+  try {
+    const headers = await getSupabaseAuthHeaders({ 'Content-Type': 'application/json' });
+    const res = await fetch('/api/digital-products/checkout/redeem', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ productId, idempotencyKey }),
+    });
+    const json = await res.json();
+    return {
+      ...json,
+      success: Boolean(res.ok && json?.success),
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Digital redemption failed',
+    };
   }
-  return [];
+}
+
+export async function fetchMyPurchasedDigitalProducts(): Promise<{
+  success: boolean;
+  purchases: Array<{
+    orderId: string;
+    productId: string;
+    productTitle: string;
+    coverImageUrl?: string;
+    category?: string;
+    amount: number;
+    creditCost: number;
+    paymentMethod: 'redeem_credits';
+    paymentReference: string;
+    purchasedAt: string;
+    completedAt: string;
+    status: 'completed';
+    accessUrl: string;
+    accessInstructions?: string;
+  }>;
+  error?: string;
+}> {
+  try {
+    const headers = await getSupabaseAuthHeaders();
+    const res = await fetch('/api/digital-products/my-purchases', { headers });
+    const json = await res.json();
+    if (!res.ok) {
+      return { success: false, purchases: [], error: json?.error || 'Could not load purchases' };
+    }
+    return { success: true, purchases: json.purchases || [] };
+  } catch (err: any) {
+    return { success: false, purchases: [], error: err?.message || 'Network error loading purchases' };
+  }
 }

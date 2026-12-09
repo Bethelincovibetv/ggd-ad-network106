@@ -20,14 +20,18 @@ import { ProductPhotoViewerModal } from '@/components/ProductPhotoViewerModal';
 import { WhatsAppCheckoutModal } from '@/components/orders/WhatsAppCheckoutModal';
 import { DigitalProductCheckoutModal } from '@/components/orders/DigitalProductCheckoutModal';
 import {
-  fetchDigitalProductById,
-  DigitalProduct,
-  DigitalProductOrder,
+  fetchDigitalProductDetail,
 } from '@/services/digitalProductsService';
 import { normalizePhone } from '@/lib/whatsapp';
-import { formatNaira } from '@/lib/digitalProducts';
 import {
-  Maximize2, Wallet, CreditCard, CheckCircle2, Eye, Download, BookOpen, FileText
+  DigitalProductRecord,
+  calculateRedeemCreditsCost,
+  formatCreditsCost,
+  formatNaira,
+} from '@/lib/digitalProducts';
+import { DEFAULT_RATES } from '@/utils/conversionRates';
+import {
+  Maximize2, CheckCircle2, BookOpen, Coins
 } from 'lucide-react';
 
 const ProductDetailPage: React.FC = () => {
@@ -45,8 +49,9 @@ const ProductDetailPage: React.FC = () => {
   const [isPhotoViewerOpen, setIsPhotoViewerOpen] = useState(false);
   const [photoViewerIndex, setPhotoViewerIndex] = useState(0);
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
-  const [digitalProductData, setDigitalProductData] = useState<DigitalProduct | null>(null);
-  const [purchasedDigitalOrder, setPurchasedDigitalOrder] = useState<DigitalProductOrder | null>(null);
+  const [digitalProductData, setDigitalProductData] = useState<DigitalProductRecord | null>(null);
+  const [digitalCreditRate, setDigitalCreditRate] = useState<number>(DEFAULT_RATES.nairaPerGgg);
+  const [purchasedDigitalOrder, setPurchasedDigitalOrder] = useState<any | null>(null);
   const [isDigitalCheckoutOpen, setIsDigitalCheckoutOpen] = useState(false);
 
   useEffect(() => {
@@ -67,12 +72,12 @@ const ProductDetailPage: React.FC = () => {
         .maybeSingle();
 
       if (!L) {
-        // Authoritative resolution of digital products (never leaks unpurchased file URLs)
-        const { product: digitalProd, purchasedOrder } = await fetchDigitalProductById(id);
+        const { product: digitalProd, purchasedOrder, creditExchangeRate } = await fetchDigitalProductDetail(id);
         if (digitalProd) {
           setDigitalProductData(digitalProd);
-          setPurchasedDigitalOrder(purchasedOrder);
-          const synthesizedListing = {
+          setDigitalCreditRate(creditExchangeRate || DEFAULT_RATES.nairaPerGgg);
+          setPurchasedDigitalOrder(purchasedOrder || null);
+          setListing({
             id: digitalProd.id,
             title: digitalProd.title,
             description: digitalProd.description,
@@ -81,20 +86,15 @@ const ProductDetailPage: React.FC = () => {
             image_url: digitalProd.image_url,
             listing_type: 'product',
             is_digital: true,
-            is_verified: true,
             is_featured: digitalProd.is_featured,
-            payment_methods: digitalProd.payment_methods,
-            access_instructions: digitalProd.access_instructions,
-          };
-          setListing(synthesizedListing);
+          });
           setActiveImg(digitalProd.image_url || null);
           setBusiness({
-            id: 'ggd-official',
-            business_name: 'GGD Digital Products Store',
-            logo_url: null,
+            id: digitalProd.business_profile_id || digitalProd.user_id || 'ggd-digital',
+            user_id: digitalProd.user_id,
+            business_name: digitalProd.seller_name || 'GGD Digital Products',
+            logo_url: digitalProd.seller_logo_url || null,
             is_directory_listed: true,
-            address: 'Official GGD Admin Digital Store',
-            state: 'Lagos',
           });
           setLoading(false);
           return;
@@ -106,11 +106,12 @@ const ProductDetailPage: React.FC = () => {
       setListing(L);
       setActiveImg(L.image_url || null);
 
-      if (L.is_digital || L.id?.startsWith('dp_')) {
-        const { product: digitalProd, purchasedOrder } = await fetchDigitalProductById(L.id);
+      if (L.listing_type !== 'service') {
+        const { product: digitalProd, purchasedOrder, creditExchangeRate } = await fetchDigitalProductDetail(L.id);
         if (digitalProd) {
           setDigitalProductData(digitalProd);
-          setPurchasedDigitalOrder(purchasedOrder);
+          setDigitalCreditRate(creditExchangeRate || DEFAULT_RATES.nairaPerGgg);
+          setPurchasedDigitalOrder(purchasedOrder || null);
         }
       }
 
@@ -240,7 +241,7 @@ const ProductDetailPage: React.FC = () => {
   const waPhone = normalizePhone(rawPhone);
   const gallery = [listing.image_url, ...(Array.isArray(listing.extra_images) ? listing.extra_images : [])].filter(Boolean);
   const isService = listing.listing_type === 'service';
-  const isOfficialDigitalProduct = Boolean(digitalProductData || (listing?.is_digital && business?.id === 'ggd-official'));
+  const isOfficialDigitalProduct = Boolean(digitalProductData || listing?.is_digital);
   const industryMeta = getIndustryMeta(category?.slug || category?.name || '');
   const IndustryIcon = industryMeta.icon;
 
@@ -518,34 +519,23 @@ const ProductDetailPage: React.FC = () => {
           </Card>
         )}
 
-        {/* What's Included & Digital Delivery Info for Admin Digital Products */}
+        {/* Digital Delivery Info for Digital Products */}
         {digitalProductData && (
           <Card className="rounded-3xl border border-border/80 shadow-xs">
-            <CardContent className="p-6 space-y-4">
+            <CardContent className="p-6 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-black uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-                  <FileText className="h-4 w-4 text-[#E67E22]" />
-                  Included PDF Playbook &amp; Delivery
+                  <Sparkles className="h-4 w-4 text-[#E67E22]" />
+                  Digital Product Access &amp; Category
                 </h2>
-                <span className="text-xs font-semibold text-muted-foreground">
-                  {digitalProductData.category || 'Digital Playbook'}
-                  {digitalProductData.file_version ? ` · v${digitalProductData.file_version}` : ''}
+                <span className="text-xs font-semibold text-[#E67E22]">
+                  {digitalProductData.category || 'Digital Product'}
                 </span>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Downloadable Digital PDF Playbook · Instant access inside My Purchased Products right after payment confirmation.
+                Unlock instant access via Redeem Hub credits. Your digital product link stays permanently saved in My Purchased Products.
                 {digitalProductData.access_instructions ? ` ${digitalProductData.access_instructions}` : ''}
               </p>
-              {Array.isArray(digitalProductData.whats_included) && digitalProductData.whats_included.length > 0 && (
-                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                  {digitalProductData.whats_included.map((item, idx) => (
-                    <li key={idx} className="flex items-start gap-2 text-xs text-foreground">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
             </CardContent>
           </Card>
         )}
@@ -559,34 +549,19 @@ const ProductDetailPage: React.FC = () => {
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                     <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                    Playbook Unlocked — You Own This Digital Product
-                  </span>
-                  <span className="text-[11px] font-semibold text-muted-foreground tabular-nums">
-                    Version {purchasedDigitalOrder.entitledFileVersion || digitalProductData?.file_version || 1}
+                    Digital Product Unlocked — You Own This Access Link
                   </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <Button
                     asChild
                     className="h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-2"
                   >
                     <a href={purchasedDigitalOrder.accessUrl} target="_blank" rel="noopener noreferrer">
-                      <Eye className="h-4 w-4" />
-                      Open &amp; View PDF
+                      <ExternalLink className="h-4 w-4" />
+                      Open Resource Link
                     </a>
                   </Button>
-                  {purchasedDigitalOrder.downloadUrl && (
-                    <Button
-                      asChild
-                      variant="outline"
-                      className="h-12 rounded-2xl font-bold text-xs gap-2"
-                    >
-                      <a href={purchasedDigitalOrder.downloadUrl} download>
-                        <Download className="h-4 w-4" />
-                        Download PDF
-                      </a>
-                    </Button>
-                  )}
                   <Button
                     variant="outline"
                     className="h-12 rounded-2xl font-bold text-xs gap-2"
@@ -601,9 +576,16 @@ const ProductDetailPage: React.FC = () => {
               <div className="space-y-2 p-4 rounded-3xl bg-gradient-to-r from-orange-500/10 via-amber-500/10 to-red-500/10 border-2 border-orange-500/40 shadow-md">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-black uppercase tracking-wider text-orange-600 dark:text-orange-400 flex items-center gap-1.5">
-                    <Sparkles className="h-4 w-4 text-amber-500" /> Instant Digital PDF Access
+                    <Sparkles className="h-4 w-4 text-amber-500" /> Instant Redeem Hub Unlock
                   </span>
-                  <span className="text-[11px] font-bold text-muted-foreground">GGD Digital Products Store</span>
+                  <span className="text-[11px] font-bold text-[#E67E22] flex items-center gap-1">
+                    <Coins className="h-3.5 w-3.5" />
+                    {formatCreditsCost(
+                      typeof digitalProductData?.credit_cost === 'number'
+                        ? digitalProductData.credit_cost
+                        : calculateRedeemCreditsCost(listing.price, digitalCreditRate)
+                    )}
+                  </span>
                 </div>
 
                 <Button
@@ -611,22 +593,12 @@ const ProductDetailPage: React.FC = () => {
                   onClick={() => setIsDigitalCheckoutOpen(true)}
                 >
                   <ShoppingBag className="h-5 w-5 text-white" />
-                  <span>Buy Digital Product ({formatNaira(listing.price)})</span>
+                  <span>Redeem Digital Product ({formatNaira(listing.price)})</span>
                 </Button>
 
-                <div className="flex items-center justify-center gap-3 pt-1 text-xs font-semibold text-muted-foreground flex-wrap">
-                  <span>Accepted Payments:</span>
-                  {(digitalProductData?.payment_methods === 'wallet_only' || digitalProductData?.payment_methods === 'both' || !digitalProductData) && (
-                    <span className="inline-flex items-center gap-1 text-orange-700 dark:text-orange-300 font-bold">
-                      <Wallet className="h-3.5 w-3.5 text-orange-500" /> Wallet Balance
-                    </span>
-                  )}
-                  {(digitalProductData?.payment_methods === 'paystack_only' || digitalProductData?.payment_methods === 'both' || !digitalProductData) && (
-                    <span className="inline-flex items-center gap-1 text-blue-700 dark:text-blue-300 font-bold">
-                      <CreditCard className="h-3.5 w-3.5 text-blue-500" /> Paystack
-                    </span>
-                  )}
-                </div>
+                <p className="text-center text-[11px] font-semibold text-muted-foreground pt-1">
+                  Redeemed safely through your existing GGD Redeem Hub credit balance.
+                </p>
               </div>
             )
           )}
@@ -893,6 +865,7 @@ const ProductDetailPage: React.FC = () => {
         <DigitalProductCheckoutModal
           open={isDigitalCheckoutOpen}
           onOpenChange={setIsDigitalCheckoutOpen}
+          creditExchangeRate={digitalCreditRate}
           product={digitalProductData || (listing ? {
             id: listing.id,
             title: listing.title,
@@ -900,17 +873,11 @@ const ProductDetailPage: React.FC = () => {
             long_description: listing.long_description,
             price: Number(listing.price) || 0,
             image_url: listing.image_url || activeImg || '',
-            access_instructions: listing.access_instructions || 'Your digital materials are unlocked.',
-            payment_methods: listing.payment_methods || 'both',
+            access_instructions: listing.access_instructions || 'Your digital product is unlocked.',
             is_active: true,
             is_digital: true,
-            status: 'published',
-            category: 'Business Playbook',
-            storage_type: 'uploaded_pdf',
-            whats_included: [],
+            category: 'Business Playbooks',
             is_featured: false,
-            file_version: 1,
-            file_history: [],
           } : null)}
           onSuccess={() => {
             fetchProductDetails();

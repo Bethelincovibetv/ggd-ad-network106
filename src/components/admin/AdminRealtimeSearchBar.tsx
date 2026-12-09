@@ -297,16 +297,6 @@ const STATIC_ADMIN_ENTRIES: SearchEntry[] = [
 
   // PLATFORM & CONFIG
   {
-    id: 'digital-products',
-    sectionId: 'digital-products',
-    title: 'Digital Products Store Manager',
-    category: 'ADVERTISING & CAMPAIGNS',
-    description: 'Manage direct purchase digital listings, downloads, and seller approvals',
-    keywords: ['digital products', 'ebooks', 'courses', 'downloads', 'direct buy'],
-    icon: Package,
-    color: 'from-orange-500 to-amber-600'
-  },
-  {
     id: 'airtime-marketplace',
     sectionId: 'airtime',
     title: 'Redeem Hub',

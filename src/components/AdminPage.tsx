@@ -33,7 +33,6 @@ import { AdminVerificationManager } from "@/components/admin/AdminVerificationMa
 import AdminVixoraManager from "@/components/AdminVixoraManager";
 import AdminRedeemManager from "@/components/AdminRedeemManager";
 import AdminBusinessAgentManager from "@/components/AdminBusinessAgentManager";
-import AdminDigitalProductsManager from "@/components/admin/AdminDigitalProductsManager";
 import AdminActivationManager from "@/components/admin/AdminActivationManager";
 import AdminTaskWithdrawals from "@/components/admin/AdminTaskWithdrawals";
 import BrandJingleStudio from "@/components/BrandJingleStudio";
@@ -89,7 +88,6 @@ const navGroups: NavGroup[] = [
   {
     title: 'ADVERTISING & CAMPAIGNS',
     items: [
-      { id: 'digital-products', icon: Package, label: 'Digital Products', sublabel: 'Direct purchase listings & access', color: 'text-white', gradient: 'from-orange-500 to-amber-600' },
       { id: 'vixora-admin', icon: MessageSquare, label: 'Vixora AI Chat & API', sublabel: 'Gemini/Gemma chat models, keys & jobs', color: 'text-white', gradient: 'from-orange-500 via-purple-600 to-indigo-700' },
       { id: 'business-agent', icon: Sparkles, label: 'Vixora Business AI Agent', sublabel: 'Storefront copilot & permissions', color: 'text-white', gradient: 'from-violet-600 via-purple-600 to-fuchsia-600' },
       { id: 'ads', icon: Megaphone, label: 'Banner Ad Manager', sublabel: 'Banner ad approvals & placements', color: 'text-white', gradient: 'from-amber-500 to-orange-600' },
@@ -447,9 +445,6 @@ const AdminPage = () => {
         return <AdminTaskWithdrawals />;
       case 'api': return <AdminApiManager />;
       case 'apps': return <AdminMarketingApps />;
-      case 'digital-products':
-      case 'digital':
-        return <AdminDigitalProductsManager />;
       case 'videos': return <AdminVideoManager />;
       case 'ads': return (
         <AdminAdManager 

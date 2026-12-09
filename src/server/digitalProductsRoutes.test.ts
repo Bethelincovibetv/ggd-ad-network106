@@ -5,11 +5,7 @@ import http from 'http';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import {
-  registerDigitalProductsRoutes,
-  resetDigitalProductsCacheForTests,
-} from './digitalProductsRoutes.ts';
-import { buildPlaybookPdfBytes } from '../lib/pdfGenerator.ts';
+import { DigitalRouteAuthResult, registerDigitalProductsRoutes } from './digitalProductsRoutes.ts';
 
 const TEST_TOKENS: Record<
   string,
@@ -20,6 +16,12 @@ const TEST_TOKENS: Record<
     isAdmin: true,
     userId: 'admin_user_1',
     email: 'admin@ggdadnetwork.com',
+  },
+  'seller1-token': {
+    ok: true,
+    isAdmin: false,
+    userId: 'seller_user_1',
+    email: 'seller1@example.com',
   },
   'buyer1-token': {
     ok: true,
@@ -35,406 +37,335 @@ const TEST_TOKENS: Record<
   },
 };
 
-describe('Digital Products Store API Security & End-to-End Flow', () => {
+describe('Digital Products Single-Catalog & Redeem Hub API Tests', () => {
   let tmpDir: string;
   let server: http.Server;
   let baseUrl: string;
-  let walletBalances: Record<string, { balance: number; total_spent: number }>;
-  const processedPaystackRefs = new Set<string>();
-  const originalFetch = globalThis.fetch;
+  let profilesCredits: Record<string, { user_id: string; credits: number; email: string }>;
+  let listingsDb: any[];
+  let businessProfilesDb: any[];
+  let appSettingsDb: Record<string, string>;
 
   before(async () => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ggd-digital-test-'));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ggd-digital-mvp-test-'));
     process.env.DIGITAL_PRODUCTS_DATA_DIR = tmpDir;
-    process.env.DIGITAL_PRODUCTS_SIGNING_SECRET = 'test-signing-secret-xyz';
 
-    walletBalances = {
-      buyer_user_1: { balance: 20000, total_spent: 0 },
-      buyer_user_2: { balance: 500, total_spent: 0 },
+    profilesCredits = {
+      buyer_user_1: { user_id: 'buyer_user_1', credits: 25000, email: 'buyer1@example.com' },
+      buyer_user_2: { user_id: 'buyer_user_2', credits: 100, email: 'buyer2@example.com' },
     };
 
-    // Mock external Supabase REST & Paystack API calls safely while letting local HTTP test server calls pass through
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : input.toString();
+    businessProfilesDb = [
+      {
+        id: 'biz_1',
+        user_id: 'seller_user_1',
+        business_name: 'Kano Tech Studio',
+        logo_url: 'https://example.com/logo.png',
+        is_verified: true,
+      },
+    ];
 
-      if (url.startsWith('http://127.0.0.1') || url.startsWith('http://localhost')) {
-        return originalFetch(input as any, init);
+    listingsDb = [
+      {
+        id: 'lst_digital_active',
+        business_profile_id: 'biz_1',
+        user_id: 'seller_user_1',
+        title: 'WhatsApp Automation Toolkit',
+        description: 'Automated workflow scripts and templates',
+        long_description: 'Full documentation and starter templates.',
+        price: 4800,
+        image_url: 'https://example.com/toolkit.png',
+        is_active: true,
+        is_featured: true,
+        listing_type: 'product',
+        created_at: '2026-12-01T10:00:00.000Z',
+      },
+      {
+        id: 'lst_digital_draft',
+        business_profile_id: 'biz_1',
+        user_id: 'seller_user_1',
+        title: 'Unpublished Draft Course',
+        description: 'Hidden while draft',
+        price: 2400,
+        image_url: 'https://example.com/draft.png',
+        is_active: false,
+        is_featured: false,
+        listing_type: 'product',
+        created_at: '2026-12-02T10:00:00.000Z',
+      },
+      {
+        id: 'lst_physical_product',
+        business_profile_id: 'biz_1',
+        user_id: 'seller_user_1',
+        title: 'Leather Handbag',
+        description: 'Physical leather handbag',
+        price: 18000,
+        image_url: 'https://example.com/bag.png',
+        is_active: true,
+        is_featured: false,
+        listing_type: 'product',
+        created_at: '2026-12-03T10:00:00.000Z',
+      },
+    ];
+
+    appSettingsDb = {
+      credit_exchange_rate: '0.48',
+      digital_product_categories: JSON.stringify([
+        'Business Playbooks',
+        'Software',
+        'Mobile Applications',
+        'Templates',
+        'Marketing Tools',
+        'Digital Resources',
+        'Learning Materials',
+        'Custom SaaS Kits',
+      ]),
+    };
+
+    const mockFetch: typeof fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const parsed = new URL(url);
+
+      if (url.includes('/rest/v1/app_settings')) {
+        const keyParam = decodeURIComponent((parsed.searchParams.get('key') || '').replace(/^eq\./, ''));
+        if (keyParam && appSettingsDb[keyParam] !== undefined) {
+          return new Response(JSON.stringify([{ key: keyParam, value: appSettingsDb[keyParam] }]), { status: 200 });
+        }
+        return new Response(JSON.stringify([]), { status: 200 });
       }
 
-      if (url.includes('/rest/v1/task_wallets')) {
-        const parsed = new URL(url);
-        const eqParam = parsed.searchParams.get('user_id') || '';
-        const userId = decodeURIComponent(eqParam.replace(/^eq\./, ''));
-        const wallet = walletBalances[userId] || { balance: 0, total_spent: 0 };
+      if (url.includes('/rest/v1/business_listings')) {
+        const idEq = parsed.searchParams.get('id');
+        const activeEq = parsed.searchParams.get('is_active');
+        let rows = [...listingsDb];
+        if (idEq?.startsWith('eq.')) {
+          const targetId = decodeURIComponent(idEq.slice(3));
+          rows = rows.filter((r) => r.id === targetId);
+        } else if (idEq?.startsWith('in.(')) {
+          const inner = decodeURIComponent(idEq.slice(4, -1));
+          const ids = inner.split(',').map((s) => s.replace(/^"|"$/g, '').trim());
+          rows = rows.filter((r) => ids.includes(r.id));
+        }
+        if (activeEq === 'eq.true') {
+          rows = rows.filter((r) => r.is_active === true);
+        }
+        return new Response(JSON.stringify(rows), { status: 200 });
+      }
+
+      if (url.includes('/rest/v1/business_profiles')) {
+        return new Response(JSON.stringify(businessProfilesDb), { status: 200 });
+      }
+
+      if (url.includes('/rest/v1/profiles')) {
+        const userId = decodeURIComponent((parsed.searchParams.get('user_id') || '').replace(/^eq\./, ''));
+        const prof = profilesCredits[userId];
+        if (!prof) return new Response(JSON.stringify([]), { status: 200 });
 
         if (init?.method === 'PATCH') {
-          const balFilter = parsed.searchParams.get('balance') || '';
-          const expectedBal = Number(balFilter.replace(/^eq\./, ''));
-          if (wallet.balance !== expectedBal) {
+          const expectedCredits = Number((parsed.searchParams.get('credits') || '').replace(/^eq\./, ''));
+          if (prof.credits !== expectedCredits) {
             return new Response(JSON.stringify([]), { status: 200 });
           }
           const body = JSON.parse(String(init.body || '{}'));
-          walletBalances[userId] = {
-            balance: Number(body.balance),
-            total_spent: Number(body.total_spent),
-          };
-          return new Response(JSON.stringify([walletBalances[userId]]), { status: 200 });
+          profilesCredits[userId] = { ...prof, credits: Number(body.credits) };
+          return new Response(JSON.stringify([profilesCredits[userId]]), { status: 200 });
         }
 
-        return new Response(JSON.stringify([wallet]), { status: 200 });
-      }
-
-      if (url.includes('api.paystack.co/transaction/verify/')) {
-        const ref = decodeURIComponent(url.split('/verify/')[1] || '');
-        if (ref === 'ps_ref_valid_7500') {
-          return new Response(
-            JSON.stringify({
-              status: true,
-              data: {
-                status: 'success',
-                amount: 7500 * 100,
-                customer: { email: 'buyer1@example.com' },
-              },
-            }),
-            { status: 200 }
-          );
-        }
-        return new Response(
-          JSON.stringify({ status: false, data: { status: 'failed' } }),
-          { status: 200 }
-        );
-      }
-
-      if (url.includes('drive.google.com/uc')) {
-        const pdf = buildPlaybookPdfBytes({
-          title: 'Drive Proxied PDF',
-          content: 'Proxied from private Drive source.',
-        });
-        return new Response(Buffer.from(pdf), {
-          status: 200,
-          headers: { 'content-type': 'application/pdf' },
-        });
+        return new Response(JSON.stringify([prof]), { status: 200 });
       }
 
       return new Response(JSON.stringify([]), { status: 200 });
-    }) as typeof fetch;
+    };
 
     const app = express();
-    app.use(express.json({ limit: '50mb' }));
+    app.use(express.json());
+
+    const verifyToken = async (req: express.Request): Promise<DigitalRouteAuthResult> => {
+      const authHeader = String(req.headers.authorization || '');
+      const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+      const found = TEST_TOKENS[token];
+      if (!found) {
+        return { ok: false, status: 401, error: 'Unauthorized' };
+      }
+      return { ...found, status: 200, token };
+    };
 
     registerDigitalProductsRoutes(app, {
-      verifyServerUserToken: async (req) => {
-        const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
-        const found = TEST_TOKENS[token];
-        if (!found) return { ok: false, status: 401, error: 'Unauthorized' };
-        return { ...found, token, status: 200 };
-      },
+      verifyServerUserToken: verifyToken,
       verifyServerAdminToken: async (req) => {
-        const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
-        const found = TEST_TOKENS[token];
-        if (!found) return { ok: false, isAdmin: false, status: 401, error: 'Unauthorized' };
-        if (!found.isAdmin) return { ok: true, isAdmin: false, status: 403, error: 'Admin required' };
-        return { ...found, token, status: 200 };
+        const res = await verifyToken(req);
+        if (!res.ok) return res;
+        if (!res.isAdmin) return { ok: false, status: 403, error: 'Forbidden' };
+        return res;
       },
       getServerSupabaseConfig: () => ({
         url: 'https://mock-supabase.local',
         key: 'mock-anon-key',
       }),
-      getPaystackSecretKey: async () => 'sk_test_mock_secret',
-      processedPaystackRefs,
+      fetchImpl: mockFetch,
     });
 
-    server = app.listen(0);
-    const addr = server.address() as any;
-    baseUrl = `http://127.0.0.1:${addr.port}`;
+    await new Promise<void>((resolve) => {
+      server = app.listen(0, '127.0.0.1', () => {
+        const addr = server.address() as any;
+        baseUrl = `http://127.0.0.1:${addr.port}`;
+        resolve();
+      });
+    });
   });
 
-  after(() => {
-    globalThis.fetch = originalFetch;
-    server?.close();
-    delete process.env.DIGITAL_PRODUCTS_DATA_DIR;
-    delete process.env.DIGITAL_PRODUCTS_SIGNING_SECRET;
-    try {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
-    } catch {}
+  after(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
   beforeEach(() => {
-    resetDigitalProductsCacheForTests();
-    processedPaystackRefs.clear();
-    walletBalances.buyer_user_1 = { balance: 20000, total_spent: 0 };
-    walletBalances.buyer_user_2 = { balance: 500, total_spent: 0 };
-    for (const entry of fs.readdirSync(tmpDir)) {
-      fs.rmSync(path.join(tmpDir, entry), { recursive: true, force: true });
+    for (const f of ['.digital_listing_meta.json', '.digital_products_orders.json']) {
+      const target = path.join(tmpDir, f);
+      if (fs.existsSync(target)) fs.unlinkSync(target);
     }
+    profilesCredits.buyer_user_1.credits = 25000;
+    profilesCredits.buyer_user_2.credits = 100;
   });
 
-  it('rejects non-admin access to admin catalog, sales, PDF uploads, and product creation/status routes', async () => {
-    const buyerHeaders = { Authorization: 'Bearer buyer1-token', 'Content-Type': 'application/json' };
-
-    const adminCatalogRes = await fetch(`${baseUrl}/api/admin/digital-products`, { headers: buyerHeaders });
-    assert.equal(adminCatalogRes.status, 403);
-
-    const salesRes = await fetch(`${baseUrl}/api/admin/digital-products/sales`, { headers: buyerHeaders });
-    assert.equal(salesRes.status, 403);
-
-    const allFlagRes = await fetch(`${baseUrl}/api/digital-products?all=true`, { headers: buyerHeaders });
-    assert.equal(allFlagRes.status, 403);
-
-    const createRes = await fetch(`${baseUrl}/api/digital-products`, {
-      method: 'POST',
-      headers: buyerHeaders,
-      body: JSON.stringify({ title: 'Unauthorized', price: 1000 }),
-    });
-    assert.equal(createRes.status, 403);
-
-    const uploadRes = await fetch(`${baseUrl}/api/admin/digital-products/upload-pdf`, {
-      method: 'POST',
-      headers: buyerHeaders,
-      body: JSON.stringify({ fileName: 'test.pdf', pdfBase64: Buffer.from('%PDF-1.4\n%%EOF').toString('base64') }),
-    });
-    assert.equal(uploadRes.status, 403);
+  it('loads dynamic categories from app_settings', async () => {
+    const res = await fetch(`${baseUrl}/api/digital-products/categories`);
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.success, true);
+    assert.ok(json.categories.includes('Custom SaaS Kits'));
+    assert.ok(json.categories.includes('Software'));
   });
 
-  it('validates %PDF- magic header on admin PDF upload and prevents Drive/file URL leaks to public storefront', async () => {
-    const adminHeaders = { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' };
+  it('enforces listing ownership and safe access URLs on digital metadata', async () => {
+    const anonRes = await fetch(`${baseUrl}/api/digital-products/listing-meta/lst_digital_active`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isDigital: true, category: 'Software', accessUrl: 'https://example.com/app' }),
+    });
+    assert.equal(anonRes.status, 401);
 
-    // Reject spoofed non-PDF file
-    const badUpload = await fetch(`${baseUrl}/api/admin/digital-products/upload-pdf`, {
-      method: 'POST',
-      headers: adminHeaders,
+    // Buyer cannot attach digital access links to Seller 1's listing
+    const nonOwnerRes = await fetch(`${baseUrl}/api/digital-products/listing-meta/lst_digital_active`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer buyer1-token' },
+      body: JSON.stringify({ isDigital: true, category: 'Software', accessUrl: 'https://example.com/app' }),
+    });
+    assert.equal(nonOwnerRes.status, 403);
+
+    // Rejects javascript: XSS links
+    const unsafeUrlRes = await fetch(`${baseUrl}/api/digital-products/listing-meta/lst_digital_active`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer seller1-token' },
+      body: JSON.stringify({ isDigital: true, category: 'Software', accessUrl: 'javascript:alert(1)' }),
+    });
+    assert.equal(unsafeUrlRes.status, 400);
+
+    // Owner saves valid digital classification for active and draft listings
+    const okRes = await fetch(`${baseUrl}/api/digital-products/listing-meta/lst_digital_active`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer seller1-token' },
       body: JSON.stringify({
-        fileName: 'malicious.pdf',
-        pdfBase64: Buffer.from('<script>alert(1)</script>').toString('base64'),
+        isDigital: true,
+        category: 'Marketing Tools',
+        accessUrl: 'https://vault.example.com/whatsapp-kit',
       }),
     });
-    assert.equal(badUpload.status, 400);
+    assert.equal(okRes.status, 200);
 
-    // Accept real PDF
-    const validPdfBytes = buildPlaybookPdfBytes({
-      title: 'Private PDF Playbook',
-      content: 'Exclusive content',
-    });
-    const goodUpload = await fetch(`${baseUrl}/api/admin/digital-products/upload-pdf`, {
-      method: 'POST',
-      headers: adminHeaders,
+    const draftMetaRes = await fetch(`${baseUrl}/api/digital-products/listing-meta/lst_digital_draft`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer seller1-token' },
       body: JSON.stringify({
-        fileName: 'valid-playbook.pdf',
-        pdfBase64: Buffer.from(validPdfBytes).toString('base64'),
+        isDigital: true,
+        category: 'Learning Materials',
+        accessUrl: 'https://vault.example.com/draft-course',
       }),
     });
-    assert.equal(goodUpload.status, 200);
-    const uploadedData = await goodUpload.json();
-    assert.match(uploadedData.file_ref, /^private:\/\//);
+    assert.equal(draftMetaRes.status, 200);
 
-    // Create published Drive-backed product + draft PDF-backed product
-    const driveCreate = await fetch(`${baseUrl}/api/digital-products`, {
-      method: 'POST',
-      headers: adminHeaders,
-      body: JSON.stringify({
-        id: 'dp_drive_secret',
-        title: 'Secret Drive Playbook',
-        description: 'Confidential playbook',
-        price: 7500,
-        storage_type: 'google_drive',
-        digital_access_url: 'https://drive.google.com/file/d/1SecretDriveFileIdXYZ1234567/view',
-        status: 'published',
-      }),
-    });
-    assert.equal(driveCreate.status, 200);
-
-    const draftCreate = await fetch(`${baseUrl}/api/digital-products`, {
-      method: 'POST',
-      headers: adminHeaders,
-      body: JSON.stringify({
-        id: 'dp_draft_only',
-        title: 'Unfinished Draft Playbook',
-        description: 'Should remain hidden from storefront',
-        price: 4500,
-        storage_type: 'uploaded_pdf',
-        digital_access_url: uploadedData.file_ref,
-        status: 'draft',
-      }),
-    });
-    assert.equal(draftCreate.status, 200);
-
-    // Public catalog lists published items only and strips all Drive links / private refs
-    const publicListRes = await fetch(`${baseUrl}/api/digital-products`);
-    assert.equal(publicListRes.status, 200);
-    const publicListJson = await publicListRes.json();
-    const ids = publicListJson.products.map((p: any) => p.id);
-    assert.ok(ids.includes('dp_drive_secret'));
-    assert.ok(!ids.includes('dp_draft_only'));
-    assert.ok(!JSON.stringify(publicListJson).includes('1SecretDriveFileIdXYZ1234567'));
-    assert.ok(!JSON.stringify(publicListJson).includes('drive.google.com'));
-
-    // Direct detail route returns 404 for draft to non-admin
-    const draftDetailRes = await fetch(`${baseUrl}/api/digital-products/dp_draft_only`, {
+    // Non-owner cannot view owner metadata directly
+    const thiefMetaGet = await fetch(`${baseUrl}/api/digital-products/listing-meta/lst_digital_active`, {
       headers: { Authorization: 'Bearer buyer1-token' },
     });
-    assert.equal(draftDetailRes.status, 404);
+    assert.equal(thiefMetaGet.status, 403);
+
+    // Public catalog includes active digital item ONLY (excludes draft & non-digital physical listing) and strips access URL
+    const catalogRes = await fetch(`${baseUrl}/api/digital-products`);
+    assert.equal(catalogRes.status, 200);
+    const catalogJson = await catalogRes.json();
+    assert.equal(catalogJson.products.length, 1);
+    assert.equal(catalogJson.products[0].id, 'lst_digital_active');
+    assert.equal(catalogJson.products[0].credit_cost, 10000); // ₦4,800 / 0.48
+    assert.equal(catalogJson.products[0].digital_access_url, undefined);
+    assert.equal(JSON.stringify(catalogJson).includes('vault.example.com'), false);
   });
 
-  it('enforces wallet balance, idempotent deduplication, owner-only PDF streaming, and buyer entitlement across PDF updates', async () => {
-    const adminHeaders = { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' };
-    const buyer1Headers = { Authorization: 'Bearer buyer1-token', 'Content-Type': 'application/json' };
-    const buyer2Headers = { Authorization: 'Bearer buyer2-token', 'Content-Type': 'application/json' };
-
-    // Upload v1 PDF
-    const v1Pdf = buildPlaybookPdfBytes({ title: 'Playbook V1', content: 'Version 1 text' });
-    const up1 = await fetch(`${baseUrl}/api/admin/digital-products/upload-pdf`, {
-      method: 'POST',
-      headers: adminHeaders,
-      body: JSON.stringify({ fileName: 'playbook-v1.pdf', pdfBase64: Buffer.from(v1Pdf).toString('base64') }),
-    });
-    const up1Json = await up1.json();
-
-    // Publish product priced at ₦6,000
-    await fetch(`${baseUrl}/api/digital-products`, {
-      method: 'POST',
-      headers: adminHeaders,
+  it('redeems digital product using existing Redeem Hub credits once, blocks insufficient credits, and persists buyer access', async () => {
+    await fetch(`${baseUrl}/api/digital-products/listing-meta/lst_digital_active`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer seller1-token' },
       body: JSON.stringify({
-        id: 'dp_scale_v1',
-        title: 'Scale Playbook',
-        description: 'Official scale guide',
-        price: 6000,
-        storage_type: 'uploaded_pdf',
-        digital_access_url: up1Json.file_ref,
-        file_name: up1Json.file_name,
-        status: 'published',
+        isDigital: true,
+        category: 'Marketing Tools',
+        accessUrl: 'https://vault.example.com/whatsapp-kit',
       }),
     });
 
-    // Buyer 2 has ₦500 -> rejected with INSUFFICIENT_BALANCE & zero deduction
-    const poorRes = await fetch(`${baseUrl}/api/digital-products/checkout/wallet`, {
+    // Insufficient credits blocked cleanly
+    const poorRes = await fetch(`${baseUrl}/api/digital-products/checkout/redeem`, {
       method: 'POST',
-      headers: buyer2Headers,
-      body: JSON.stringify({ productId: 'dp_scale_v1', idempotencyKey: 'k_poor' }),
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer buyer2-token' },
+      body: JSON.stringify({ productId: 'lst_digital_active', idempotencyKey: 'poor_1' }),
     });
     assert.equal(poorRes.status, 400);
     const poorJson = await poorRes.json();
-    assert.equal(poorJson.code, 'INSUFFICIENT_BALANCE');
-    assert.equal(poorJson.walletFundUrl, '/?tab=wallet');
-    assert.equal(walletBalances.buyer_user_2.balance, 500);
+    assert.equal(poorJson.code, 'INSUFFICIENT_CREDITS');
+    assert.equal(profilesCredits.buyer_user_2.credits, 100);
 
-    // Buyer 1 (₦20,000) submits concurrent duplicate idempotent requests -> deducts ONLY ONCE
-    const [buyA, buyB] = await Promise.all([
-      fetch(`${baseUrl}/api/digital-products/checkout/wallet`, {
+    // Concurrent checkout with buyer1 deducts 10,000 credits ONLY ONCE
+    const [r1, r2] = await Promise.all([
+      fetch(`${baseUrl}/api/digital-products/checkout/redeem`, {
         method: 'POST',
-        headers: buyer1Headers,
-        body: JSON.stringify({ productId: 'dp_scale_v1', idempotencyKey: 'k_same_attempt' }),
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer buyer1-token' },
+        body: JSON.stringify({ productId: 'lst_digital_active', idempotencyKey: 'k_1' }),
       }),
-      fetch(`${baseUrl}/api/digital-products/checkout/wallet`, {
+      fetch(`${baseUrl}/api/digital-products/checkout/redeem`, {
         method: 'POST',
-        headers: buyer1Headers,
-        body: JSON.stringify({ productId: 'dp_scale_v1', idempotencyKey: 'k_same_attempt' }),
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer buyer1-token' },
+        body: JSON.stringify({ productId: 'lst_digital_active', idempotencyKey: 'k_2' }),
       }),
     ]);
 
-    assert.equal(buyA.status, 200);
-    assert.equal(buyB.status, 200);
-    const buyAJson = await buyA.json();
-    assert.equal(walletBalances.buyer_user_1.balance, 14000);
+    assert.equal(r1.status, 200);
+    assert.equal(r2.status, 200);
+    const j1 = await r1.json();
+    const j2 = await r2.json();
+    assert.equal(j1.accessUrl, 'https://vault.example.com/whatsapp-kit');
+    assert.equal(j2.accessUrl, 'https://vault.example.com/whatsapp-kit');
+    assert.equal(profilesCredits.buyer_user_1.credits, 15000); // 25000 - 10000 once
 
-    const accessUrl = buyAJson.accessUrl as string;
-    const orderId = buyAJson.order.orderId as string;
+    // Buyer keeps persistent access across reloads in my-purchases and product detail
+    const myRes = await fetch(`${baseUrl}/api/digital-products/my-purchases`, {
+      headers: { Authorization: 'Bearer buyer1-token' },
+    });
+    assert.equal(myRes.status, 200);
+    const myJson = await myRes.json();
+    assert.equal(myJson.purchases.length, 1);
+    assert.equal(myJson.purchases[0].accessUrl, 'https://vault.example.com/whatsapp-kit');
 
-    // Unauthenticated without token cannot access PDF
-    const anonAccess = await fetch(`${baseUrl}/api/digital-products/files/${orderId}/access`);
-    assert.equal(anonAccess.status, 401);
+    const buyerDetailRes = await fetch(`${baseUrl}/api/digital-products/lst_digital_active`, {
+      headers: { Authorization: 'Bearer buyer1-token' },
+    });
+    const buyerDetailJson = await buyerDetailRes.json();
+    assert.equal(buyerDetailJson.purchasedOrder.accessUrl, 'https://vault.example.com/whatsapp-kit');
 
-    // Buyer 2 cannot access Buyer 1's PDF even with valid session
-    const thiefAccess = await fetch(`${baseUrl}/api/digital-products/files/${orderId}/access`, {
+    // Buyer 2 (not purchased) does NOT get purchasedOrder or access link on detail page
+    const otherDetailRes = await fetch(`${baseUrl}/api/digital-products/lst_digital_active`, {
       headers: { Authorization: 'Bearer buyer2-token' },
     });
-    assert.ok([403, 404].includes(thiefAccess.status));
-
-    // Buyer 1 can download PDF with signed accessUrl
-    const validDownload = await fetch(`${baseUrl}${accessUrl}`);
-    assert.equal(validDownload.status, 200);
-    assert.ok((validDownload.headers.get('content-type') || '').includes('application/pdf'));
-    const downloadedBuf = Buffer.from(await validDownload.arrayBuffer());
-    assert.ok(downloadedBuf.toString('latin1').startsWith('%PDF-'));
-
-    // Admin replaces PDF with v2
-    const v2Pdf = buildPlaybookPdfBytes({ title: 'Playbook V2', content: 'Version 2 updated text' });
-    const up2 = await fetch(`${baseUrl}/api/admin/digital-products/upload-pdf`, {
-      method: 'POST',
-      headers: adminHeaders,
-      body: JSON.stringify({ fileName: 'playbook-v2.pdf', pdfBase64: Buffer.from(v2Pdf).toString('base64') }),
-    });
-    const up2Json = await up2.json();
-
-    const patchRes = await fetch(`${baseUrl}/api/digital-products/dp_scale_v1`, {
-      method: 'PATCH',
-      headers: adminHeaders,
-      body: JSON.stringify({
-        digital_access_url: up2Json.file_ref,
-        file_name: up2Json.file_name,
-      }),
-    });
-    const patchJson = await patchRes.json();
-    assert.equal(patchJson.product.file_version, 2);
-
-    // Buyer 1 STILL retains access cleanly after v2 replacement and Admin archives rather than breaking buyer access
-    const afterUpdateAccess = await fetch(`${baseUrl}${accessUrl}`);
-    assert.equal(afterUpdateAccess.status, 200);
-
-    const deleteRes = await fetch(`${baseUrl}/api/digital-products/dp_scale_v1`, {
-      method: 'DELETE',
-      headers: adminHeaders,
-    });
-    const deleteJson = await deleteRes.json();
-    assert.equal(deleteJson.archived, true);
-
-    // Buyer 1 still keeps access after product archival
-    const afterArchiveAccess = await fetch(`${baseUrl}${accessUrl}`);
-    assert.equal(afterArchiveAccess.status, 200);
-  });
-
-  it('verifies Paystack purchase and proxies Google Drive PDFs without exposing raw Drive URLs', async () => {
-    const adminHeaders = { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' };
-    const buyer1Headers = { Authorization: 'Bearer buyer1-token', 'Content-Type': 'application/json' };
-
-    await fetch(`${baseUrl}/api/digital-products`, {
-      method: 'POST',
-      headers: adminHeaders,
-      body: JSON.stringify({
-        id: 'dp_ps_drive',
-        title: 'Drive Paystack Playbook',
-        description: 'Paystack only Drive PDF',
-        price: 7500,
-        payment_methods: 'paystack_only',
-        storage_type: 'google_drive',
-        digital_access_url: 'https://drive.google.com/file/d/1DriveSecretIdForProxyTest999/view',
-        status: 'published',
-      }),
-    });
-
-    // Reject wallet checkout when paystack_only is set
-    const walletBlocked = await fetch(`${baseUrl}/api/digital-products/checkout/wallet`, {
-      method: 'POST',
-      headers: buyer1Headers,
-      body: JSON.stringify({ productId: 'dp_ps_drive' }),
-    });
-    assert.equal(walletBlocked.status, 400);
-
-    // Verify valid Paystack purchase
-    const verifyRes = await fetch(`${baseUrl}/api/digital-products/checkout/paystack/verify`, {
-      method: 'POST',
-      headers: buyer1Headers,
-      body: JSON.stringify({ productId: 'dp_ps_drive', reference: 'ps_ref_valid_7500' }),
-    });
-    assert.equal(verifyRes.status, 200);
-    const verifyJson = await verifyRes.json();
-    assert.ok(verifyJson.accessUrl.includes('/api/digital-products/files/'));
-    assert.ok(!JSON.stringify(verifyJson).includes('1DriveSecretIdForProxyTest999'));
-
-    // Stream proxied Google Drive PDF
-    const streamRes = await fetch(`${baseUrl}${verifyJson.accessUrl}`);
-    assert.equal(streamRes.status, 200);
-    assert.ok((streamRes.headers.get('content-type') || '').includes('application/pdf'));
-    const streamedText = Buffer.from(await streamRes.arrayBuffer()).toString('latin1');
-    assert.ok(streamedText.startsWith('%PDF-'));
+    const otherDetailJson = await otherDetailRes.json();
+    assert.equal(otherDetailJson.purchasedOrder, null);
+    assert.equal(JSON.stringify(otherDetailJson).includes('vault.example.com'), false);
   });
 });

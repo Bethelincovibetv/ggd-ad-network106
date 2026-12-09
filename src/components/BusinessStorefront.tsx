@@ -47,6 +47,7 @@ import BusinessInsideModule from "./growth/BusinessInsideModule";
 import { getUserVerificationRecord, subscribeToUserVerification } from "@/services/businessVerificationEngine";
 import { VerificationSubmissionRecord } from "@/types/verification";
 import { useVerifiedBusinessAccess } from "@/hooks/useVerifiedBusinessAccess";
+import { fetchListingDigitalMeta } from "@/services/digitalProductsService";
 
 interface BusinessStorefrontProps {
   onNavigate?: (tab: string) => void;
@@ -162,7 +163,23 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
         .order('created_at', { ascending: false });
 
       if (!listErr && listData) {
-        setListings(listData);
+        const enriched = await Promise.all(
+          listData.map(async (item: any) => {
+            if (item.listing_type === 'service') return item;
+            try {
+              const res = await fetchListingDigitalMeta(item.id);
+              if (res.success && res.meta?.isDigital) {
+                return {
+                  ...item,
+                  is_digital: true,
+                  digital_category: res.meta.category,
+                };
+              }
+            } catch {}
+            return item;
+          })
+        );
+        setListings(enriched);
       }
     } catch (err: any) {
       console.error("Error loading business workspace:", err);

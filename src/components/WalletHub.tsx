@@ -316,7 +316,7 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, onNavigate, isPre
       {onNavigate && (
         <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl border border-border/80 bg-card">
           <p className="text-xs text-muted-foreground">
-            Use your Naira Task Wallet to unlock official GGD Digital PDF Playbooks.
+            Use your Redeem Hub credits to unlock verified GGD Digital Products &amp; toolkits.
           </p>
           <div className="flex items-center gap-2">
             <Button

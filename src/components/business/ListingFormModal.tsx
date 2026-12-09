@@ -5,10 +5,19 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Package, Zap, Upload, Loader2, Save, X, ImagePlus, Video, AlertCircle } from "lucide-react";
+import { Package, Zap, Upload, Loader2, Save, X, ImagePlus, Video, Link2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadImageFile } from "@/services/imageUploadService";
+import {
+  DEFAULT_DIGITAL_PRODUCT_CATEGORIES,
+  isValidDigitalAccessUrl,
+} from "@/lib/digitalProducts";
+import {
+  fetchListingDigitalMeta,
+  getDigitalProductCategories,
+  saveListingDigitalMeta,
+} from "@/services/digitalProductsService";
 
 interface ListingFormModalProps {
   open: boolean;
@@ -45,11 +54,32 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
   const [videoUrl, setVideoUrl] = useState('');
   const [isActive, setIsActive] = useState(true);
 
+  // Digital product fields (integrated into existing product listing workflow)
+  const [isDigital, setIsDigital] = useState(false);
+  const [digitalCategories, setDigitalCategories] = useState<string[]>([...DEFAULT_DIGITAL_PRODUCT_CATEGORIES]);
+  const [digitalCategory, setDigitalCategory] = useState<string>(DEFAULT_DIGITAL_PRODUCT_CATEGORIES[0]);
+  const [digitalAccessUrl, setDigitalAccessUrl] = useState('');
+  const [accessInstructions, setAccessInstructions] = useState('');
+  const [loadingDigitalMeta, setLoadingDigitalMeta] = useState(false);
+
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadingExtra, setUploadingExtra] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    if (!open) return;
+
+    let active = true;
+    if (!isService) {
+      getDigitalProductCategories().then((cats) => {
+        if (!active) return;
+        if (cats.length > 0) {
+          setDigitalCategories(cats);
+          setDigitalCategory((prev) => (cats.includes(prev) ? prev : cats[0]));
+        }
+      });
+    }
+
     if (editingItem) {
       setTitle(editingItem.title || '');
       setPrice(editingItem.price != null ? String(editingItem.price) : '');
@@ -59,8 +89,29 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
       setExtraImages(Array.isArray(editingItem.extra_images) ? editingItem.extra_images : []);
       setVideoUrl(editingItem.video_url || '');
       setIsActive(editingItem.is_active !== false);
+
+      setIsDigital(Boolean(editingItem.is_digital));
+      setDigitalCategory(editingItem.digital_category || DEFAULT_DIGITAL_PRODUCT_CATEGORIES[0]);
+      setDigitalAccessUrl('');
+      setAccessInstructions('');
+
+      if (!isService && editingItem.id) {
+        setLoadingDigitalMeta(true);
+        fetchListingDigitalMeta(editingItem.id)
+          .then((res) => {
+            if (!active) return;
+            if (res.success && res.meta) {
+              setIsDigital(Boolean(res.meta.isDigital));
+              if (res.meta.category) setDigitalCategory(res.meta.category);
+              setDigitalAccessUrl(res.meta.accessUrl || '');
+              setAccessInstructions(res.meta.accessInstructions || '');
+            }
+          })
+          .finally(() => {
+            if (active) setLoadingDigitalMeta(false);
+          });
+      }
     } else {
-      // Reset form for fresh create
       setTitle('');
       setPrice('');
       setDescription('');
@@ -69,8 +120,16 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
       setExtraImages([]);
       setVideoUrl('');
       setIsActive(true);
+      setIsDigital(false);
+      setDigitalCategory(DEFAULT_DIGITAL_PRODUCT_CATEGORIES[0]);
+      setDigitalAccessUrl('');
+      setAccessInstructions('');
     }
-  }, [editingItem, open]);
+
+    return () => {
+      active = false;
+    };
+  }, [editingItem, open, isService]);
 
   const uploadFile = async (file: File): Promise<string | null> => {
     try {
@@ -128,6 +187,13 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
       return;
     }
 
+    if (!isService && isDigital) {
+      if (!isValidDigitalAccessUrl(digitalAccessUrl)) {
+        toast.error("Please enter a valid digital product access link starting with https:// or http://");
+        return;
+      }
+    }
+
     setSaving(true);
     try {
       if (isVerified === false) {
@@ -136,12 +202,13 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
         setSaving(false);
         return;
       }
+
       const numPrice = price.trim() === '' ? 0 : parseFloat(price);
       const payload: any = {
         title: title.trim().slice(0, 150),
         description: description.trim().slice(0, 500) || null,
         long_description: longDescription.trim() || null,
-        price: isNaN(numPrice) ? 0 : numPrice,
+        price: isNaN(numPrice) ? 0 : Math.max(0, numPrice),
         image_url: imageUrl.trim() || null,
         extra_images: extraImages.length > 0 ? extraImages : null,
         video_url: videoUrl.trim() || null,
@@ -149,23 +216,50 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
         is_active: isActive,
       };
 
-      if (isEditing) {
+      let savedListingId = editingItem?.id as string | undefined;
+
+      if (isEditing && savedListingId) {
         const { error } = await (supabase.from('business_listings') as any)
           .update(payload)
-          .eq('id', editingItem.id);
+          .eq('id', savedListingId);
         if (error) throw error;
-        toast.success(isService ? "Service updated! ✨" : "Product updated! ✨");
       } else {
         const insertPayload = {
           ...payload,
           business_profile_id: businessProfileId,
           user_id: userId,
         };
-        const { error } = await (supabase.from('business_listings') as any)
-          .insert(insertPayload);
+        const { data: inserted, error } = await (supabase.from('business_listings') as any)
+          .insert(insertPayload)
+          .select('id')
+          .single();
         if (error) throw error;
-        toast.success(isService ? "Service added successfully! 🎉" : "Product added successfully! 🎉");
+        savedListingId = inserted?.id;
       }
+
+      if (!isService && savedListingId) {
+        if (isDigital) {
+          const metaRes = await saveListingDigitalMeta(savedListingId, {
+            isDigital: true,
+            category: digitalCategory,
+            accessUrl: digitalAccessUrl.trim(),
+            accessInstructions: accessInstructions.trim() || undefined,
+          });
+          if (!metaRes.success) {
+            toast.error(metaRes.error || "Listing saved, but digital access link could not be attached.");
+            setSaving(false);
+            return;
+          }
+        } else if (editingItem?.is_digital) {
+          await saveListingDigitalMeta(savedListingId, { isDigital: false });
+        }
+      }
+
+      toast.success(
+        isEditing
+          ? isService ? "Service updated!" : "Product updated!"
+          : isService ? "Service added successfully!" : "Product added successfully!"
+      );
 
       onOpenChange(false);
       onSaved();
@@ -191,7 +285,7 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
               <DialogDescription className="text-xs text-muted-foreground">
                 {isService
                   ? "Detail your professional service offering and inquiry rate"
-                  : "List your product with pricing, details, and photos"}
+                  : "List your physical or digital product with pricing, photos, and access details"}
               </DialogDescription>
             </div>
           </div>
@@ -206,7 +300,7 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
             <Input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder={isService ? "e.g., Website Development, Graphic Design, Legal Advice" : "e.g., Organic Shea Butter, Wireless Earbuds, Fashion Dress"}
+              placeholder={isService ? "e.g., Website Development, Graphic Design, Legal Advice" : "e.g., WhatsApp Growth Playbook, Organic Shea Butter, Notion Template"}
               className="mt-1 h-11 text-sm"
               maxLength={120}
             />
@@ -238,6 +332,82 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
             </div>
           </div>
 
+          {/* Digital Product Classification (inside existing product form) */}
+          {!isService && (
+            <div className="rounded-2xl border border-orange-500/30 bg-orange-500/5 p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-black text-foreground flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5 text-orange-500" />
+                    Digital Product (Redeem Hub Delivery)
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    Enable to sell in the Digital Products Store via Redeem Hub and unlock an access link on purchase.
+                  </p>
+                </div>
+                <Switch
+                  checked={isDigital}
+                  onCheckedChange={setIsDigital}
+                  disabled={loadingDigitalMeta}
+                />
+              </div>
+
+              {loadingDigitalMeta && (
+                <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-500" />
+                  Loading digital product details...
+                </div>
+              )}
+
+              {isDigital && !loadingDigitalMeta && (
+                <div className="space-y-3 pt-2 border-t border-orange-500/20">
+                  <div>
+                    <Label className="text-xs font-bold text-foreground">Digital Product Category *</Label>
+                    <select
+                      value={digitalCategory}
+                      onChange={(e) => setDigitalCategory(e.target.value)}
+                      className="mt-1 w-full h-10 rounded-xl border border-input bg-background px-3 text-xs font-semibold"
+                    >
+                      {digitalCategories.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                      <Link2 className="h-3.5 w-3.5 text-orange-500" />
+                      Digital Product Access Link *
+                    </Label>
+                    <Input
+                      type="url"
+                      value={digitalAccessUrl}
+                      onChange={(e) => setDigitalAccessUrl(e.target.value)}
+                      placeholder="https://drive.google.com/... or https://notion.so/..."
+                      className="mt-1 h-10 text-xs"
+                    />
+                    <p className="text-[10px] text-muted-foreground mt-1">
+                      Hidden from public visitors. Revealed only after a customer purchases with Redeem Hub credits.
+                    </p>
+                  </div>
+
+                  <div>
+                    <Label className="text-xs font-bold text-foreground">Access Note (Optional)</Label>
+                    <Input
+                      value={accessInstructions}
+                      onChange={(e) => setAccessInstructions(e.target.value)}
+                      placeholder="e.g., Click Open Resource Link to view or duplicate the toolkit."
+                      className="mt-1 h-10 text-xs"
+                      maxLength={240}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Short Description */}
           <div>
             <Label className="text-xs font-bold text-foreground">
@@ -261,7 +431,7 @@ export const ListingFormModal: React.FC<ListingFormModalProps> = ({
             <Textarea
               value={longDescription}
               onChange={(e) => setLongDescription(e.target.value)}
-              placeholder={isService ? "Detailed breakdown of the process, timeline, prerequisites, and what clients receive upon completion..." : "Full product specs, materials, sizing, warranty, or delivery details..."}
+              placeholder={isService ? "Detailed breakdown of the process, timeline, prerequisites, and what clients receive upon completion..." : "Full product specs, deliverables, sizing, warranty, or delivery details..."}
               rows={3}
               className="mt-1 text-xs"
             />

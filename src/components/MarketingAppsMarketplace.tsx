@@ -10,7 +10,9 @@ import LinkShortener from "@/components/LinkShortener";
 import NaijaScriptWriter from "@/components/NaijaScriptWriter";
 import { useFeatureToggles } from "@/hooks/useFeatureToggles";
 import { VIXORA_TOOLS_REGISTRY, VixoraToolEntry } from "@/vixora/services/vixoraToolsRegistry";
-import { DigitalProduct, fetchDigitalProducts } from "@/services/digitalProductsService";
+import { DigitalProductRecord } from "@/lib/digitalProducts";
+import { fetchDigitalProductsCatalog } from "@/services/digitalProductsService";
+import { DEFAULT_RATES } from "@/utils/conversionRates";
 import { DigitalProductCheckoutModal } from "@/components/orders/DigitalProductCheckoutModal";
 import { DigitalProductsStorefront } from "@/components/marketplace/DigitalProductsStorefront";
 import { Package, Music } from "lucide-react";
@@ -47,8 +49,10 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
     }
     return 'apps';
   });
-  const [digitalProducts, setDigitalProducts] = useState<DigitalProduct[]>([]);
-  const [selectedDigitalProduct, setSelectedDigitalProduct] = useState<DigitalProduct | null>(null);
+  const [digitalProducts, setDigitalProducts] = useState<DigitalProductRecord[]>([]);
+  const [digitalCategories, setDigitalCategories] = useState<string[]>([]);
+  const [digitalCreditRate, setDigitalCreditRate] = useState<number>(DEFAULT_RATES.nairaPerGgg);
+  const [selectedDigitalProduct, setSelectedDigitalProduct] = useState<DigitalProductRecord | null>(null);
   const [isDigitalCheckoutOpen, setIsDigitalCheckoutOpen] = useState(false);
   const [vixoraSearch, setVixoraSearch] = useState('');
   const [vixoraCategory, setVixoraCategory] = useState('all');
@@ -81,7 +85,11 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
 
   useEffect(() => {
     fetchData();
-    fetchDigitalProducts().then(list => setDigitalProducts(list));
+    fetchDigitalProductsCatalog().then((res) => {
+      setDigitalProducts(res.products || []);
+      setDigitalCategories(res.categories || []);
+      setDigitalCreditRate(res.creditExchangeRate || DEFAULT_RATES.nairaPerGgg);
+    });
   }, [pagePlacement]);
 
   const fetchData = async () => {
@@ -297,6 +305,8 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
       {pagePlacement === 'marketplace' && activeMarketTab === 'digital_products' && (
         <DigitalProductsStorefront
           products={digitalProducts}
+          categories={digitalCategories}
+          creditExchangeRate={digitalCreditRate}
           isAuthenticated={Boolean(currentUser)}
           onBuyNow={(prod) => {
             setSelectedDigitalProduct(prod);
@@ -575,8 +585,13 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
         open={isDigitalCheckoutOpen}
         onOpenChange={setIsDigitalCheckoutOpen}
         product={selectedDigitalProduct}
+        creditExchangeRate={digitalCreditRate}
         onSuccess={() => {
-          fetchDigitalProducts().then(list => setDigitalProducts(list));
+          fetchDigitalProductsCatalog().then((res) => {
+            setDigitalProducts(res.products || []);
+            setDigitalCategories(res.categories || []);
+            setDigitalCreditRate(res.creditExchangeRate || DEFAULT_RATES.nairaPerGgg);
+          });
         }}
         onOpenMyPurchases={() => navigate('/?tab=my-purchases')}
       />

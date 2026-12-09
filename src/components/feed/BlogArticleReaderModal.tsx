@@ -96,10 +96,7 @@ export const BlogArticleReaderModal: React.FC<BlogArticleReaderModalProps> = ({
   }, [open, post?.id, loadComments]);
 
   const submitComment = async () => {
-    if (!currentUserId) {
-      toast.error('Please sign in to comment');
-      return;
-    }
+    if (!currentUserId) return;
     const text = commentText.trim();
     if (!text) return;
     try {
@@ -416,9 +413,7 @@ export const BlogArticleReaderModal: React.FC<BlogArticleReaderModalProps> = ({
                   <Send className="h-4 w-4 mr-1.5" /> Post
                 </Button>
               </div>
-            ) : (
-              <p className="text-xs text-muted-foreground italic">Sign in to participate in the discussion.</p>
-            )}
+            ) : null}
 
             {/* Comments List */}
             {loadingComments ? (

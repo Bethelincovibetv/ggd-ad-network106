@@ -963,7 +963,7 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
   };
 
   const submitPost = async () => {
-    if (!me) { toast.error('Please sign in to post'); return; }
+    if (!me) return;
     if (!requireActivation('create community posts')) return;
     const text = content.trim();
     const hasMedia = Boolean(imageFile || imagePreview || linkUrl.trim() || videoUrl.trim());
@@ -1010,7 +1010,7 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
   };
 
   const react = async (post: Post, reaction: Reaction) => {
-    if (!me) { toast.error('Please sign in to react'); return; }
+    if (!me) return;
     const same = post.myReaction === reaction;
 
     setPosts(prev => prev.map(p => {
@@ -1374,8 +1374,8 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({
 
       <CommunitySearchResults query={filterQuery} onClose={() => setFilterQuery('')} />
 
-      {/* Composer (Facebook-style Default Open Box with Top Action Bar) */}
-      {me && (
+      {/* Composer (hidden until authenticated user session resolves) */}
+      {!loading && me && (
         <Card className="border border-border/80 shadow-sm overflow-hidden bg-card rounded-2xl">
           {/* Top Post Type Selector Bar */}
           <div className="flex items-center justify-between border-b border-border/60 bg-muted/20 px-3 py-2">
@@ -2678,7 +2678,7 @@ const PostCard: React.FC<PostCardProps> = ({
   };
 
   const submitComment = async (customText?: string, parentId?: string) => {
-    if (!currentUserId) { toast.error('Please sign in'); return; }
+    if (!currentUserId) return;
     const text = (customText !== undefined ? customText : (parentId ? inlineReplyText : commentText)).trim();
     if (!text) return;
 
@@ -2702,7 +2702,7 @@ const PostCard: React.FC<PostCardProps> = ({
   };
 
   const submitThreadModalReply = async (customText?: string) => {
-    if (!currentUserId) { toast.error('Please sign in'); return; }
+    if (!currentUserId) return;
     const text = (customText !== undefined ? customText : threadModalReplyText).trim();
     if (!text) return;
 
@@ -3156,13 +3156,15 @@ const PostCard: React.FC<PostCardProps> = ({
                           <div className="flex items-center gap-3 mt-1 text-[11px] text-muted-foreground px-2">
                             <span>{timeAgo(c.created_at)}</span>
                             
-                            <button
-                              type="button"
-                              onClick={() => handleStartReply(c)}
-                              className="font-bold text-foreground/80 hover:text-orange-600 transition-colors flex items-center gap-1"
-                            >
-                              <Reply className="h-3 w-3" /> Reply
-                            </button>
+                            {currentUserId && (
+                              <button
+                                type="button"
+                                onClick={() => handleStartReply(c)}
+                                className="font-bold text-foreground/80 hover:text-orange-600 transition-colors flex items-center gap-1"
+                              >
+                                <Reply className="h-3 w-3" /> Reply
+                              </button>
+                            )}
 
                             <button
                               type="button"
@@ -3235,13 +3237,15 @@ const PostCard: React.FC<PostCardProps> = ({
 
                                           <div className="flex items-center gap-2.5 mt-0.5 text-[10px] text-muted-foreground px-1.5">
                                             <span>{timeAgo(rep.created_at)}</span>
-                                            <button
-                                              type="button"
-                                              onClick={() => handleStartReply(rep)}
-                                              className="font-bold text-foreground/80 hover:text-orange-600 transition flex items-center gap-0.5"
-                                            >
-                                              <Reply className="h-2.5 w-2.5" /> Reply
-                                            </button>
+                                            {currentUserId && (
+                                              <button
+                                                type="button"
+                                                onClick={() => handleStartReply(rep)}
+                                                className="font-bold text-foreground/80 hover:text-orange-600 transition flex items-center gap-0.5"
+                                              >
+                                                <Reply className="h-2.5 w-2.5" /> Reply
+                                              </button>
+                                            )}
                                             {currentUserId === rep.user_id && (
                                               <button onClick={() => deleteComment(rep.id)} className="hover:text-destructive text-muted-foreground transition">
                                                 Delete
@@ -3259,7 +3263,7 @@ const PostCard: React.FC<PostCardProps> = ({
                           )}
 
                           {/* Inline Reply Form attached directly under this comment */}
-                          {isReplyingThis && (
+                          {currentUserId && isReplyingThis && (
                             <div className="mt-2 ml-2 pl-3 border-l-2 border-orange-500 space-y-1.5 animate-in fade-in">
                               <div className="flex items-center justify-between text-[11px] px-2.5 py-1 rounded-lg bg-orange-500/10 text-orange-600 font-semibold">
                                 <span className="flex items-center gap-1">
@@ -3440,41 +3444,43 @@ const PostCard: React.FC<PostCardProps> = ({
               </div>
 
               {/* Dedicated Reply Form inside the Thread Modal */}
-              <div className="pt-2 border-t border-border flex gap-1.5 items-center">
-                <Input
-                  placeholder={`Reply to ${activeThreadModalComment.author?.business_name || activeThreadModalComment.author?.display_name || 'thread'}...`}
-                  value={threadModalReplyText}
-                  onChange={e => setThreadModalReplyText(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
+              {currentUserId && (
+                <div className="pt-2 border-t border-border flex gap-1.5 items-center">
+                  <Input
+                    placeholder={`Reply to ${activeThreadModalComment.author?.business_name || activeThreadModalComment.author?.display_name || 'thread'}...`}
+                    value={threadModalReplyText}
+                    onChange={e => setThreadModalReplyText(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        const parentAuthorName = activeThreadModalComment.author?.business_name || activeThreadModalComment.author?.display_name || 'User';
+                        const prefix = threadModalReplyText.startsWith(`@${parentAuthorName}`) ? '' : `@${parentAuthorName} `;
+                        submitThreadModalReply(`${prefix}${threadModalReplyText}`);
+                      }
+                    }}
+                    className="rounded-full bg-background h-9 text-xs flex-1"
+                  />
+
+                  <GifPickerPopover
+                    onSelectGif={(gifUrl) => {
+                      const parentAuthorName = activeThreadModalComment.author?.business_name || activeThreadModalComment.author?.display_name || 'User';
+                      submitThreadModalReply(`@${parentAuthorName} ${gifUrl}`);
+                    }}
+                  />
+
+                  <Button
+                    size="sm"
+                    onClick={() => {
                       const parentAuthorName = activeThreadModalComment.author?.business_name || activeThreadModalComment.author?.display_name || 'User';
                       const prefix = threadModalReplyText.startsWith(`@${parentAuthorName}`) ? '' : `@${parentAuthorName} `;
                       submitThreadModalReply(`${prefix}${threadModalReplyText}`);
-                    }
-                  }}
-                  className="rounded-full bg-background h-9 text-xs flex-1"
-                />
-
-                <GifPickerPopover
-                  onSelectGif={(gifUrl) => {
-                    const parentAuthorName = activeThreadModalComment.author?.business_name || activeThreadModalComment.author?.display_name || 'User';
-                    submitThreadModalReply(`@${parentAuthorName} ${gifUrl}`);
-                  }}
-                />
-
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    const parentAuthorName = activeThreadModalComment.author?.business_name || activeThreadModalComment.author?.display_name || 'User';
-                    const prefix = threadModalReplyText.startsWith(`@${parentAuthorName}`) ? '' : `@${parentAuthorName} `;
-                    submitThreadModalReply(`${prefix}${threadModalReplyText}`);
-                  }}
-                  className="bg-gradient-to-r from-orange-500 to-red-600 text-white rounded-full h-9 px-3 shrink-0"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                </Button>
-              </div>
+                    }}
+                    className="bg-gradient-to-r from-orange-500 to-red-600 text-white rounded-full h-9 px-3 shrink-0"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              )}
             </DialogContent>
           </Dialog>
         )}

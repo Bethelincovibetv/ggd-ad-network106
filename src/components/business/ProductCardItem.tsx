@@ -33,6 +33,7 @@ import {
   broadcastFeaturedProductNotification,
   notifyAdOrBusinessStatusPush,
 } from "@/services/pushNotificationService";
+import { deleteListingDigitalMeta } from "@/services/digitalProductsService";
 
 interface ProductCardItemProps {
   item: any;
@@ -138,6 +139,7 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
         .delete()
         .eq('id', item.id);
       if (error) throw error;
+      await deleteListingDigitalMeta(item.id);
       toast.success("Listing deleted");
       onRefresh();
     } catch (err: any) {
@@ -196,10 +198,12 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
                   className={`text-[9px] font-bold uppercase px-2 py-0.5 border-0 shadow-xs ${
                     isService
                       ? 'bg-purple-600 text-white'
+                      : item.is_digital
+                      ? 'bg-orange-600 text-white'
                       : 'bg-blue-600 text-white'
                   }`}
                 >
-                  {isService ? 'Service' : 'Product'}
+                  {isService ? 'Service' : item.is_digital ? 'Digital' : 'Product'}
                 </Badge>
               </div>
 
@@ -223,6 +227,11 @@ export const ProductCardItem: React.FC<ProductCardItemProps> = ({
                       >
                         {item.title}
                       </h4>
+                      {item.is_digital && item.digital_category && (
+                        <Badge variant="outline" className="text-[10px] font-bold border-orange-500/40 text-orange-600 bg-orange-500/10">
+                          {item.digital_category}
+                        </Badge>
+                      )}
                       {isFeatured && (
                         <BlazingBadge label="BLAZING FEATURED" size="sm" />
                       )}
