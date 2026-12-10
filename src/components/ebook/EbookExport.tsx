@@ -3,8 +3,118 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Download, FileText, File, Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { buildPlaybookPdfBytes } from "@/lib/pdfGenerator";
-import { sanitizePdfFilename } from "@/lib/digitalProducts";
+
+function sanitizePdfFilename(rawName: string | undefined | null): string {
+  const base = String(rawName || 'ggd_playbook')
+    .replace(/\.pdf$/i, '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 64);
+  return base || 'ggd_playbook';
+}
+
+function escapePdfText(text: string): string {
+  return text
+    .replace(/[^\x20-\x7E]/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)');
+}
+
+function wrapPdfLines(text: string, maxChars: number = 82): string[] {
+  const lines: string[] = [];
+  for (const rawParagraph of String(text || '').split(/\r?\n/)) {
+    const trimmed = rawParagraph.trim();
+    if (!trimmed) {
+      lines.push('');
+      continue;
+    }
+    const words = trimmed.split(/\s+/);
+    let current = '';
+    for (const word of words) {
+      if (!current) {
+        current = word;
+      } else if (current.length + 1 + word.length <= maxChars) {
+        current += ' ' + word;
+      } else {
+        lines.push(current);
+        current = word;
+      }
+    }
+    if (current) lines.push(current);
+  }
+  return lines;
+}
+
+function buildPlaybookPdfBytes(opts: {
+  title: string;
+  authorName: string;
+  category: string;
+  description: string;
+  content: string;
+}): Uint8Array {
+  const allLines = [
+    opts.title || 'Business Playbook',
+    opts.authorName ? `By ${opts.authorName}` : '',
+    opts.category ? `Category: ${opts.category}` : '',
+    '',
+    ...(opts.description ? wrapPdfLines(opts.description) : []),
+    '',
+    '------------------------------------------------------------',
+    '',
+    ...wrapPdfLines(opts.content || ''),
+  ];
+
+  const linesPerPage = 44;
+  const pages: string[][] = [];
+  for (let i = 0; i < allLines.length; i += linesPerPage) {
+    pages.push(allLines.slice(i, i + linesPerPage));
+  }
+  if (pages.length === 0) pages.push(['Empty Playbook']);
+
+  const objects: string[] = [];
+  const pageObjectIds: number[] = [];
+  let nextId = 4; // 1: Catalog, 2: Pages, 3: Font
+
+  for (const pageLines of pages) {
+    const contentStreamLines = ['BT', '/F1 11 Tf', '50 750 Td', '15 TL'];
+    pageLines.forEach((line, idx) => {
+      if (idx === 0) {
+        contentStreamLines.push(`(${escapePdfText(line)}) Tj`);
+      } else {
+        contentStreamLines.push(`T* (${escapePdfText(line)}) Tj`);
+      }
+    });
+    contentStreamLines.push('ET');
+    const stream = contentStreamLines.join('\n');
+
+    const contentObjId = nextId++;
+    const pageObjId = nextId++;
+    pageObjectIds.push(pageObjId);
+
+    objects[contentObjId] = `${contentObjId} 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj\n`;
+    objects[pageObjId] = `${pageObjId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentObjId} 0 R >>\nendobj\n`;
+  }
+
+  objects[1] = `1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n`;
+  objects[2] = `2 0 obj\n<< /Type /Pages /Kids [${pageObjectIds.map(id => `${id} 0 R`).join(' ')}] /Count ${pageObjectIds.length} >>\nendobj\n`;
+  objects[3] = `3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n`;
+
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (let i = 1; i < nextId; i++) {
+    offsets[i] = pdf.length;
+    pdf += objects[i];
+  }
+  const xrefOffset = pdf.length;
+  pdf += `xref\n0 ${nextId}\n0000000000 65535 f \n`;
+  for (let i = 1; i < nextId; i++) {
+    pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${nextId} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  return new TextEncoder().encode(pdf);
+}
 
 interface EbookExportProps {
   ebookData: {
@@ -129,12 +239,12 @@ ${ebookData.authorName} is an expert in ${(ebookData.category || 'business growt
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Clean multi-page PDF ready for distribution via your Business Listings &amp; Storefront.
+              Clean multi-page PDF ready to save, share, and distribute to your audience.
             </p>
             <ul className="text-xs text-muted-foreground space-y-1">
               <li>Real binary PDF document (.pdf)</li>
               <li>Paginated chapters &amp; author attribution</li>
-              <li>Upload anywhere and paste link into Business Listings</li>
+              <li>Instant download to your device</li>
             </ul>
             <Button
               onClick={generatePDF}

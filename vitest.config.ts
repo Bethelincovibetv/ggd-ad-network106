@@ -19,7 +19,6 @@ export default defineConfig({
       "src/lib/vixoraAdminTools.test.ts",
       "src/lib/vixoraServerHandler.test.ts",
       "src/vixora/server/vixoraDb.test.ts",
-      "src/server/digitalProductsRoutes.test.ts",
     ],
   },
   resolve: {

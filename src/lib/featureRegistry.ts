@@ -410,7 +410,7 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     group: 'Business & Storefronts',
     defaultState: true,
     canDisable: true,
-    description: 'Add, edit, and display physical goods, digital products, and services with dedicated detail pages.',
+    description: 'Add, edit, and display physical goods and services with dedicated detail pages.',
     routes: ['/product/:id'],
     keywords: [
       'Products & Services',
@@ -717,20 +717,6 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
   },
 
   // --- MARKETPLACE & GROWTH ---
-  {
-    key: 'digital_products_store',
-    label: 'Digital Products Storefront',
-    group: 'Marketplace & Growth',
-    defaultState: true,
-    canDisable: true,
-    description: 'Selling and downloading digital courses, ebooks, graphic packs, and software licenses.',
-    keywords: [
-      'Digital Products Store',
-      'Digital Product',
-      'Digital Goods',
-      'Downloadable Products',
-    ],
-  },
   {
     key: 'marketing_apps_marketplace',
     label: 'Marketing Apps Marketplace',
@@ -1261,7 +1247,6 @@ export const WHATSAPP_SYNDICATE_FOCUS_PRESET: Record<string, boolean> = {
   ggd_ai_chat: false,
   realtime_search: false,
   brand_jingle_studio: false,
-  digital_products_store: false,
   marketing_apps_marketplace: false,
   cpa_marketing: false,
   premium_vip_upgrade: false,

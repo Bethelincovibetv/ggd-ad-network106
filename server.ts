@@ -29,7 +29,6 @@ import { registerLocationRoutes } from './src/server/locationRoutes';
 import { registerJingleRoutes } from './src/server/jingleRoutes';
 import { registerPresenceRoutes } from './src/server/presenceRoutes';
 import { registerLinkPreviewRoutes } from './src/server/linkPreviewRoutes';
-import { registerDigitalProductsRoutes } from './src/server/digitalProductsRoutes';
 import { handleVixoraApiRequest } from './src/lib/vixoraServerHandler';
 import { normalizeAdAnimationType, normalizeAdCreativeMeta } from './src/lib/adAnimation';
 
@@ -226,8 +225,6 @@ app.use(async (req, res, next) => {
     requiredFeature = 'wallet_transfer';
   } else if (path.startsWith('/api/favorite')) {
     requiredFeature = 'save_favorite';
-  } else if (path.startsWith('/api/digital-products')) {
-    requiredFeature = 'digital_products_store';
   } else if (path.startsWith('/api/realtime-search')) {
     requiredFeature = 'realtime_search';
   } else if (path.startsWith('/api/generate-blog')) {
@@ -442,7 +439,6 @@ app.post('/api/ai/generate', async (req, res) => {
       ['ebook_generator', 'Ebook Generator'],
       ['sales_funnel', 'Sales Funnel Generator'],
       ['community_feed', 'Community Feed'],
-      ['digital_products_store', 'Digital Products Store'],
       ['marketing_apps_marketplace', 'Marketing Apps Marketplace'],
       ['cpa_marketing', 'CPA Marketing'],
       ['premium_vip_upgrade', 'VIP / Premium Upgrade'],
@@ -524,7 +520,6 @@ app.all('/api/vixora', async (req, res) => {
       ['ebook_generator', 'Ebook Generator'],
       ['sales_funnel', 'Sales Funnel Generator'],
       ['community_feed', 'Community Feed'],
-      ['digital_products_store', 'Digital Products Store'],
       ['marketing_apps_marketplace', 'Marketing Apps Marketplace'],
       ['cpa_marketing', 'CPA Marketing'],
       ['premium_vip_upgrade', 'VIP / Premium Upgrade'],
@@ -1670,7 +1665,6 @@ app.post('/api/admin/reset-syndicate-banks', async (req, res) => {
 // In-Memory Fallback Caches for Instant Persistence
 // ----------------------------------------------------
 const memoryStoreCache = new Map<string, any>();
-const processedPaystackRefs = new Set<string>();
 
 // ----------------------------------------------------
 // API Routes: Persistent Memory for Business AI Agent
@@ -1851,8 +1845,6 @@ app.delete('/api/ai/business-memories', async (req, res) => {
     return res.status(500).json({ success: false, error: err.message || 'Could not delete note' });
   }
 });
-
-// (Digital Products storage & delivery handled authoritatively in src/server/digitalProductsRoutes.ts)
 
 // Check admin privileges authoritatively on backend via verified JWT token
 async function isAuthorizedAdmin(req: express.Request): Promise<boolean> {
@@ -2664,8 +2656,6 @@ app.post('/api/admin/settings/landing_whatsapp_positioning', async (req, res) =>
     return res.status(500).json({ success: false, error: err.message });
   }
 });
-
-// Digital Products routes mounted via registerDigitalProductsRoutes in startServer()
 
 // ----------------------------------------------------
 // API Route: Pexels Image Search for Blog & Flyers
@@ -3950,16 +3940,7 @@ app.use(async (req, res, next) => {
   let imageUrl = `${origin}/api/og?title=${encodeURIComponent('GGD Ad Network')}&badge=GROWTH+PLATFORM`;
 
   try {
-    if (req.path.startsWith('/product/')) {
-      const prodId = req.path.replace('/product/', '').trim();
-      const products = await getAuthoritativeDigitalProducts();
-      const found = products.find(p => p.id === prodId);
-      if (found) {
-        title = `${found.title} — Digital Product | GGD Ad Network`;
-        description = found.description || `Buy ${found.title} directly with wallet balance or Paystack on GGD Ad Network.`;
-        imageUrl = found.image_url || `${origin}/api/og?title=${encodeURIComponent(found.title)}&badge=DIGITAL+PRODUCT`;
-      }
-    } else if (req.path.startsWith('/s/')) {
+    if (req.path.startsWith('/s/')) {
       const slug = req.path.replace('/s/', '').trim();
       title = `Promoted Campaign [${slug}] — GGD Syndicate Network`;
       description = `Earn cash rewards and drive viral distribution on WhatsApp and social media with GGD Ad Network.`;
@@ -4086,20 +4067,6 @@ async function startServer() {
     console.log('[LinkPreview Engine] Chat link review routes registered successfully');
   } catch (linkPreviewErr) {
     console.warn('[LinkPreview Engine] Route registration notice:', linkPreviewErr);
-  }
-
-  // Register GGD Marketplace Digital Products Store Routes
-  try {
-    registerDigitalProductsRoutes(app, {
-      verifyServerUserToken,
-      verifyServerAdminToken,
-      getServerSupabaseConfig,
-      getPaystackSecretKey: () => getPaystackSecretKey(),
-      processedPaystackRefs,
-    });
-    console.log('[DigitalProducts Store] Authoritative digital store & private PDF routes registered successfully');
-  } catch (digitalErr) {
-    console.warn('[DigitalProducts Store] Route registration notice:', digitalErr);
   }
 
   const { distPath, indexHtmlPath, exists } = getDistPaths();

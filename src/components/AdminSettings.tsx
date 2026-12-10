@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { 
   Save, Settings, Upload, Loader2, Image, Plus, Trash2, CreditCard, 
-  MessageCircle, Globe, Shield, ShieldCheck, Sparkles, Package, Zap, LayoutTemplate, 
+  MessageCircle, Globe, Shield, ShieldCheck, Sparkles, Zap, LayoutTemplate, 
   Palette, User, Award, Quote, CheckCircle2, Edit, X, Check, Eye, EyeOff, Play, Pause, Power
 } from "lucide-react";
 import { toast } from "sonner";
@@ -20,11 +20,6 @@ import { db } from "@/lib/firebase";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { getCurrentUser, getLocalSession } from "@/services/authService";
 import { ACTIVATION_UPDATED_EVENT, dispatchActivationUpdated } from "@/hooks/useActivationStatus";
-import {
-  DEFAULT_DIGITAL_PRODUCT_CATEGORIES,
-  DIGITAL_PRODUCT_CATEGORIES_SETTINGS_KEY,
-  parseDigitalProductCategories,
-} from "@/lib/digitalProducts";
 
 const SettingField = ({ label, value, onChange, type = 'text', placeholder = '' }: { label: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string }) => (
   <div className="space-y-1.5">
@@ -48,7 +43,6 @@ const AdminSettings = () => {
   const [uploadingPromoReplace, setUploadingPromoReplace] = useState(false);
   const [savingWhatsappToggle, setSavingWhatsappToggle] = useState(false);
   const [savingActivationToggle, setSavingActivationToggle] = useState(false);
-  const [newDigitalCategory, setNewDigitalCategory] = useState('');
 
   useEffect(() => {
     fetchSettings();
@@ -1214,107 +1208,6 @@ const AdminSettings = () => {
           </div>
         </CardContent>
       </Card>
-
-      {/* Digital Product Categories (integrated inside Platform Settings) */}
-      {(() => {
-        const currentCategories = parseDigitalProductCategories(
-          settings[DIGITAL_PRODUCT_CATEGORIES_SETTINGS_KEY]
-        );
-        const persistCategories = async (nextList: string[]) => {
-          const val = JSON.stringify(nextList);
-          setSettings(p => ({ ...p, [DIGITAL_PRODUCT_CATEGORIES_SETTINGS_KEY]: val }));
-          try {
-            await saveSetting(DIGITAL_PRODUCT_CATEGORIES_SETTINGS_KEY, val);
-            toast.success('Digital product categories updated!');
-          } catch (err: any) {
-            toast.error('Failed to save digital categories: ' + (err?.message || 'Error'));
-          }
-        };
-        const handleAddCategory = async () => {
-          const clean = newDigitalCategory.trim();
-          if (!clean) return;
-          if (currentCategories.some(c => c.toLowerCase() === clean.toLowerCase())) {
-            toast.info('That category already exists.');
-            return;
-          }
-          setNewDigitalCategory('');
-          await persistCategories([...currentCategories, clean]);
-        };
-        return (
-          <Card className="border-0 shadow-md rounded-2xl overflow-hidden">
-            <div className="bg-gradient-to-r from-orange-600 via-amber-600 to-orange-500 p-3 flex items-center justify-between text-white">
-              <div className="flex items-center gap-2">
-                <Package className="h-4 w-4" />
-                <h4 className="text-sm font-bold">Digital Product Categories</h4>
-              </div>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20">
-                {currentCategories.length} Active
-              </span>
-            </div>
-            <CardContent className="p-4 space-y-3">
-              <p className="text-[11px] text-muted-foreground leading-relaxed">
-                Manage the dynamic categories available when verified businesses classify a listing as a Digital Product.
-              </p>
-
-              <div className="flex flex-wrap gap-2">
-                {currentCategories.map((cat) => (
-                  <span
-                    key={cat}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-orange-500/10 text-orange-700 dark:text-orange-300 border border-orange-500/30"
-                  >
-                    {cat}
-                    {currentCategories.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => persistCategories(currentCategories.filter(c => c !== cat))}
-                        className="hover:text-destructive transition-colors ml-0.5"
-                        title={`Remove ${cat}`}
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    )}
-                  </span>
-                ))}
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-2 pt-1">
-                <Input
-                  value={newDigitalCategory}
-                  onChange={e => setNewDigitalCategory(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      handleAddCategory();
-                    }
-                  }}
-                  placeholder="Add category (e.g., Design Kits, SaaS Plugins)"
-                  className="h-9 text-xs rounded-xl flex-1"
-                  maxLength={50}
-                />
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={handleAddCategory}
-                    className="h-9 rounded-xl text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white px-3.5 gap-1"
-                  >
-                    <Plus className="h-3.5 w-3.5" /> Add
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => persistCategories([...DEFAULT_DIGITAL_PRODUCT_CATEGORIES])}
-                    className="h-9 rounded-xl text-xs font-semibold px-3"
-                  >
-                    Reset Defaults
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        );
-      })()}
 
       <Button 
         onClick={saveAllSettings} 

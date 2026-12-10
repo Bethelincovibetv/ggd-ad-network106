@@ -44,7 +44,7 @@ import AdminActivationManager from "@/components/admin/AdminActivationManager";
 import AdminCampaignFinancials from "@/components/admin/AdminCampaignFinancials";
 import BrandJingleStudio from "@/components/BrandJingleStudio";
 import { AdminRealtimeSearchBar } from "@/components/admin/AdminRealtimeSearchBar";
-import { MessageSquare, LayoutGrid, Package, Smartphone } from "lucide-react";
+import { MessageSquare, LayoutGrid, Smartphone } from "lucide-react";
 
 const ADMIN_MODULES = [
   { id: 'vixora-admin', label: 'Vixora AI & API', icon: Video, color: 'from-orange-500 via-purple-600 to-indigo-700', badge: 'AI Engine' },

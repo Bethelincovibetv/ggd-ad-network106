@@ -163,16 +163,6 @@ const STATIC_ADMIN_ENTRIES: SearchEntry[] = [
     color: 'from-fuchsia-500 to-pink-600'
   },
   {
-    id: 'admin-digital-products',
-    sectionId: 'digital-products',
-    title: 'Digital Products Store Publisher',
-    category: 'ADVERTISING & CAMPAIGNS',
-    description: 'Create, publish & manage official GGD digital downloads, playbooks & access links',
-    keywords: ['digital products', 'digital store', 'downloads', 'playbooks', 'software', 'ebooks', 'templates'],
-    icon: Package,
-    color: 'from-[#E67E22] to-amber-600'
-  },
-  {
     id: 'brand-jingle-studio',
     sectionId: 'brand-jingle',
     title: 'Nigerian Brand Jingle Studio',

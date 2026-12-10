@@ -84,8 +84,6 @@ import {
 } from "@/components/presence/OnlineNavigator";
 import BusinessInsideModule from "@/components/growth/BusinessInsideModule";
 import { useVerifiedBusinessAccess } from "@/hooks/useVerifiedBusinessAccess";
-import MyPurchasedProducts from "@/components/orders/MyPurchasedProducts";
-import DigitalProductsHub from "@/components/marketplace/DigitalProductsHub";
 
 interface Ad {
   id: string;
@@ -173,8 +171,6 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
       if (['redeem', 'redeem-airtime', 'airtime'].includes(path)) return 'redeem-airtime';
       if (['jingle-studio', 'brand-jingle'].includes(path)) return 'jingle-studio';
       if (['business-inside', 'hidden-business', 'inside-business'].includes(path)) return 'business-inside';
-      if (['digital-products', 'digital-store'].includes(path)) return 'digital-products';
-      if (['my-purchases', 'purchased-products', 'digital-library'].includes(path)) return 'my-purchases';
       if (['wallet', 'tasks', 'campaigns', 'directory', 'marketplace', 'favorites', 'my-business', 'support'].includes(path)) return path;
       const saved = safeStorage.getItem('ggd_active_tab');
       if (saved) return saved;
@@ -221,9 +217,6 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
     }
     if (['marketplace'].includes(tab)) {
       return isEnabled('marketing_apps_marketplace');
-    }
-    if (['digital-products', 'digital-store'].includes(tab)) {
-      return isEnabled('digital_products_store');
     }
     if (['smart-links'].includes(tab)) {
       return isEnabled('link_shortener');
@@ -1242,15 +1235,6 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
 
       case 'marketplace':
         return isEnabled('marketing_apps_marketplace') ? <MarketingAppsMarketplace /> : disabled;
-
-      case 'digital-products':
-      case 'digital-store':
-        return isEnabled('digital_products_store') ? <DigitalProductsHub onNavigate={handleTabChange} /> : disabled;
-
-      case 'my-purchases':
-      case 'purchased-products':
-      case 'digital-library':
-        return <MyPurchasedProducts onNavigate={handleTabChange} />;
 
       case 'share-earn':
       case 'promo':

@@ -18,22 +18,8 @@ import { FavoriteButton } from '@/components/favorites/FavoriteButton';
 import { getIndustryMeta, getEffectiveBusinessDescription } from '@/utils/industryData';
 import { ProductPhotoViewerModal } from '@/components/ProductPhotoViewerModal';
 import { WhatsAppCheckoutModal } from '@/components/orders/WhatsAppCheckoutModal';
-import { DigitalProductCheckoutModal } from '@/components/orders/DigitalProductCheckoutModal';
-import {
-  fetchDigitalProductDetail,
-  openDigitalProductResource,
-} from '@/services/digitalProductsService';
 import { normalizePhone } from '@/lib/whatsapp';
-import {
-  DigitalProductRecord,
-  calculateRedeemCreditsCost,
-  formatCreditsCost,
-  formatNaira,
-} from '@/lib/digitalProducts';
-import { DEFAULT_RATES } from '@/utils/conversionRates';
-import {
-  Maximize2, CheckCircle2, BookOpen, Coins, Download
-} from 'lucide-react';
+import { Maximize2 } from 'lucide-react';
 
 const ProductDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -50,10 +36,6 @@ const ProductDetailPage: React.FC = () => {
   const [isPhotoViewerOpen, setIsPhotoViewerOpen] = useState(false);
   const [photoViewerIndex, setPhotoViewerIndex] = useState(0);
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
-  const [digitalProductData, setDigitalProductData] = useState<DigitalProductRecord | null>(null);
-  const [digitalCreditRate, setDigitalCreditRate] = useState<number>(DEFAULT_RATES.nairaPerGgg);
-  const [purchasedDigitalOrder, setPurchasedDigitalOrder] = useState<any | null>(null);
-  const [isDigitalCheckoutOpen, setIsDigitalCheckoutOpen] = useState(false);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setCurrentUser(data.user));
@@ -73,50 +55,12 @@ const ProductDetailPage: React.FC = () => {
         .maybeSingle();
 
       if (!L) {
-        const { product: digitalProd, purchasedOrder, creditExchangeRate } = await fetchDigitalProductDetail(id);
-        if (digitalProd) {
-          setDigitalProductData(digitalProd);
-          setDigitalCreditRate(creditExchangeRate || DEFAULT_RATES.nairaPerGgg);
-          setPurchasedDigitalOrder(purchasedOrder || null);
-          setListing({
-            id: digitalProd.id,
-            title: digitalProd.title,
-            description: digitalProd.description,
-            long_description: digitalProd.long_description,
-            price: digitalProd.price,
-            image_url: digitalProd.image_url,
-            listing_type: 'product',
-            is_digital: true,
-            is_featured: digitalProd.is_featured,
-          });
-          setActiveImg(digitalProd.image_url || null);
-          setBusiness({
-            id:
-              digitalProd.business_profile_id ||
-              (digitalProd.source === 'admin' ? 'ggd-official' : digitalProd.user_id || 'ggd-official'),
-            user_id: digitalProd.user_id,
-            business_name: digitalProd.seller_name || 'GGD Digital Products',
-            logo_url: digitalProd.seller_logo_url || null,
-            is_directory_listed: true,
-          });
-          setLoading(false);
-          return;
-        }
         setLoading(false);
         return;
       }
 
       setListing(L);
       setActiveImg(L.image_url || null);
-
-      if (L.listing_type !== 'service') {
-        const { product: digitalProd, purchasedOrder, creditExchangeRate } = await fetchDigitalProductDetail(L.id);
-        if (digitalProd) {
-          setDigitalProductData(digitalProd);
-          setDigitalCreditRate(creditExchangeRate || DEFAULT_RATES.nairaPerGgg);
-          setPurchasedDigitalOrder(purchasedOrder || null);
-        }
-      }
 
       // Fetch parent business profile
       let B: any = null;
@@ -237,15 +181,13 @@ const ProductDetailPage: React.FC = () => {
   }
 
   const bizName = business?.business_name || profile?.business_name || profile?.display_name || 'Accredited Business';
-  const bizUrl =
-    !business?.id || business.id === 'ggd-official' || digitalProductData?.source === 'admin'
-      ? null
-      : (profile?.business_slug ? `/b/${profile.business_slug}` : `/business/${business.id}`);
+  const bizUrl = business?.id
+    ? (profile?.business_slug ? `/b/${profile.business_slug}` : `/business/${business.id}`)
+    : null;
   const rawPhone = business?.phone_number || profile?.business_phone || '';
   const waPhone = normalizePhone(rawPhone);
   const gallery = [listing.image_url, ...(Array.isArray(listing.extra_images) ? listing.extra_images : [])].filter(Boolean);
   const isService = listing.listing_type === 'service';
-  const isOfficialDigitalProduct = Boolean(digitalProductData || listing?.is_digital);
   const industryMeta = getIndustryMeta(category?.slug || category?.name || '');
   const IndustryIcon = industryMeta.icon;
 
@@ -523,177 +465,70 @@ const ProductDetailPage: React.FC = () => {
           </Card>
         )}
 
-        {/* Digital Delivery Info for Digital Products */}
-        {digitalProductData && (
-          <Card className="rounded-3xl border border-border/80 shadow-xs">
-            <CardContent className="p-6 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-black uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-[#E67E22]" />
-                  Digital Product Access &amp; Category
-                </h2>
-                <span className="text-xs font-semibold text-[#E67E22]">
-                  {digitalProductData.category || 'Digital Product'}
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                Unlock instant access via Redeem Hub credits. Your digital product link stays permanently saved in My Purchased Products.
-                {digitalProductData.access_instructions ? ` ${digitalProductData.access_instructions}` : ''}
-              </p>
-            </CardContent>
-          </Card>
-        )}
-
         {/* Order & Contact Action Hub */}
         <div className="space-y-3">
-          {/* DIRECT PURCHASE OR UNLOCKED STATE FOR DIGITAL PRODUCTS */}
-          {(digitalProductData || listing?.is_digital) && (
-            purchasedDigitalOrder?.accessUrl ? (
-              <div className="space-y-3 p-5 rounded-3xl bg-emerald-500/10 border-2 border-emerald-500/40 shadow-sm">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-xs font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                    Digital Product Unlocked — You Own This Access Link
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <Button
-                    type="button"
-                    className="h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-2"
-                    onClick={async () => {
-                      const result = await openDigitalProductResource(
-                        purchasedDigitalOrder.accessUrl,
-                        purchasedDigitalOrder.fileName || listing?.title
-                      );
-                      if (!result.ok) {
-                        toast({
-                          title: 'Could not open resource',
-                          description: result.error || 'Please try again from My Purchases.',
-                          variant: 'destructive',
-                        });
-                      }
-                    }}
-                  >
-                    {purchasedDigitalOrder.accessUrl?.startsWith('/api/digital-products/download/') ? (
-                      <>
-                        <Download className="h-4 w-4" />
-                        Download Digital File
-                      </>
-                    ) : (
-                      <>
-                        <ExternalLink className="h-4 w-4" />
-                        Open Resource Link
-                      </>
-                    )}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    className="h-12 rounded-2xl font-bold text-xs gap-2"
-                    onClick={() => navigate('/?tab=my-purchases')}
-                  >
-                    <BookOpen className="h-4 w-4" />
-                    My Purchased Products
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2 p-4 rounded-3xl bg-gradient-to-r from-orange-500/10 via-amber-500/10 to-red-500/10 border-2 border-orange-500/40 shadow-md">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-black uppercase tracking-wider text-orange-600 dark:text-orange-400 flex items-center gap-1.5">
-                    <Sparkles className="h-4 w-4 text-amber-500" /> Instant Redeem Hub Unlock
-                  </span>
-                  <span className="text-[11px] font-bold text-[#E67E22] flex items-center gap-1">
-                    <Coins className="h-3.5 w-3.5" />
-                    {formatCreditsCost(
-                      typeof digitalProductData?.credit_cost === 'number'
-                        ? digitalProductData.credit_cost
-                        : calculateRedeemCreditsCost(listing.price, digitalCreditRate)
-                    )}
-                  </span>
-                </div>
+          <Button
+            className="w-full bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white h-14 rounded-2xl gap-2.5 text-base font-black shadow-xl hover:shadow-emerald-600/30 cursor-pointer transition-all animate-in zoom-in-95 duration-200"
+            onClick={() => setIsCheckoutModalOpen(true)}
+          >
+            <MessageCircle className="h-6 w-6 fill-white" />
+            <span>{isService ? 'WhatsApp Service Booking & Inquiry' : 'WhatsApp Instant Checkout'}</span>
+          </Button>
 
-                <Button
-                  className="w-full bg-gradient-to-r from-[#E67E22] to-red-600 hover:from-orange-600 hover:to-red-700 text-white h-14 rounded-2xl gap-2.5 text-base font-black shadow-xl cursor-pointer transition-all"
-                  onClick={() => setIsDigitalCheckoutOpen(true)}
-                >
-                  <ShoppingBag className="h-5 w-5 text-white" />
-                  <span>Redeem Digital Product ({formatNaira(listing.price)})</span>
-                </Button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <Button
+              variant="outline"
+              className="h-12 rounded-2xl gap-2 text-xs sm:text-sm font-bold border-orange-500/40 text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-950/30 shadow-xs cursor-pointer"
+              onClick={() => {
+                if (!currentUser) {
+                  toast({
+                    title: "Sign in required",
+                    description: "Please sign in or register to chat with this seller directly on GGD.",
+                  });
+                  navigate('/?auth=signin');
+                  return;
+                }
+                const sellerId = business?.user_id || listing?.user_id || profile?.user_id;
+                if (!sellerId) {
+                  toast({ title: "Unable to reach seller", description: "Seller contact details unavailable." });
+                  return;
+                }
+                if (currentUser.id === sellerId) {
+                  toast({ title: "This is your listing", description: "You are the owner of this item." });
+                  return;
+                }
+                const type = listing.listing_type || 'product';
+                const title = encodeURIComponent(listing.title || '');
+                const price = listing.price ? encodeURIComponent(String(listing.price)) : '';
+                const itemId = listing.id ? encodeURIComponent(listing.id) : '';
+                const image = (activeImg || listing.image_url) ? encodeURIComponent(activeImg || listing.image_url) : '';
+                navigate(`/?tab=inbox&chatWith=${sellerId}&tagType=${type}&tagTitle=${title}&tagPrice=${price}&tagId=${itemId}&tagImage=${image}`);
+              }}
+            >
+              <MessageCircle className="h-4 w-4" />
+              {isService ? 'Inquire on GGD Chat' : 'Chat on GGD Platform'}
+            </Button>
 
-                <p className="text-center text-[11px] font-semibold text-muted-foreground pt-1">
-                  Redeemed safely through your existing GGD Redeem Hub credit balance.
-                </p>
-              </div>
-            )
-          )}
-
-          {/* Third-party seller WhatsApp & direct GGD inquiry controls (omitted for Admin Digital Store items) */}
-          {!isOfficialDigitalProduct && (
-            <>
+            {(business?.phone_number || profile?.business_phone) ? (
               <Button
-                className="w-full bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white h-14 rounded-2xl gap-2.5 text-base font-black shadow-xl hover:shadow-emerald-600/30 cursor-pointer transition-all animate-in zoom-in-95 duration-200"
-                onClick={() => setIsCheckoutModalOpen(true)}
+                variant="outline"
+                className="h-12 rounded-2xl gap-2 text-xs sm:text-sm font-bold border-border/80 shadow-xs cursor-pointer hover:bg-muted"
+                onClick={() => window.open(`tel:${business?.phone_number || profile?.business_phone}`)}
               >
-                <MessageCircle className="h-6 w-6 fill-white" />
-                <span>{isService ? 'WhatsApp Service Booking & Inquiry' : 'WhatsApp Instant Checkout'}</span>
+                <Phone className="h-4 w-4 text-orange-500" />
+                Call Seller ({business?.phone_number || profile?.business_phone})
               </Button>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <Button
-                  variant="outline"
-                  className="h-12 rounded-2xl gap-2 text-xs sm:text-sm font-bold border-orange-500/40 text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-950/30 shadow-xs cursor-pointer"
-                  onClick={() => {
-                    if (!currentUser) {
-                      toast({
-                        title: "Sign in required",
-                        description: "Please sign in or register to chat with this seller directly on GGD.",
-                      });
-                      navigate('/?auth=signin');
-                      return;
-                    }
-                    const sellerId = business?.user_id || listing?.user_id || profile?.user_id;
-                    if (!sellerId) {
-                      toast({ title: "Unable to reach seller", description: "Seller contact details unavailable." });
-                      return;
-                    }
-                    if (currentUser.id === sellerId) {
-                      toast({ title: "This is your listing", description: "You are the owner of this item." });
-                      return;
-                    }
-                    const type = listing.listing_type || 'product';
-                    const title = encodeURIComponent(listing.title || '');
-                    const price = listing.price ? encodeURIComponent(String(listing.price)) : '';
-                    const itemId = listing.id ? encodeURIComponent(listing.id) : '';
-                    const image = (activeImg || listing.image_url) ? encodeURIComponent(activeImg || listing.image_url) : '';
-                    navigate(`/?tab=inbox&chatWith=${sellerId}&tagType=${type}&tagTitle=${title}&tagPrice=${price}&tagId=${itemId}&tagImage=${image}`);
-                  }}
-                >
-                  <MessageCircle className="h-4 w-4" />
-                  {isService ? 'Inquire on GGD Chat' : 'Chat on GGD Platform'}
-                </Button>
-
-                {(business?.phone_number || profile?.business_phone) ? (
-                  <Button
-                    variant="outline"
-                    className="h-12 rounded-2xl gap-2 text-xs sm:text-sm font-bold border-border/80 shadow-xs cursor-pointer hover:bg-muted"
-                    onClick={() => window.open(`tel:${business?.phone_number || profile?.business_phone}`)}
-                  >
-                    <Phone className="h-4 w-4 text-orange-500" />
-                    Call Seller ({business?.phone_number || profile?.business_phone})
-                  </Button>
-                ) : (
-                  <Button
-                    variant="outline"
-                    className="h-12 rounded-2xl gap-2 text-xs sm:text-sm font-bold border-border/80 shadow-xs cursor-pointer"
-                    onClick={share}
-                  >
-                    <Share2 className="h-4 w-4 text-orange-500" />
-                    Share Product Link
-                  </Button>
-                )}
-              </div>
-            </>
-          )}
+            ) : (
+              <Button
+                variant="outline"
+                className="h-12 rounded-2xl gap-2 text-xs sm:text-sm font-bold border-border/80 shadow-xs cursor-pointer"
+                onClick={share}
+              >
+                <Share2 className="h-4 w-4 text-orange-500" />
+                Share Product Link
+              </Button>
+            )}
+          </div>
         </div>
 
         {/* Business Credentials Card */}
@@ -881,32 +716,6 @@ const ProductDetailPage: React.FC = () => {
               navigate(`/?tab=inbox&chatWith=${sellerId}&tagType=${type}&tagTitle=${title}&tagPrice=${price}&tagId=${itemId}&tagImage=${image}`);
             }
           }}
-        />
-      )}
-
-      {/* Direct Digital Product Checkout Modal */}
-      {(digitalProductData || listing?.is_digital) && (
-        <DigitalProductCheckoutModal
-          open={isDigitalCheckoutOpen}
-          onOpenChange={setIsDigitalCheckoutOpen}
-          creditExchangeRate={digitalCreditRate}
-          product={digitalProductData || (listing ? {
-            id: listing.id,
-            title: listing.title,
-            description: listing.description || '',
-            long_description: listing.long_description,
-            price: Number(listing.price) || 0,
-            image_url: listing.image_url || activeImg || '',
-            access_instructions: listing.access_instructions || 'Your digital product is unlocked.',
-            is_active: true,
-            is_digital: true,
-            category: 'Business Playbooks',
-            is_featured: false,
-          } : null)}
-          onSuccess={() => {
-            fetchProductDetails();
-          }}
-          onOpenMyPurchases={() => navigate('/?tab=my-purchases')}
         />
       )}
 
