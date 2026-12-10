@@ -243,7 +243,7 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
     setLoading(true);
     try {
       const [offersList, logsList, rewardLogo] = await Promise.all([
-        getRedeemOffers(),
+        getRedeemOffers({ includeMarketingApps: false, includeHiddenAirtime: true }),
         getAllPlatformRedemptions(),
         getGlobalRewardLogo(),
       ]);
@@ -264,32 +264,39 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
       return;
     }
     if (!newOffer.app_link.trim()) {
-      toast.error('Redemption tool link is required');
+      toast.error('Redemption tool or digital access link is required');
       return;
     }
-    if (newOffer.credit_cost < 1) {
-      toast.error('Credit cost must be at least 1 credit');
+    if (newOffer.credit_cost < 0) {
+      toast.error('Credit cost must be 0 or higher');
       return;
     }
+
+    const defaultDesc =
+      newOffer.type === 'digital_product'
+        ? `${newOffer.denomination || 'Digital Product'} unlockable with wallet credits.`
+        : newOffer.type === 'marketing_app'
+        ? `${newOffer.denomination || 'Marketing App'} growth tool unlockable with wallet credits.`
+        : `${newOffer.denomination} Data Topup on ${NETWORK_THEMES[newOffer.network].name}. Instant access after redemption.`;
 
     setSaving(true);
     try {
       await createRedeemOffer({
         title: newOffer.title.trim(),
-        description: newOffer.description.trim() || `${newOffer.denomination} ${newOffer.type === 'airtime' ? 'Airtime Voucher' : 'Data Topup'} on ${NETWORK_THEMES[newOffer.network].name}. Instant access after redemption.`,
+        description: newOffer.description.trim() || defaultDesc,
         app_link: newOffer.app_link.trim(),
         image_url: newOffer.image_url.trim() || undefined,
         reward_logo_url: newOffer.reward_logo_url.trim() || undefined,
         credit_cost: Number(newOffer.credit_cost),
         sort_order: Number(newOffer.sort_order) || offers.length + 1,
         type: newOffer.type,
-        network: newOffer.network,
+        network: newOffer.type === 'data' ? newOffer.network : 'all',
         denomination: newOffer.denomination.trim(),
         instructions: newOffer.instructions.trim(),
         is_active: newOffer.is_active,
       });
 
-      toast.success('🎉 Redeem Offer created successfully!');
+      toast.success('Redeem Hub offer created successfully!');
       setNewOffer({
         title: '',
         description: '',
@@ -298,10 +305,10 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
         reward_logo_url: '',
         credit_cost: 5,
         sort_order: offers.length + 2,
-        type: 'data',
-        network: 'mtn',
-        denomination: '1GB',
-        instructions: 'Enter your phone number in the portal to receive instant top-up.',
+        type: 'digital_product',
+        network: 'all',
+        denomination: 'Digital Product',
+        instructions: 'Click Open after redeeming to access your unlocked item immediately.',
         is_active: true,
       });
       await loadData();
@@ -474,7 +481,7 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
             </h2>
 
             <p className="text-xs sm:text-sm text-zinc-300 max-w-xl mt-1 leading-relaxed">
-              Create, activate/deactivate, and manage redeemable airtime and mobile data offers. Users spend their task credits to unlock your redemption tools and links.
+              Manage Data Bundles, Digital Products, and Marketing App rewards for the Redeem Hub. Active Marketing Apps also sync here automatically.
             </p>
           </div>
 
@@ -721,8 +728,10 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
                   className="h-10 px-3 rounded-xl border border-border bg-background text-xs font-bold text-foreground focus:outline-none"
                 >
                   <option value="all">All Types</option>
-                  <option value="airtime">📱 Airtime Only</option>
-                  <option value="data">🌐 Data Only</option>
+                  <option value="digital_product">Digital Products</option>
+                  <option value="marketing_app">Marketing Apps</option>
+                  <option value="data">Data Bundles</option>
+                  <option value="airtime">Legacy Airtime (Hidden)</option>
                 </select>
 
                 {/* Network Filter */}
@@ -811,11 +820,21 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
                             </span>
                             <div className="flex items-center gap-1.5 mt-0.5">
                               <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
-                                offer.type === 'airtime' 
-                                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300' 
+                                offer.type === 'airtime'
+                                  ? 'bg-zinc-500/15 text-zinc-600 dark:text-zinc-400'
+                                  : offer.type === 'digital_product'
+                                  ? 'bg-orange-500/15 text-orange-700 dark:text-orange-300'
+                                  : offer.type === 'marketing_app'
+                                  ? 'bg-purple-500/15 text-purple-700 dark:text-purple-300'
                                   : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
                               }`}>
-                                {offer.type === 'airtime' ? 'Airtime' : 'Data'}
+                                {offer.type === 'airtime'
+                                  ? 'Airtime (Hidden)'
+                                  : offer.type === 'digital_product'
+                                  ? 'Digital Product'
+                                  : offer.type === 'marketing_app'
+                                  ? 'Marketing App'
+                                  : 'Data'}
                               </span>
                               <GGDRewardBrandBadge 
                                 customLogoUrl={offer.reward_logo_url || globalRewardLogo} 
@@ -950,10 +969,10 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
           <CardHeader className="border-b border-border/50 bg-muted/20">
             <CardTitle className="text-base font-black flex items-center gap-2">
               <Plus className="h-4 w-4 text-orange-500" />
-              Create Airtime or Data Redeem Offer
+              Create Redeem Hub Offer
             </CardTitle>
             <CardDescription className="text-xs">
-              Add a new package for users to redeem with their task credit wallet. Unlocks the redemption link upon confirmation.
+              Add a Digital Product, Marketing App, or Data Bundle for users to unlock with wallet credits.
             </CardDescription>
           </CardHeader>
 
@@ -965,29 +984,37 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
                   <Label className="text-xs font-bold">Category *</Label>
                   <select
                     value={newOffer.type}
-                    onChange={e => setNewOffer(p => ({ ...p, type: e.target.value as RedeemType }))}
+                    onChange={e => {
+                      const nextType = e.target.value as RedeemType;
+                      setNewOffer(p => ({
+                        ...p,
+                        type: nextType,
+                        network: nextType === 'data' ? (p.network === 'all' ? 'mtn' : p.network) : 'all',
+                      }));
+                    }}
                     className="w-full h-10 px-3 rounded-xl border border-border bg-background text-xs font-bold text-foreground focus:outline-none"
                   >
-                    <option value="data">🌐 Mobile Data Top-Up</option>
-                    <option value="airtime">📱 Mobile Airtime Recharge</option>
+                    <option value="digital_product">Digital Product (PDF / Kit / Download)</option>
+                    <option value="marketing_app">Marketing App / Tool</option>
+                    <option value="data">Mobile Data Bundle</option>
                   </select>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-bold">Telecom Network *</Label>
+                  <Label className="text-xs font-bold">Provider / Network *</Label>
                   <div className="flex items-center gap-2">
                     <select
                       value={newOffer.network}
                       onChange={e => setNewOffer(p => ({ ...p, network: e.target.value as NetworkProvider }))}
                       className="flex-1 h-10 px-3 rounded-xl border border-border bg-background text-xs font-bold text-foreground focus:outline-none"
                     >
+                      <option value="all">GGD Digital / All Networks</option>
                       <option value="mtn">MTN Nigeria</option>
                       <option value="airtel">Airtel Nigeria</option>
                       <option value="glo">Glo (Globacom)</option>
                       <option value="9mobile">9mobile</option>
-                      <option value="all">Multi-Network / All</option>
                     </select>
-                    {/* Live Preview of Real Telecom Logo */}
+                    {/* Live Preview of Real Network Logo */}
                     <NetworkLogo network={newOffer.network} size="md" />
                   </div>
                 </div>
@@ -1069,8 +1096,8 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
                   </Badge>
                 </div>
                 <Input
-                  type="url"
-                  placeholder="https://topup.mtn.ng or your custom claim tool URL"
+                  type="text"
+                  placeholder="https://... or internal route like /guide"
                   value={newOffer.app_link}
                   onChange={e => setNewOffer(p => ({ ...p, app_link: e.target.value }))}
                   className="font-semibold text-xs sm:text-sm h-10 rounded-xl bg-background border-orange-500/40"
@@ -1419,24 +1446,26 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
                     onChange={e => setEditingOffer(p => p ? ({ ...p, type: e.target.value as RedeemType }) : null)}
                     className="w-full h-9 px-3 rounded-xl border border-border bg-background text-xs font-bold"
                   >
+                    <option value="digital_product">Digital Product</option>
+                    <option value="marketing_app">Marketing App</option>
                     <option value="data">Data Bundle</option>
-                    <option value="airtime">Airtime Voucher</option>
+                    <option value="airtime">Legacy Airtime (Hidden on User Hub)</option>
                   </select>
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs font-bold">Telecom Network</Label>
+                  <Label className="text-xs font-bold">Provider / Network</Label>
                   <div className="flex items-center gap-2">
                     <select
                       value={editingOffer.network}
                       onChange={e => setEditingOffer(p => p ? ({ ...p, network: e.target.value as NetworkProvider }) : null)}
                       className="flex-1 h-9 px-3 rounded-xl border border-border bg-background text-xs font-bold"
                     >
+                      <option value="all">GGD Digital / All</option>
                       <option value="mtn">MTN Nigeria</option>
                       <option value="airtel">Airtel Nigeria</option>
                       <option value="glo">Glo (Globacom)</option>
                       <option value="9mobile">9mobile</option>
-                      <option value="all">Multi-Network</option>
                     </select>
                     <NetworkLogo network={editingOffer.network} size="sm" />
                   </div>
@@ -1454,7 +1483,7 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <Label className="text-xs font-bold">Denomination</Label>
+                  <Label className="text-xs font-bold">Subtitle / Format</Label>
                   <Input
                     value={editingOffer.denomination || ''}
                     onChange={e => setEditingOffer(p => p ? ({ ...p, denomination: e.target.value }) : null)}
@@ -1466,9 +1495,9 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
                   <Label className="text-xs font-bold">Credit Cost *</Label>
                   <Input
                     type="number"
-                    min="1"
+                    min="0"
                     value={editingOffer.credit_cost}
-                    onChange={e => setEditingOffer(p => p ? ({ ...p, credit_cost: Number(e.target.value) || 1 }) : null)}
+                    onChange={e => setEditingOffer(p => p ? ({ ...p, credit_cost: Math.max(0, Number(e.target.value) || 0) }) : null)}
                     className="text-xs h-9 rounded-xl font-bold text-orange-600"
                   />
                 </div>
@@ -1489,9 +1518,9 @@ export const AdminRedeemManager: React.FC<{ initialTab?: 'manage' | 'create' | '
               </div>
 
               <div className="space-y-1">
-                <Label className="text-xs font-bold text-orange-600">Redemption Tool / Claim URL *</Label>
+                <Label className="text-xs font-bold text-orange-600">Access URL / Digital Delivery Link *</Label>
                 <Input
-                  type="url"
+                  type="text"
                   value={editingOffer.app_link}
                   onChange={e => setEditingOffer(p => p ? ({ ...p, app_link: e.target.value }) : null)}
                   className="text-xs h-9 rounded-xl border-orange-500/40"

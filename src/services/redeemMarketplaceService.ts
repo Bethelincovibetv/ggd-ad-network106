@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
+import { safeStorage } from '@/utils/safeStorage';
 
-export type RedeemType = 'airtime' | 'data';
+export type RedeemType = 'airtime' | 'data' | 'marketing_app' | 'digital_product';
 export type NetworkProvider = 'mtn' | 'airtel' | 'glo' | '9mobile' | 'all';
 
 export interface RedeemOffer {
@@ -15,7 +16,7 @@ export interface RedeemOffer {
   sort_order: number;
   type: RedeemType;
   network: NetworkProvider;
-  denomination?: string; // e.g. "1GB", "2GB", "₦500", "₦1,000"
+  denomination?: string; // e.g. "1GB", "Marketing App", "Digital Playbook"
   instructions?: string;
   reward_logo_url?: string; // Custom uploaded reward logo or brand crest
   created_at?: string;
@@ -34,9 +35,15 @@ export interface UserRedemptionRecord {
   userEmail?: string;
 }
 
+export interface GetRedeemOffersOptions {
+  includeMarketingApps?: boolean;
+  includeHiddenAirtime?: boolean;
+}
+
 const REDEEM_PLACEMENT_KEY = 'airtime_data_redeem';
 const REDEEM_META_SETTINGS_KEY = 'airtime_data_redeem_meta';
 const REDEEM_LOGS_SETTINGS_KEY = 'airtime_data_redeem_logs';
+const DIGITAL_SEED_FLAG_KEY = 'redeem_digital_products_seeded_v1';
 
 export const NETWORK_THEMES: Record<NetworkProvider, {
   name: string;
@@ -84,7 +91,7 @@ export const NETWORK_THEMES: Record<NetworkProvider, {
     color: '#00693E',
   },
   all: {
-    name: 'Multi-Network',
+    name: 'GGD Digital Hub',
     gradient: 'from-purple-500 via-indigo-500 to-blue-600',
     badgeBg: 'bg-indigo-500/20 text-indigo-800 dark:text-indigo-300 border-indigo-500/40',
     badgeText: 'text-indigo-800 dark:text-indigo-200',
@@ -94,7 +101,49 @@ export const NETWORK_THEMES: Record<NetworkProvider, {
   },
 };
 
-// Seed initial marketplace offers
+export const DEFAULT_DIGITAL_PRODUCT_OFFERS: RedeemOffer[] = [
+  {
+    id: 'seed-digital-playbook-ggd',
+    title: 'Local Growth Playbook & Guide',
+    description: 'Step-by-step business visibility playbook for growing WhatsApp leads and neighborhood reach.',
+    app_link: '/guide',
+    credit_cost: 8,
+    is_active: true,
+    sort_order: 10,
+    type: 'digital_product',
+    network: 'all',
+    denomination: 'Digital Playbook',
+    instructions: 'Click Launch to open your unlocked growth playbook and onboarding guide.',
+  },
+  {
+    id: 'seed-digital-script-kit',
+    title: 'Naija Ad Script & Promo Kit',
+    description: 'Unlock high-converting Nigerian WhatsApp broadcast scripts and product pitch templates.',
+    app_link: '/marketplace?section=naija_script',
+    credit_cost: 12,
+    is_active: true,
+    sort_order: 11,
+    type: 'digital_product',
+    network: 'all',
+    denomination: 'Creative Pack',
+    instructions: 'Open the unlocked Naija Script & Copy studio to generate ready-to-post sales scripts.',
+  },
+  {
+    id: 'seed-digital-shortlink-pro',
+    title: 'WhatsApp Campaign Link Kit',
+    description: 'Create clean tracked short URLs and click-to-chat WhatsApp ordering links for your store.',
+    app_link: '/marketplace?section=link_shortener',
+    credit_cost: 6,
+    is_active: true,
+    sort_order: 12,
+    type: 'digital_product',
+    network: 'all',
+    denomination: 'Digital Tool',
+    instructions: 'Open the Short Link & WhatsApp Generator to publish tracked campaign links.',
+  },
+];
+
+// Seed initial marketplace offers (data bundles & digital products)
 export const DEFAULT_REDEEM_OFFERS: RedeemOffer[] = [
   {
     id: 'seed-mtn-data-1gb',
@@ -110,43 +159,17 @@ export const DEFAULT_REDEEM_OFFERS: RedeemOffer[] = [
     instructions: 'Enter your phone number in the portal to receive instant top-up within seconds.',
   },
   {
-    id: 'seed-mtn-airtime-500',
-    title: 'MTN ₦500 Talktime Recharge',
-    description: 'Instant ₦500 airtime credit voucher. Redeem with wallet credits to access claim tool.',
-    app_link: 'https://topup.mtn.ng',
-    credit_cost: 5,
-    is_active: true,
-    sort_order: 2,
-    type: 'airtime',
-    network: 'mtn',
-    denomination: '₦500 Airtime',
-    instructions: 'Access your instant airtime dispensing portal using the unlocked button.',
-  },
-  {
     id: 'seed-airtel-data-2gb',
     title: 'Airtel 2.5GB Super Speed Data',
     description: 'Generous 30-day data bundle for browsing, streaming, and work. Valid on all Airtel SIMs.',
     app_link: 'https://airtel.com.ng/recharge',
     credit_cost: 10,
     is_active: true,
-    sort_order: 3,
+    sort_order: 2,
     type: 'data',
     network: 'airtel',
     denomination: '2.5GB Data',
     instructions: 'Redeem now and click the claim portal to input your Airtel number.',
-  },
-  {
-    id: 'seed-airtel-airtime-1000',
-    title: 'Airtel ₦1,000 Instant Airtime Voucher',
-    description: 'Redeem 10 wallet credits to access your ₦1,000 Airtel recharge dispenser & direct voucher.',
-    app_link: 'https://airtel.com.ng/recharge',
-    credit_cost: 10,
-    is_active: true,
-    sort_order: 4,
-    type: 'airtime',
-    network: 'airtel',
-    denomination: '₦1,000 Airtime',
-    instructions: 'Follow the unlocked link to submit your mobile number for instant disbursement.',
   },
   {
     id: 'seed-glo-data-2gb',
@@ -155,28 +178,14 @@ export const DEFAULT_REDEEM_OFFERS: RedeemOffer[] = [
     app_link: 'https://hsi.glo.com',
     credit_cost: 8,
     is_active: true,
-    sort_order: 5,
+    sort_order: 3,
     type: 'data',
     network: 'glo',
     denomination: '2GB Data',
     instructions: 'Use the redeemed tool link to enter your Glo SIM number.',
   },
-  {
-    id: 'seed-9mobile-airtime-500',
-    title: '9mobile ₦500 Quick Airtime',
-    description: 'Redeem 5 credits to unlock direct 9mobile airtime top-up tool and activation voucher.',
-    app_link: 'https://9mobile.com.ng',
-    credit_cost: 5,
-    is_active: true,
-    sort_order: 6,
-    type: 'airtime',
-    network: '9mobile',
-    denomination: '₦500 Airtime',
-    instructions: 'Click the unlocked tool link to disburse your 9mobile airtime.',
-  },
+  ...DEFAULT_DIGITAL_PRODUCT_OFFERS,
 ];
-
-import { safeStorage } from '@/utils/safeStorage';
 
 // Helper to get local backup offers
 function getLocalFallbackOffers(): RedeemOffer[] {
@@ -187,13 +196,26 @@ function saveLocalFallbackOffers(offers: RedeemOffer[]) {
   safeStorage.setJSON('ggd_redeem_offers', offers);
 }
 
+function isRedeemHubPlacement(placements: string[]): boolean {
+  return (
+    placements.includes(REDEEM_PLACEMENT_KEY) ||
+    placements.includes('redeem_marketplace') ||
+    placements.includes('airtime_redeem') ||
+    placements.includes('data_redeem')
+  );
+}
+
 /**
- * Fetch all redeem offers from Supabase marketing_apps with placement 'airtime_data_redeem'
- * merged with metadata from app_settings
+ * Fetch all redeem offers from Supabase marketing_apps (Data Bundles, Digital Products,
+ * and active Marketing Apps), merged with metadata from app_settings.
  */
-export async function getRedeemOffers(): Promise<RedeemOffer[]> {
+export async function getRedeemOffers(
+  options: GetRedeemOffersOptions = {}
+): Promise<RedeemOffer[]> {
+  const { includeMarketingApps = false, includeHiddenAirtime = true } = options;
+
   try {
-    const [appsRes, placementsRes, metaRes] = await Promise.all([
+    const [appsRes, placementsRes, metaRes, digitalSeededRes] = await Promise.all([
       supabase
         .from('marketing_apps')
         .select('*')
@@ -208,6 +230,11 @@ export async function getRedeemOffers(): Promise<RedeemOffer[]> {
         .from('app_settings')
         .select('value')
         .eq('key', REDEEM_META_SETTINGS_KEY)
+        .maybeSingle(),
+      supabase
+        .from('app_settings')
+        .select('value')
+        .eq('key', DIGITAL_SEED_FLAG_KEY)
         .maybeSingle(),
     ]);
 
@@ -227,11 +254,17 @@ export async function getRedeemOffers(): Promise<RedeemOffer[]> {
 
     const allApps = appsRes.data || [];
     const matchedOffers: RedeemOffer[] = [];
+    const marketingAppOffers: RedeemOffer[] = [];
 
     allApps.forEach(app => {
       const placements = placementsMap[app.id] || [];
-      if (placements.includes(REDEEM_PLACEMENT_KEY) || placements.includes('airtime_redeem') || placements.includes('data_redeem')) {
-        const meta = metaMap[app.id] || {};
+      const meta = metaMap[app.id] || {};
+
+      if (isRedeemHubPlacement(placements)) {
+        const resolvedType =
+          (meta.type as RedeemType) ||
+          (app.title.toLowerCase().includes('airtime') ? 'airtime' : 'data');
+
         matchedOffers.push({
           id: app.id,
           title: app.title,
@@ -242,35 +275,80 @@ export async function getRedeemOffers(): Promise<RedeemOffer[]> {
           is_free: app.is_free ?? false,
           is_active: app.is_active ?? true,
           sort_order: Number(app.sort_order) || 0,
-          type: (meta.type as RedeemType) || (app.title.toLowerCase().includes('airtime') ? 'airtime' : 'data'),
-          network: (meta.network as NetworkProvider) || detectNetworkFromTitle(app.title),
-          denomination: meta.denomination || extractDenomination(app.title),
-          instructions: meta.instructions || 'Click the unlocked button to open your redemption link.',
+          type: resolvedType,
+          network: (meta.network as NetworkProvider) || (resolvedType === 'data' || resolvedType === 'airtime' ? detectNetworkFromTitle(app.title) : 'all'),
+          denomination: meta.denomination || (resolvedType === 'data' || resolvedType === 'airtime' ? extractDenomination(app.title) : ''),
+          instructions: meta.instructions || 'Click Launch to access your redeemed reward immediately.',
           reward_logo_url: meta.reward_logo_url || app.image_url || undefined,
+          created_at: app.created_at,
+        });
+      } else if (includeMarketingApps && (app.is_active ?? true)) {
+        const isFreeApp = Boolean(app.is_free) || Number(app.credit_cost || 0) <= 0;
+        marketingAppOffers.push({
+          id: app.id,
+          title: app.title,
+          description: app.description || 'Verified marketing application & growth tool.',
+          app_link: app.app_link,
+          image_url: app.image_url || undefined,
+          credit_cost: isFreeApp ? 0 : (Number(app.credit_cost) || 0),
+          is_free: isFreeApp,
+          is_active: app.is_active ?? true,
+          sort_order: Number(app.sort_order) || 0,
+          type: 'marketing_app',
+          network: 'all',
+          denomination: meta.denomination || (isFreeApp ? 'Free App' : 'Marketing App'),
+          instructions: meta.instructions || 'Click Launch App to open your marketing growth tool.',
+          reward_logo_url: app.image_url || undefined,
           created_at: app.created_at,
         });
       }
     });
 
-    if (matchedOffers.length > 0) {
-      saveLocalFallbackOffers(matchedOffers);
-      return matchedOffers;
+    let workingOffers = matchedOffers;
+
+    if (workingOffers.length === 0) {
+      // No Redeem Hub offers found in DB yet: auto-seed defaults
+      const seeded = await seedDefaultRedeemOffers();
+      if (seeded.length > 0) {
+        workingOffers = seeded;
+      }
+    } else {
+      // One-time backfill of default Digital Products if DB only had legacy telecom offers
+      const hasDigitalProducts = workingOffers.some(o => o.type === 'digital_product');
+      const alreadyBackfilled =
+        digitalSeededRes.data?.value === 'true' ||
+        safeStorage.getItem(DIGITAL_SEED_FLAG_KEY) === 'true';
+
+      if (!hasDigitalProducts && !alreadyBackfilled) {
+        const seededDigital = await seedOffersBatch(DEFAULT_DIGITAL_PRODUCT_OFFERS);
+        if (seededDigital.length > 0) {
+          workingOffers = [...workingOffers, ...seededDigital];
+        }
+        safeStorage.setItem(DIGITAL_SEED_FLAG_KEY, 'true');
+        void supabase
+          .from('app_settings')
+          .upsert({ key: DIGITAL_SEED_FLAG_KEY, value: 'true' }, { onConflict: 'key' });
+      }
     }
 
-    // If none found in DB yet, auto-seed defaults into DB
-    const seeded = await seedDefaultRedeemOffers();
-    if (seeded.length > 0) return seeded;
+    if (workingOffers.length > 0 || marketingAppOffers.length > 0) {
+      if (workingOffers.length > 0) {
+        saveLocalFallbackOffers(workingOffers);
+      }
+      const combined = [...workingOffers, ...marketingAppOffers];
+      return includeHiddenAirtime
+        ? combined
+        : combined.filter(o => o.type !== 'airtime');
+    }
   } catch (err) {
     console.warn('Error loading redeem offers from database, using cached/defaults:', err);
   }
 
-  return getLocalFallbackOffers();
+  const fallback = getLocalFallbackOffers();
+  return includeHiddenAirtime ? fallback : fallback.filter(o => o.type !== 'airtime');
 }
 
-/**
- * Seed default redeem offers into Supabase marketing_apps & app_settings
- */
-export async function seedDefaultRedeemOffers(): Promise<RedeemOffer[]> {
+async function seedOffersBatch(defs: RedeemOffer[]): Promise<RedeemOffer[]> {
   const created: RedeemOffer[] = [];
   try {
     const [placementsRes, metaRes] = await Promise.all([
@@ -288,7 +366,7 @@ export async function seedDefaultRedeemOffers(): Promise<RedeemOffer[]> {
       try { metaMap = JSON.parse(metaRes.data.value); } catch {}
     }
 
-    for (const def of DEFAULT_REDEEM_OFFERS) {
+    for (const def of defs) {
       const { data, error } = await supabase
         .from('marketing_apps')
         .insert({
@@ -331,11 +409,26 @@ export async function seedDefaultRedeemOffers(): Promise<RedeemOffer[]> {
           value: JSON.stringify(metaMap),
         }, { onConflict: 'key' }),
       ]);
-      saveLocalFallbackOffers(created);
       return created;
     }
   } catch (err) {
-    console.warn('Could not auto-seed redeem offers to Supabase:', err);
+    console.warn('Could not seed offers batch to Supabase:', err);
+  }
+  return [];
+}
+
+/**
+ * Seed default redeem offers into Supabase marketing_apps & app_settings
+ */
+export async function seedDefaultRedeemOffers(): Promise<RedeemOffer[]> {
+  const created = await seedOffersBatch(DEFAULT_REDEEM_OFFERS);
+  if (created.length > 0) {
+    safeStorage.setItem(DIGITAL_SEED_FLAG_KEY, 'true');
+    void supabase
+      .from('app_settings')
+      .upsert({ key: DIGITAL_SEED_FLAG_KEY, value: 'true' }, { onConflict: 'key' });
+    saveLocalFallbackOffers(created);
+    return created;
   }
 
   saveLocalFallbackOffers(DEFAULT_REDEEM_OFFERS);
@@ -346,6 +439,9 @@ export async function seedDefaultRedeemOffers(): Promise<RedeemOffer[]> {
  * Create a new Airtime or Data Redeem Offer
  */
 export async function createRedeemOffer(offerData: Omit<RedeemOffer, 'id' | 'created_at'>): Promise<RedeemOffer> {
+  const numericCost = Math.max(0, Number(offerData.credit_cost) || 0);
+  const isFreeOffer = Boolean(offerData.is_free) || numericCost === 0;
+
   // 1. Insert into marketing_apps
   const { data, error } = await supabase
     .from('marketing_apps')
@@ -353,9 +449,9 @@ export async function createRedeemOffer(offerData: Omit<RedeemOffer, 'id' | 'cre
       title: offerData.title.trim(),
       description: offerData.description.trim() || null,
       app_link: offerData.app_link.trim(),
-      image_url: offerData.image_url || null,
-      is_free: false,
-      credit_cost: Number(offerData.credit_cost) || 0,
+      image_url: offerData.image_url || offerData.reward_logo_url || null,
+      is_free: isFreeOffer,
+      credit_cost: numericCost,
       sort_order: Number(offerData.sort_order) || 0,
       is_active: offerData.is_active ?? true,
     })
@@ -368,7 +464,7 @@ export async function createRedeemOffer(offerData: Omit<RedeemOffer, 'id' | 'cre
 
   const offerId = data.id;
 
-  // 2. Update placements to airtime_data_redeem (so marketing app doesn't show it!)
+  // 2. Update placements to airtime_data_redeem (so marketing app doesn't duplicate it)
   const [placementsRes, metaRes] = await Promise.all([
     supabase.from('app_settings').select('value').eq('key', 'marketing_apps_placements').maybeSingle(),
     supabase.from('app_settings').select('value').eq('key', REDEEM_META_SETTINGS_KEY).maybeSingle(),
@@ -405,6 +501,8 @@ export async function createRedeemOffer(offerData: Omit<RedeemOffer, 'id' | 'cre
 
   const newOffer: RedeemOffer = {
     ...offerData,
+    credit_cost: numericCost,
+    is_free: isFreeOffer,
     id: offerId,
     created_at: data.created_at,
   };
@@ -427,7 +525,12 @@ export async function updateRedeemOffer(
   if (updates.description !== undefined) marketingUpdates.description = updates.description.trim();
   if (updates.app_link !== undefined) marketingUpdates.app_link = updates.app_link.trim();
   if (updates.image_url !== undefined) marketingUpdates.image_url = updates.image_url || null;
-  if (updates.credit_cost !== undefined) marketingUpdates.credit_cost = Number(updates.credit_cost);
+  if (updates.credit_cost !== undefined) {
+    const numericCost = Math.max(0, Number(updates.credit_cost) || 0);
+    marketingUpdates.credit_cost = numericCost;
+    marketingUpdates.is_free = numericCost === 0;
+  }
+  if (updates.is_free !== undefined) marketingUpdates.is_free = updates.is_free;
   if (updates.sort_order !== undefined) marketingUpdates.sort_order = Number(updates.sort_order);
   if (updates.is_active !== undefined) marketingUpdates.is_active = updates.is_active;
 
@@ -611,12 +714,14 @@ export async function getUserRedeemedOfferIds(userId: string): Promise<string[]>
 }
 
 /**
- * Redeem an Airtime or Data Offer with User Wallet Credits
+ * Redeem a Data Bundle, Marketing App, or Digital Product with User Wallet Credits
  */
 export async function redeemOfferWithCredits(
   userId: string,
   offer: RedeemOffer
 ): Promise<{ success: boolean; appLink: string; remainingCredits: number }> {
+  const cost = offer.is_free ? 0 : Math.max(0, Number(offer.credit_cost) || 0);
+
   // 1. Fetch current user profile credits
   const { data: profile, error: profileErr } = await supabase
     .from('profiles')
@@ -629,29 +734,40 @@ export async function redeemOfferWithCredits(
   }
 
   const currentCredits = Number(profile.credits) || 0;
-  if (currentCredits < offer.credit_cost) {
-    throw new Error(`Insufficient credits! This offer requires ${offer.credit_cost} credits, but you have ${currentCredits} credits.`);
+  if (cost > 0 && currentCredits < cost) {
+    throw new Error(`Insufficient credits! This item requires ${cost} credits, but you have ${currentCredits} credits.`);
   }
 
-  const remainingCredits = currentCredits - offer.credit_cost;
+  const remainingCredits = currentCredits - cost;
 
-  // 2. Deduct credits from user profile
-  const { error: deductErr } = await supabase
-    .from('profiles')
-    .update({ credits: remainingCredits })
-    .eq('user_id', userId);
+  // 2. Deduct credits from user profile when cost > 0
+  if (cost > 0) {
+    const { error: deductErr } = await supabase
+      .from('profiles')
+      .update({ credits: remainingCredits })
+      .eq('user_id', userId);
 
-  if (deductErr) {
-    throw new Error('Failed to deduct credits: ' + deductErr.message);
+    if (deductErr) {
+      throw new Error('Failed to deduct credits: ' + deductErr.message);
+    }
   }
 
-  // 3. Insert record in user_app_redemptions
-  await supabase
+  // 3. Record unlock in user_app_redemptions (skip insert if already recorded)
+  const { data: existingUnlock } = await supabase
     .from('user_app_redemptions')
-    .insert({
-      user_id: userId,
-      app_id: offer.id,
-    });
+    .select('id')
+    .eq('user_id', userId)
+    .eq('app_id', offer.id)
+    .maybeSingle();
+
+  if (!existingUnlock) {
+    await supabase
+      .from('user_app_redemptions')
+      .insert({
+        user_id: userId,
+        app_id: offer.id,
+      });
+  }
 
   // 4. Record detailed redemption log in app_settings (for admin & user audit)
   try {

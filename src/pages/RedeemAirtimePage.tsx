@@ -37,7 +37,7 @@ const RedeemAirtimePage: React.FC = () => {
     <div className="min-h-screen bg-background text-foreground flex flex-col">
       <MetaTags
         title="Redeem Hub — GGD Network"
-        description="Redeem your earned wallet credits for high-speed mobile data bundles and instant airtime recharge tools on MTN, Airtel, Glo, and 9mobile."
+        description="Redeem your earned wallet credits for marketing apps, digital products, and mobile data bundles."
       />
 
       {/* Header Bar */}
