@@ -45,9 +45,9 @@ function wrapText(text: string, maxCharsPerLine: number = 42, maxLines: number =
 export function generateDynamicOgSvgUri(options: OgImageOptions): string {
   const {
     title = 'GGD Ad Network',
-    description = 'Promote your business across WhatsApp, Telegram, TikTok & Facebook with verified local syndicates.',
-    category = 'Ad Network & Marketplace',
-    badge = 'GGD DIRECT',
+    description = 'A local advertising network powered by people, connections and trust. Every business deserves visibility.',
+    category = 'Local Advertising Network',
+    badge = 'GGD AD NETWORK',
     siteName = 'GGD AD NETWORK',
     theme = 'orange',
   } = options;
@@ -166,10 +166,10 @@ export function generateDynamicOgSvgUri(options: OgImageOptions): string {
     <circle cx="20" cy="0" r="16" fill="url(#brandGrad)" />
     <text x="20" y="6" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="900" text-anchor="middle">⚡</text>
 
-    <text x="48" y="5" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="700">Verified Platform &amp; Syndicate Network</text>
+    <text x="48" y="5" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="700">A Local Advertising Network Powered by People, Connections &amp; Trust</text>
 
     <!-- Channels tags -->
-    <text x="960" y="5" fill="rgba(255, 255, 255, 0.6)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="15" font-weight="600" text-anchor="end">WhatsApp • Telegram • Facebook • TikTok • Web</text>
+    <text x="960" y="5" fill="rgba(255, 255, 255, 0.6)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="15" font-weight="600" text-anchor="end">Businesses • Local Audiences • Communities • Nigeria</text>
   </g>
 </svg>
 `.trim();
