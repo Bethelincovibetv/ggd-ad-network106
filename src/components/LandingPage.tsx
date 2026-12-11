@@ -202,6 +202,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
     : [
         { id: 'business', label: 'For Businesses' },
         { id: 'promote-earn', label: 'Earn & Promote' },
+        { id: 'targeting', label: 'Local Reach' },
         { id: 'how-it-works', label: 'How It Works' },
         { id: 'faq', label: 'FAQ' },
         { id: 'contact-info', label: 'Contact' },
@@ -682,7 +683,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   <div className="text-2xl sm:text-3xl font-extrabold text-[#f39c12] tabular-nums">
                     {whatsappReachCount.toLocaleString()}+
                   </div>
-                  <div className="text-xs sm:text-sm text-gray-400 mt-1">Verified WhatsApp Reach Delivered</div>
+                  <div className="text-xs sm:text-sm text-gray-400 mt-1">Approved Promotional Assignments</div>
                 </div>
               </div>
             </div>
@@ -781,7 +782,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 },
                 {
                   title: "Syndicate Promoter Network",
-                  desc: "Connect with people-powered local promotion through WhatsApp Status, groups and communities. Campaign messages should feel natural and relevant to the people receiving them — not like another generic broadcast.",
+                  desc: "Connect with people-powered local promotion through WhatsApp Status, groups and communities. Campaign messages should feel natural, conversational and relevant to the relationship between sender and recipient — not like another generic broadcast.",
                   media: promoterNetworkImage,
                   badge: "Syndicate"
                 }
