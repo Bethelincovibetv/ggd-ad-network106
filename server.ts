@@ -3859,6 +3859,100 @@ app.use(async (req, res, next) => {
 
 // Vite Middleware / Static Serve
 // ----------------------------------------------------
+function escapeSocialHtml(value: unknown): string {
+  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+async function getPublicSocialPreviewRow(table: string, query: string): Promise<any | null> {
+  try {
+    const { url, key } = getServerSupabaseConfig();
+    const response = await fetch(url + '/rest/v1/' + table + '?' + query, {
+      headers: { apikey: key, Authorization: 'Bearer ' + key },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!response.ok) return null;
+    const rows = await response.json();
+    return Array.isArray(rows) ? (rows[0] || null) : null;
+  } catch (error) {
+    console.warn('[Social Preview] Public metadata lookup failed:', error);
+    return null;
+  }
+}
+
+function setSocialMetaTag(html: string, attribute: 'name' | 'property', key: string, value: string): string {
+  const matcher = new RegExp('<meta[^>]*' + attribute + '=\"' + key + '\"[^>]*>', 'gi');
+  const tag = '<meta ' + attribute + '=\"' + key + '\" content=\"' + escapeSocialHtml(value) + '\" />';
+  return html.replace(matcher, '').replace(/<\/head>/i, '  ' + tag + '\n</head>');
+}
+
+async function buildSocialPreviewHtml(req: express.Request, indexHtmlPath: string): Promise<string> {
+  let html = fs.readFileSync(indexHtmlPath, 'utf8');
+  const origin = (process.env.PUBLIC_APP_URL || 'https://ggdadnetwork.com.ng').replace(/\/$/, '');
+  const pathName = req.path || '/';
+  const pathParts = pathName.split('/').filter(Boolean);
+  const canonicalUrl = origin + pathName;
+  const setting = await getPublicSocialPreviewRow('app_settings', 'select=value&key=eq.default_social_preview_image');
+  const configuredImage = typeof setting?.value === 'string' ? setting.value.trim() : '';
+  const defaultImage = configuredImage ? (configuredImage.startsWith('http') ? configuredImage : origin + (configuredImage.startsWith('/') ? configuredImage : '/' + configuredImage)) : origin + '/og-image.png';
+  let title = 'GGD Ad Network | Every Business Deserves Visibility';
+  let description = 'A local advertising network powered by people, connections and trust. Promote your business, reach local audiences and discover products and services across Nigeria.';
+  let image = defaultImage;
+  let ogType = 'website';
+  let structuredData: Record<string, unknown> | null = null;
+  if (pathParts[0] === 'product' && pathParts[1]) {
+    const listing = await getPublicSocialPreviewRow('business_listings', 'select=*&id=eq.' + encodeURIComponent(decodeURIComponent(pathParts[1])));
+    if (listing) {
+      const business = listing.business_profile_id ? await getPublicSocialPreviewRow('business_profiles', 'select=*&id=eq.' + encodeURIComponent(String(listing.business_profile_id))) : null;
+      const businessName = business?.business_name || 'Local Business';
+      const isService = listing.listing_type === 'service';
+      title = String(listing.title || 'Business listing') + ' — ' + (isService ? 'Service' : 'Product') + ' by ' + businessName + ' | GGD Ad Network';
+      description = String(listing.description || listing.long_description || (isService ? 'Professional service from ' : 'Quality product from ') + businessName + ' on GGD Ad Network.').replace(/\s+/g, ' ').slice(0, 200);
+      const listingImage = listing.image_url || (Array.isArray(listing.extra_images) ? listing.extra_images[0] : null);
+      if (typeof listingImage === 'string' && listingImage.trim()) image = listingImage.startsWith('http') ? listingImage : origin + (listingImage.startsWith('/') ? listingImage : '/' + listingImage);
+      const detailParts = [description];
+      if (listing.price != null && Number(listing.price) > 0) detailParts.push('Price: ₦' + Number(listing.price).toLocaleString('en-NG'));
+      if (business?.address) detailParts.push('Location: ' + String(business.address));
+      description = detailParts.join(' | ').slice(0, 200);
+      ogType = isService ? 'website' : 'product';
+      structuredData = { '@context': 'https://schema.org', '@type': isService ? 'Service' : 'Product', name: listing.title, description, image, brand: { '@type': 'Brand', name: businessName }, ...(listing.price != null && Number(listing.price) > 0 ? { offers: { '@type': 'Offer', price: Number(listing.price), priceCurrency: 'NGN', availability: 'https://schema.org/InStock' } } : {}) };
+    } else { title = 'Business listing | GGD Ad Network'; description = 'Discover products and services from local businesses on GGD Ad Network.'; }
+  } else if ((pathParts[0] === 'business' || pathParts[0] === 'b' || pathParts[0] === 'user') && pathParts[1]) {
+    const isSlugRoute = pathParts[0] === 'b';
+    const isUserRoute = pathParts[0] === 'user';
+    const business = isSlugRoute
+      ? await getPublicSocialPreviewRow('profiles', 'select=user_id,business_name,display_name,business_slug,business_logo_url,avatar_url&business_slug=eq.' + encodeURIComponent(decodeURIComponent(pathParts[1])))
+      : isUserRoute
+        ? await getPublicSocialPreviewRow('profiles', 'select=user_id,business_name,display_name,business_slug,business_logo_url,avatar_url&user_id=eq.' + encodeURIComponent(decodeURIComponent(pathParts[1])))
+        : await getPublicSocialPreviewRow('business_profiles', 'select=*&id=eq.' + encodeURIComponent(decodeURIComponent(pathParts[1])));
+    let businessProfile = business;
+    if ((isSlugRoute || isUserRoute) && business?.user_id) businessProfile = await getPublicSocialPreviewRow('business_profiles', 'select=*&user_id=eq.' + encodeURIComponent(String(business.user_id))) || business;
+    if (businessProfile) {
+      const businessName = businessProfile.business_name || business?.business_name || business?.display_name || 'Local Business';
+      title = businessName + ' | Business Profile on GGD Ad Network';
+      description = String(businessProfile.description || businessProfile.business_description || 'Discover ' + businessName + ', explore its products and services, and connect through GGD Ad Network.').replace(/\s+/g, ' ').slice(0, 200);
+      const candidateImage = businessProfile.cover_image_url || businessProfile.logo_url || business?.business_logo_url || business?.avatar_url;
+      if (typeof candidateImage === 'string' && candidateImage.startsWith('http')) image = candidateImage;
+      structuredData = { '@context': 'https://schema.org', '@type': 'LocalBusiness', name: businessName, description, image, url: canonicalUrl };
+    } else { title = 'Local Business Profile | GGD Ad Network'; description = 'Explore local businesses, products and services on GGD Ad Network.'; }
+  }
+  html = html.replace(/<title>[\s\S]*?<\/title>/i, '<title>' + escapeSocialHtml(title) + '</title>');
+  html = setSocialMetaTag(html, 'name', 'description', description);
+  html = setSocialMetaTag(html, 'property', 'og:type', ogType);
+  html = setSocialMetaTag(html, 'property', 'og:site_name', 'GGD Ad Network');
+  html = setSocialMetaTag(html, 'property', 'og:title', title);
+  html = setSocialMetaTag(html, 'property', 'og:description', description);
+  html = setSocialMetaTag(html, 'property', 'og:url', canonicalUrl);
+  html = setSocialMetaTag(html, 'property', 'og:image', image);
+  html = setSocialMetaTag(html, 'property', 'og:image:alt', title);
+  html = setSocialMetaTag(html, 'name', 'twitter:card', 'summary_large_image');
+  html = setSocialMetaTag(html, 'name', 'twitter:title', title);
+  html = setSocialMetaTag(html, 'name', 'twitter:description', description);
+  html = setSocialMetaTag(html, 'name', 'twitter:image', image);
+  html = setSocialMetaTag(html, 'name', 'twitter:image:alt', title);
+  html = html.replace(/<link\s+rel=\"canonical\"[^>]*>/i, '<link rel=\"canonical\" href=\"' + escapeSocialHtml(canonicalUrl) + '\" />');
+  if (structuredData) html = html.replace(/<\/head>/i, '<script type=\"application/ld+json\">' + JSON.stringify(structuredData).replace(/</g, '\\u003c') + '</script>\n</head>');
+  return html;
+}
 function getDistPaths() {
   const candidates = [
     path.resolve(process.cwd(), 'dist'),
@@ -3955,12 +4049,19 @@ async function startServer() {
     app.use(express.static(distPath));
 
     // SPA fallback: Route all non-API GET requests to index.html (Express 5 compatible)
-    app.use((req, res, next) => {
+    app.use(async (req, res, next) => {
       if (req.method !== 'GET' || req.path.startsWith('/api')) {
         return next();
       }
       if (fs.existsSync(indexHtmlPath)) {
-        return res.sendFile(indexHtmlPath);
+        try {
+          const html = await buildSocialPreviewHtml(req, indexHtmlPath);
+          res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=600');
+          return res.type('html').send(html);
+        } catch (previewError) {
+          console.warn('[Social Preview] Falling back to the base app HTML:', previewError);
+          return res.sendFile(indexHtmlPath);
+        }
       }
       return res.status(404).send('Frontend bundle (index.html) not found in build directory. Run npm run build first.');
     });

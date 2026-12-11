@@ -36,6 +36,7 @@ const AdminSettings = () => {
   const [uploading, setUploading] = useState(false);
   const [uploadingCeoAvatar, setUploadingCeoAvatar] = useState(false);
   const [uploadingCeoFlyer, setUploadingCeoFlyer] = useState(false);
+  const [uploadingSocialPreview, setUploadingSocialPreview] = useState(false);
   const [promos, setPromos] = useState<any[]>([]);
   const [newPromo, setNewPromo] = useState({ title: '', description: '', image_url: '', type: 'flyer', target_audience: 'users', is_active: true });
   const [editingPromo, setEditingPromo] = useState<any | null>(null);
@@ -140,6 +141,7 @@ const AdminSettings = () => {
         'auto_payout_enabled', 'max_auto_payout_amount', 'syndicate_withdraw_cooldown_hours',
         'activation_fee_enabled', 'activation_fee_amount', 'activation_bonus_credits',
         // Founder & CEO Profile Keys
+        'default_social_preview_image',
         'show_ceo_on_about_page',
         'ceo_name', 'ceo_role', 'ceo_location', 'ceo_background', 'ceo_focus',
         'ceo_bio_1', 'ceo_bio_2', 'ceo_speech', 'ceo_avatar_url', 'ceo_flyer_url',
@@ -202,6 +204,28 @@ const AdminSettings = () => {
     setUploading(false);
   };
 
+  const uploadSocialPreview = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { toast.error('Please upload a PNG, JPG or WebP image.'); e.target.value = ''; return; }
+    if (file.size > 5 * 1024 * 1024) { toast.error('The social preview image must be 5 MB or smaller.'); e.target.value = ''; return; }
+    setUploadingSocialPreview(true);
+    try {
+      const extension = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+      const fileName = 'social-preview/ggd-default-' + Date.now() + '.' + extension;
+      const { error } = await supabase.storage.from('slide-images').upload(fileName, file, { upsert: false, contentType: file.type, cacheControl: '3600' });
+      if (error) throw error;
+      const { data: { publicUrl } } = supabase.storage.from('slide-images').getPublicUrl(fileName);
+      await saveSetting('default_social_preview_image', publicUrl);
+      toast.success('Default social preview image updated.');
+    } catch (error: any) { toast.error('Could not upload social preview: ' + (error?.message || 'Storage error')); }
+    finally { setUploadingSocialPreview(false); e.target.value = ''; }
+  };
+
+  const saveSocialPreviewUrl = async () => {
+    try { await saveSetting('default_social_preview_image', (settings.default_social_preview_image || '').trim()); toast.success('Default social preview URL saved.'); }
+    catch (error: any) { toast.error('Could not save preview URL: ' + (error?.message || 'Database error')); }
+  };
   const uploadCeoAvatar = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return;
     setUploadingCeoAvatar(true);
@@ -390,7 +414,28 @@ const AdminSettings = () => {
         <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-orange-500/20 blur-3xl pointer-events-none" />
       </div>
 
-      {/* USER ₦1,000 ACTIVATION MANAGEMENT */}
+      {/* DEFAULT SOCIAL SHARING PREVIEW */}
+      <Card className="border-0 shadow-md rounded-2xl overflow-hidden">
+        <div className="bg-gradient-to-r from-orange-600 via-amber-600 to-red-600 p-3.5 text-white">
+          <div className="flex items-center gap-2"><Image className="h-4 w-4" /><h4 className="text-sm font-bold">Website Social Sharing Preview</h4></div>
+          <p className="text-[11px] text-white/85 mt-1">Control the default image shown when your homepage and general pages are shared on WhatsApp and social platforms.</p>
+        </div>
+        <CardContent className="p-4 space-y-4">
+          <div className="grid sm:grid-cols-[160px_1fr] gap-4 items-start">
+            <div className="rounded-xl overflow-hidden border bg-secondary/30 aspect-[1200/630]"><img src={settings.default_social_preview_image || '/og-image.png'} alt="Current GGD social sharing preview" className="w-full h-full object-cover" onError={e => { e.currentTarget.src = '/og-image.png'; }} /></div>
+            <div className="space-y-2">
+              <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Upload default preview image</Label>
+              <Input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadSocialPreview} disabled={uploadingSocialPreview} className="h-10 rounded-xl bg-secondary/30 border-0 text-xs" />
+              <p className="text-[11px] text-muted-foreground">Recommended: 1200 × 630 px, JPG/PNG/WebP, maximum 5 MB. Product and business pages use their own images when available.</p>
+              {uploadingSocialPreview && <p className="text-xs text-orange-600 flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" />Uploading preview image…</p>}
+            </div>
+          </div>
+          <div className="space-y-2"><Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Or set a public image URL</Label>
+            <div className="flex flex-col sm:flex-row gap-2"><Input value={settings.default_social_preview_image || ''} onChange={e => setSettings(prev => ({ ...prev, default_social_preview_image: e.target.value }))} placeholder="https://…/your-social-preview.jpg" className="h-10 rounded-xl bg-secondary/30 border-0 font-medium" /><Button onClick={saveSocialPreviewUrl} disabled={savingAll} className="rounded-xl bg-orange-600 hover:bg-orange-700 text-white shrink-0">Save preview URL</Button></div>
+          </div>
+        </CardContent>
+      </Card>
+
       <Card className="border-0 shadow-md rounded-2xl overflow-hidden">
         <div className="bg-gradient-to-r from-orange-600 via-amber-600 to-red-600 p-3.5 flex items-center justify-between text-white">
           <div className="flex items-center gap-2">

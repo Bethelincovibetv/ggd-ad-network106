@@ -2,13 +2,13 @@
   "id": "/",
   "name": "GGD Ad Network",
   "short_name": "GGD AdNet",
-  "description": "Digital business-growth, business directory, advertising and social distribution network for African creators and entrepreneurs.",
+  "description": "A local advertising network powered by people, connections and trust. Promote businesses, reach local audiences and discover products and services.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0f0c14",
-  "theme_color": "#ea580c",
+  "background_color": "#111111",
+  "theme_color": "#E67E22",
   "categories": [
     "business",
     "finance",
@@ -24,13 +24,13 @@
       "purpose": "any"
     },
     {
-      "src": "/og-image.png",
+      "src": "/favicon.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/og-image.png",
+      "src": "/favicon.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
