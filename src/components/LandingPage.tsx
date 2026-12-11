@@ -155,9 +155,9 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
           const totalImpressions = allAds.reduce((sum, a) => sum + (Number(a.impressions) || 0), 0);
 
           setLiveStats({
-            impressions: totalImpressions > 0 ? totalImpressions : 2280,
-            campaigns: totalActiveCampaigns > 0 ? totalActiveCampaigns : Math.max(activeAdsCount, 1),
-            sites: (keysRes.count && keysRes.count > 0) ? keysRes.count : 14,
+            impressions: totalImpressions,
+            campaigns: totalActiveCampaigns,
+            sites: keysRes.count || 0,
           });
         } catch (err) {
           console.warn('Error fetching live campaign stats:', err);
