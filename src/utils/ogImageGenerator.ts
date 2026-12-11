@@ -166,10 +166,10 @@ export function generateDynamicOgSvgUri(options: OgImageOptions): string {
     <circle cx="20" cy="0" r="16" fill="url(#brandGrad)" />
     <text x="20" y="6" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="900" text-anchor="middle">⚡</text>
 
-    <text x="48" y="5" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="700">A Local Advertising Network Powered by People, Connections &amp; Trust</text>
+    <text x="48" y="5" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="700">Every Business Deserves Visibility</text>
 
     <!-- Channels tags -->
-    <text x="960" y="5" fill="rgba(255, 255, 255, 0.6)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="15" font-weight="600" text-anchor="end">Businesses • Local Audiences • Communities • Nigeria</text>
+    <text x="960" y="5" fill="rgba(255, 255, 255, 0.6)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="15" font-weight="600" text-anchor="end">People • Connections • Local Reach • Nigeria</text>
   </g>
 </svg>
 `.trim();
