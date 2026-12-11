@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   Settings2, Loader2, Search, CheckCircle2, ShieldAlert, Sparkles,
-  Smartphone, RotateCcw, AlertTriangle, Lock, Eye, History, Check, X
+RotateCcw, AlertTriangle, Lock, Eye, History, Check, X
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -25,7 +25,6 @@ import {
   FEATURE_REGISTRY,
   FEATURE_REGISTRY_MAP,
   FeatureGroup,
-  WHATSAPP_SYNDICATE_FOCUS_PRESET,
   MENU_TOGGLE_REGISTRY,
   MENU_TOGGLE_MAP,
   MenuSection,
@@ -466,63 +465,6 @@ const AdminFeatureToggles: React.FC<AdminFeatureTogglesProps> = ({
     }
   };
 
-  // Apply "WhatsApp Syndicate Focus" Preset
-  const applyWhatsAppSyndicateFocus = async () => {
-    if (!isAdmin) {
-      toast.error("Unauthorized: Admin privileges required.");
-      return;
-    }
-
-    setApplyingPreset(true);
-    const previousFeatures = features;
-    try {
-      const updates: Record<string, boolean> = { ...WHATSAPP_SYNDICATE_FOCUS_PRESET };
-      // Propagate preset states to legacy aliases too so stale legacy keys don't conflict
-      Object.entries(WHATSAPP_SYNDICATE_FOCUS_PRESET).forEach(([canonical, enabled]) => {
-        (FEATURE_LEGACY_ALIASES[canonical] || []).forEach(alias => {
-          updates[alias] = enabled;
-        });
-      });
-
-      // Persist each toggle to database
-      const rowsToUpsert = Object.entries(updates).map(([k, v]) => ({
-        feature_key: k,
-        feature_name: FEATURE_REGISTRY_MAP[k]?.label || MENU_TOGGLE_MAP[k]?.label || k,
-        is_enabled: v,
-        description: FEATURE_REGISTRY_MAP[k]?.description || MENU_TOGGLE_MAP[k]?.description || null,
-      }));
-
-      const { error } = await supabase
-        .from('feature_toggles')
-        .upsert(rowsToUpsert, { onConflict: 'feature_key' });
-
-      if (error) throw error;
-
-      setFeatures(prev =>
-        prev.map(f => {
-          if (updates[f.feature_key] !== undefined) {
-            return { ...f, is_enabled: updates[f.feature_key] };
-          }
-          return f;
-        })
-      );
-      setBatchFeatureTogglesLocally(updates);
-
-      // Audit log the preset activation
-      await logToggleChange('PRESET_WHATSAPP_SYNDICATE_FOCUS', true);
-      void getSupabaseAuthHeaders().then(headers =>
-        fetch('/api/admin/invalidate-feature-cache', { method: 'POST', headers })
-      ).catch(() => {});
-
-      toast.success("WhatsApp Syndicate Focus preset applied successfully! All secondary features hidden.");
-    } catch (err: any) {
-      setFeatures(previousFeatures);
-      toast.error("Failed to apply preset completely: " + err.message);
-    } finally {
-      setApplyingPreset(false);
-    }
-  };
-
   // Reset all toggles to Default (All ON including menu items & legacy aliases)
   const resetToAllOn = async () => {
     if (!isAdmin) {
@@ -758,15 +700,6 @@ const AdminFeatureToggles: React.FC<AdminFeatureTogglesProps> = ({
                 </Button>
                 <Button
                   size="sm"
-                  onClick={applyWhatsAppSyndicateFocus}
-                  disabled={applyingPreset}
-                  className="h-9 px-3.5 text-xs font-black rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white shadow-sm gap-1.5 cursor-pointer"
-                >
-                  <Smartphone className="h-4 w-4" />
-                  WhatsApp Syndicate Focus
-                </Button>
-                <Button
-                  size="sm"
                   variant="outline"
                   onClick={resetToAllOn}
                   disabled={applyingPreset}
@@ -913,16 +846,6 @@ const AdminFeatureToggles: React.FC<AdminFeatureTogglesProps> = ({
 
         {activeTab === 'features' ? (
           <>
-            {/* Preset Explanation Callout */}
-            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-transparent border border-emerald-500/20 flex items-start gap-3 text-xs">
-              <Smartphone className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
-              <div className="space-y-0.5">
-                <p className="font-bold text-foreground">WhatsApp Syndicate Focus Preset</p>
-                <p className="text-muted-foreground text-[11px] leading-relaxed">
-                  Activates the strict single-purpose mode: disables banner ads, credit tasks, video watch-to-earn, business directory, storefronts, community feed, AI tools, and restricts Syndicate distribution to WhatsApp (Status, Group, Channel). Escrow, wallet funding, payouts, and referrals remain live.
-                </p>
-              </div>
-            </div>
 
             {/* User ₦1,000 Activation Requirement Master Control */}
             <div className={`p-4 rounded-2xl border-2 transition-all duration-300 ${
