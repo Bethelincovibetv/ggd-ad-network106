@@ -3882,12 +3882,12 @@ async function getPublicSocialPreviewRow(table: string, query: string): Promise<
 function setSocialMetaTag(html: string, attribute: 'name' | 'property', key: string, value: string): string {
   const matcher = new RegExp('<meta[^>]*' + attribute + '=\"' + key + '\"[^>]*>', 'gi');
   const tag = '<meta ' + attribute + '=\"' + key + '\" content=\"' + escapeSocialHtml(value) + '\" />';
-  return html.replace(matcher, '').replace(/<\\/head>/i, '  ' + tag + '\n</head>');
+  return html.replace(matcher, '').replace(/<\/head>/i, '  ' + tag + '\n</head>');
 }
 
 async function buildSocialPreviewHtml(req: express.Request, indexHtmlPath: string): Promise<string> {
   let html = fs.readFileSync(indexHtmlPath, 'utf8');
-  const origin = (process.env.PUBLIC_APP_URL || 'https://ggdadnetwork.com.ng').replace(/\\/$/, '');
+  const origin = (process.env.PUBLIC_APP_URL || 'https://ggdadnetwork.com.ng').replace(/\/$/, '');
   const pathName = req.path || '/';
   const pathParts = pathName.split('/').filter(Boolean);
   const canonicalUrl = origin + pathName;
@@ -3948,12 +3948,12 @@ async function buildSocialPreviewHtml(req: express.Request, indexHtmlPath: strin
 function getDistPaths() {');
   const matcher = new RegExp('<meta[^>]*' + attribute + '=\"' + escapedKey + '\"[^>]*>', 'gi');
   const tag = '<meta ' + attribute + '=\"' + key + '\" content=\"' + escapeSocialHtml(value) + '\" />';
-  return html.replace(matcher, '').replace(/<\\/head>/i, '  ' + tag + '\\n</head>');
+  return html.replace(matcher, '').replace(/<\/head>/i, '  ' + tag + '\n</head>');
 }
 
 async function buildSocialPreviewHtml(req: express.Request, indexHtmlPath: string): Promise<string> {
   let html = fs.readFileSync(indexHtmlPath, 'utf8');
-  const origin = (process.env.PUBLIC_APP_URL || 'https://ggdadnetwork.com.ng').replace(/\\/$/, '');
+  const origin = (process.env.PUBLIC_APP_URL || 'https://ggdadnetwork.com.ng').replace(/\/$/, '');
   const pathName = req.path || '/';
   const canonicalUrl = origin + pathName;
   const setting = await getPublicSocialPreviewRow('app_settings', 'select=value&key=eq.default_social_preview_image');
