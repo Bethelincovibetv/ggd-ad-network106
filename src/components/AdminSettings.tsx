@@ -41,18 +41,11 @@ const AdminSettings = () => {
   const [editingPromo, setEditingPromo] = useState<any | null>(null);
   const [promoToDelete, setPromoToDelete] = useState<string | null>(null);
   const [uploadingPromoReplace, setUploadingPromoReplace] = useState(false);
-  const [savingWhatsappToggle, setSavingWhatsappToggle] = useState(false);
   const [savingActivationToggle, setSavingActivationToggle] = useState(false);
 
   useEffect(() => {
     fetchSettings();
     fetchPromos();
-    const syncHandler = (e: any) => {
-      const enabled = e?.detail?.enabled;
-      if (typeof enabled === 'boolean') {
-        setSettings(p => ({ ...p, landing_whatsapp_positioning: enabled ? 'true' : 'false' }));
-      }
-    };
     const syncActivationHandler = async () => {
       const { data } = await supabase
         .from('app_settings')
@@ -68,10 +61,8 @@ const AdminSettings = () => {
         });
       }
     };
-    window.addEventListener('ggd-whatsapp-positioning-changed', syncHandler);
     window.addEventListener(ACTIVATION_UPDATED_EVENT, syncActivationHandler);
     return () => {
-      window.removeEventListener('ggd-whatsapp-positioning-changed', syncHandler);
       window.removeEventListener(ACTIVATION_UPDATED_EVENT, syncActivationHandler);
     };
   }, []);
@@ -327,89 +318,6 @@ const AdminSettings = () => {
     fetchPromos();
   };
 
-  const toggleWhatsappPositioning = async (checked: boolean) => {
-    if (savingWhatsappToggle) return;
-    const val = checked ? 'true' : 'false';
-    const previousVal = settings.landing_whatsapp_positioning || 'false';
-
-    // Optimistically set toggle
-    setSettings(p => ({ ...p, landing_whatsapp_positioning: val }));
-    setSavingWhatsappToggle(true);
-
-    const getValidToken = async (forceRefresh = false): Promise<string | null> => {
-      if (forceRefresh) {
-        const { data: refreshed } = await supabase.auth.refreshSession();
-        return refreshed?.session?.access_token || null;
-      }
-      const { data: { session } } = await supabase.auth.getSession();
-      const expiresAtMs = session?.expires_at ? session.expires_at * 1000 : 0;
-      const isNearExpiry = expiresAtMs > 0 && expiresAtMs < Date.now() + 60_000;
-      if (!session?.access_token || isNearExpiry) {
-        const { data: refreshed } = await supabase.auth.refreshSession();
-        if (refreshed?.session?.access_token) {
-          return refreshed.session.access_token;
-        }
-      }
-      return session?.access_token || getLocalSession()?.access_token || null;
-    };
-
-    try {
-      let token = await getValidToken(false);
-      if (!token) {
-        throw new Error('Active session token missing. Please sign in as administrator.');
-      }
-
-      // 1. Authoritative server function call verifying admin role from session token
-      let resp = await fetch('/api/admin/settings/landing_whatsapp_positioning', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ enabled: checked }),
-      });
-
-      // Retry once with refreshed token if session just expired
-      if (resp.status === 401) {
-        const freshToken = await getValidToken(true);
-        if (freshToken) {
-          resp = await fetch('/api/admin/settings/landing_whatsapp_positioning', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${freshToken}`,
-            },
-            body: JSON.stringify({ enabled: checked }),
-          });
-        }
-      }
-
-      const data = await resp.json().catch(() => ({ success: false, error: 'Server communication error' }));
-
-      if (!resp.ok || data.success !== true) {
-        throw new Error(data.error || 'Server rejected setting change');
-      }
-
-      // 2. Only write to localStorage after confirmed save
-      try {
-        localStorage.setItem('landing_whatsapp_positioning', val);
-      } catch {}
-
-      window.dispatchEvent(new CustomEvent('ggd-whatsapp-positioning-changed', { detail: { enabled: checked } }));
-
-      toast.success(checked 
-        ? 'WhatsApp Promoter Positioning enabled on Landing Page!' 
-        : 'WhatsApp Promoter Positioning disabled (Default general copy restored)'
-      );
-    } catch (err: any) {
-      // Revert toggle state, show error toast, do not write to localStorage
-      setSettings(p => ({ ...p, landing_whatsapp_positioning: previousVal }));
-      toast.error('Failed to change setting: ' + (err.message || 'Permission denied'));
-    } finally {
-      setSavingWhatsappToggle(false);
-    }
-  };
-
   const isActivationFeeEnabled =
     settings.activation_fee_enabled === undefined
       ? true
@@ -481,61 +389,6 @@ const AdminSettings = () => {
         </div>
         <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-orange-500/20 blur-3xl pointer-events-none" />
       </div>
-
-      {/* LANDING PAGE WHATSAPP PROMOTER POSITIONING */}
-      <Card className="border-0 shadow-md rounded-2xl overflow-hidden">
-        <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-green-700 p-3.5 flex items-center justify-between text-white">
-          <div className="flex items-center gap-2">
-            <MessageCircle className="h-4 w-4 text-emerald-200" />
-            <h4 className="text-sm font-bold">Landing Page WhatsApp Positioning</h4>
-          </div>
-          <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full font-medium">Hero Positioning Control</span>
-        </div>
-        <CardContent className="p-5 space-y-4">
-          <div className={`p-4 rounded-2xl border-2 transition-all duration-300 ${
-            settings.landing_whatsapp_positioning === 'true'
-              ? 'bg-emerald-500/10 border-emerald-500/30'
-              : 'bg-secondary/40 border-border/50'
-          }`}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                    Hero Positioning Control
-                  </span>
-                  {settings.landing_whatsapp_positioning === 'true' ? (
-                    <span className="inline-flex items-center gap-1 bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full text-[10px] font-bold">
-                      <CheckCircle2 className="h-3 w-3" /> LIVE • WhatsApp Promoter Team
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 bg-secondary text-muted-foreground border border-border px-2 py-0.5 rounded-full text-[10px] font-bold">
-                      OFF • Default Platform Copy
-                    </span>
-                  )}
-                </div>
-                <h5 className="text-sm font-bold text-foreground">
-                  Enable WhatsApp Promoter Positioning
-                </h5>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  When enabled, dynamically adapts the landing page hero (headline: <em>"Get customers messaging you on WhatsApp."</em>, badge: <em>"WhatsApp Promotion Team"</em>, subheadline, CTA: <em>"Start my campaign"</em>, and SEO meta tags). Stored in <code>app_settings.landing_whatsapp_positioning</code> (Default OFF).
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
-                <span className="text-xs font-bold text-muted-foreground">
-                  {settings.landing_whatsapp_positioning === 'true' ? 'Enabled' : 'Disabled'}
-                </span>
-                <Switch
-                  checked={settings.landing_whatsapp_positioning === 'true'}
-                  onCheckedChange={toggleWhatsappPositioning}
-                  disabled={savingWhatsappToggle}
-                  className="data-[state=checked]:bg-emerald-600 cursor-pointer"
-                />
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
 
       {/* USER ₦1,000 ACTIVATION MANAGEMENT */}
       <Card className="border-0 shadow-md rounded-2xl overflow-hidden">
