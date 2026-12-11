@@ -716,7 +716,7 @@ const AdminPage = () => {
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-card/95 backdrop-blur-md console-dock-3d pb-safe">
         <div className="flex items-center justify-around px-2 py-2">
           {[
-            { id: 'syndicate', label: 'Syndicate', icon: Briefcase, grad: 'from-purple-600 to-indigo-700' },
+            { id: 'syndicate', label: 'Direct Team', icon: Briefcase, grad: 'from-purple-600 to-indigo-700' },
             { id: 'ads', label: 'Ads', icon: Megaphone, grad: 'from-amber-500 to-orange-600' },
             { id: 'users', label: 'Users', icon: Users, grad: 'from-orange-500 to-red-600' },
             { id: 'analytics', label: 'Analytics', icon: TrendingUp, grad: 'from-blue-500 to-indigo-600' },
