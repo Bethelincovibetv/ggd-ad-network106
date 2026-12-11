@@ -91,7 +91,7 @@ describe("LandingPage design refinement preservation", () => {
 
     render(
       <MemoryRouter>
-        <LandingPage onGetStarted={onGetStarted} whatsappPositioning={false} />
+        <LandingPage onGetStarted={onGetStarted} />
       </MemoryRouter>
     );
 
