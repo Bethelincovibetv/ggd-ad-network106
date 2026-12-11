@@ -68,6 +68,25 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
   const [searchEnabled, setSearchEnabled] = useState(true);
   const [howItWorksTab, setHowItWorksTab] = useState<'business' | 'earners'>('business');
 
+  // Rotate through every Nigerian state and the FCT in the hero headline.
+  const nigerianStates = [
+    'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue',
+    'Borno', 'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu',
+    'Federal Capital Territory', 'Gombe', 'Imo', 'Jigawa', 'Kaduna', 'Kano',
+    'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Lagos', 'Nasarawa', 'Niger',
+    'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto', 'Taraba',
+    'Yobe', 'Zamfara',
+  ];
+  const [activeHeroState, setActiveHeroState] = useState(0);
+
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const rotation = window.setInterval(() => {
+      setActiveHeroState((current) => (current + 1) % nigerianStates.length);
+    }, 1900);
+    return () => window.clearInterval(rotation);
+  }, []);
+
   // Stats Intersection Observer & Visibility Trigger
   const statsRef = useRef<HTMLDivElement>(null);
   const [statsVisible, setStatsVisible] = useState(false);
@@ -445,9 +464,20 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
 
               {/* Master Headline */}
               <h1 className="text-[2rem] sm:text-4xl md:text-5xl lg:text-[3.35rem] font-extrabold text-white leading-[1.12] tracking-[-0.02em] [text-wrap:balance] animate-fade-in">
-                Everyone Has Influence. Every{" "}
+                Everyone Has Influence.{" "}
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#e67e22] via-[#f39c12] to-[#e74c3c]">
-                  Business Deserves Visibility.
+                  Every Business Deserves Visibility
+                </span>
+                <span className="block mt-1 text-white">
+                  in{" "}
+                  <span
+                    key={nigerianStates[activeHeroState]}
+                    aria-live="polite"
+                    aria-atomic="true"
+                    className="inline-block min-w-[5ch] text-transparent bg-clip-text bg-gradient-to-r from-[#e67e22] via-[#f39c12] to-[#e74c3c] animate-fade-in"
+                  >
+                    {nigerianStates[activeHeroState]}.
+                  </span>
                 </span>
               </h1>
 
