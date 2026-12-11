@@ -4049,7 +4049,7 @@ async function startServer() {
     app.use(express.static(distPath));
 
     // SPA fallback: Route all non-API GET requests to index.html (Express 5 compatible)
-    app.use((req, res, next) => {
+    app.use(async (req, res, next) => {
       if (req.method !== 'GET' || req.path.startsWith('/api')) {
         return next();
       }
