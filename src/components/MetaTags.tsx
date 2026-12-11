@@ -37,11 +37,11 @@ export const MetaTags: React.FC<MetaTagsProps> = ({
   noindex = false,
 }) => {
   const currentPath = path || (typeof window !== 'undefined' ? window.location.pathname : '/');
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ggdadnetwork.com';
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://ggdadnetwork.com.ng';
   const canonicalUrl = currentPath.startsWith('http') ? currentPath : `${origin}${currentPath}`;
   
   const cleanTitle = (title || 'GGD Ad Network').trim();
-  const cleanDescription = (description || 'Nigeria’s premier social distribution ad network and marketplace.')
+  const cleanDescription = (description || 'A local advertising network powered by people, connections and trust. Every business deserves visibility.')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 160);
