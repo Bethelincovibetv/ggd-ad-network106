@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { resilientSignOut } from "@/services/authService";
-import { safeStorage } from "@/utils/safeStorage";
 import AuthForm from "@/components/AuthForm";
 import LandingPage from "@/components/LandingPage";
 import Dashboard from "@/components/Dashboard";
@@ -15,44 +14,9 @@ const Index: React.FC<IndexProps> = ({ initialTab }) => {
   const [session, setSession] = useState<any>(null);
   const [showAuth, setShowAuth] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [whatsappPositioning, setWhatsappPositioning] = useState<boolean>(() => {
-    return safeStorage.getItem('landing_whatsapp_positioning') === 'true';
-  });
-  const [settingLoaded, setSettingLoaded] = useState(false);
 
   useEffect(() => {
     let mounted = true;
-
-    // Authoritative fetch of landing_whatsapp_positioning from database
-    Promise.resolve(supabase
-      .from('app_settings')
-      .select('value')
-      .eq('key', 'landing_whatsapp_positioning')
-      .maybeSingle())
-      .then(({ data, error }) => {
-        if (mounted) {
-          if (!error) {
-            const isEnabled = data?.value === 'true';
-            setWhatsappPositioning(isEnabled);
-            safeStorage.setItem('landing_whatsapp_positioning', isEnabled ? 'true' : 'false');
-          } else {
-            const cached = safeStorage.getItem('landing_whatsapp_positioning');
-            setWhatsappPositioning(cached === 'true');
-          }
-        }
-      })
-      .catch((err) => {
-        console.warn("Failed fetching landing_whatsapp_positioning:", err);
-        if (mounted) {
-          const cached = safeStorage.getItem('landing_whatsapp_positioning');
-          setWhatsappPositioning(cached === 'true');
-        }
-      })
-      .finally(() => {
-        if (mounted) {
-          setSettingLoaded(true);
-        }
-      });
 
     // 1. Listen for Supabase Auth state changes as single source of truth
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, supabaseSession) => {
@@ -83,10 +47,7 @@ const Index: React.FC<IndexProps> = ({ initialTab }) => {
 
     // Safety timeout (3000ms): prevent indefinite spinner
     const timer = setTimeout(() => {
-      if (mounted) {
-        setLoading(false);
-        setSettingLoaded(true);
-      }
+      if (mounted) setLoading(false);
     }, 3000);
 
     return () => {
@@ -112,7 +73,7 @@ const Index: React.FC<IndexProps> = ({ initialTab }) => {
     setSession(null);
   };
 
-  if ((loading || !settingLoaded) && !session) {
+  if (loading && !session) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-background text-foreground space-y-3">
         <div className="animate-spin h-9 w-9 border-4 border-orange-500 border-t-transparent rounded-full shadow-md" />
@@ -141,24 +102,19 @@ const Index: React.FC<IndexProps> = ({ initialTab }) => {
   return (
     <>
       <MetaTags
-        title={
-          whatsappPositioning
-            ? "GGD Ad Network: WhatsApp promotion for Nigerian businesses"
-            : "GGD Ad Network — Nigeria's #1 Social Distribution & Marketplace"
-        }
-        description={
-          whatsappPositioning
-            ? "Our team of promoters posts your business on their Status, groups and channels, reaching real people in the states you choose. You pay only for the views we prove."
-            : "Amplify your brand reach across WhatsApp, Telegram, TikTok & Facebook with verified syndicate promoters."
-        }
-        badge={whatsappPositioning ? "WHATSAPP PROMOTION TEAM" : "OFFICIAL NETWORK"}
-        keywords={
-          whatsappPositioning
-            ? ['WhatsApp promotion Nigeria', 'WhatsApp marketing', 'social syndicate', 'WhatsApp status ads', 'promoter network']
-            : ['ad network Nigeria', 'social syndicate', 'WhatsApp marketing', 'business directory', 'monetization', 'Telegram promotions']
-        }
+        title="GGD Ad Network | Every Business Deserves Visibility"
+        description="A local advertising network powered by people, connections and trust. Connect your business with local audiences across 32 Nigerian states and the FCT."
+        badge="LOCAL ADVERTISING NETWORK"
+        keywords={[
+          'local advertising network Nigeria',
+          'Nigerian businesses',
+          'state-targeted advertising',
+          'people-powered advertising',
+          'business directory',
+          'GGD Ad Network',
+        ]}
       />
-      <LandingPage onGetStarted={() => setShowAuth(true)} whatsappPositioning={whatsappPositioning} />
+      <LandingPage onGetStarted={() => setShowAuth(true)} />
     </>
   );
 };

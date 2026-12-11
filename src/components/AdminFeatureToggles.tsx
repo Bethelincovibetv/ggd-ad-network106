@@ -64,8 +64,6 @@ const AdminFeatureToggles: React.FC<AdminFeatureTogglesProps> = ({
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [currentAdminEmail, setCurrentAdminEmail] = useState<string>('');
   const [applyingPreset, setApplyingPreset] = useState(false);
-  const [whatsappPositioning, setWhatsappPositioning] = useState<boolean>(false);
-  const [savingWhatsappToggle, setSavingWhatsappToggle] = useState(false);
   const [activationFeeEnabled, setActivationFeeEnabled] = useState<boolean>(true);
   const [savingActivationToggle, setSavingActivationToggle] = useState(false);
 
@@ -85,12 +83,6 @@ const AdminFeatureToggles: React.FC<AdminFeatureTogglesProps> = ({
 
   useEffect(() => {
     checkAdminAndFetch();
-    const syncHandler = (e: any) => {
-      const enabled = e?.detail?.enabled;
-      if (typeof enabled === 'boolean') {
-        setWhatsappPositioning(enabled);
-      }
-    };
     const syncActivationHandler = () => {
       supabase
         .from('app_settings')
@@ -103,10 +95,8 @@ const AdminFeatureToggles: React.FC<AdminFeatureTogglesProps> = ({
           }
         });
     };
-    window.addEventListener('ggd-whatsapp-positioning-changed', syncHandler);
     window.addEventListener(ACTIVATION_UPDATED_EVENT, syncActivationHandler);
     return () => {
-      window.removeEventListener('ggd-whatsapp-positioning-changed', syncHandler);
       window.removeEventListener(ACTIVATION_UPDATED_EVENT, syncActivationHandler);
     };
   }, []);
@@ -135,20 +125,16 @@ const AdminFeatureToggles: React.FC<AdminFeatureTogglesProps> = ({
 
       setIsAdmin(hasAdminRole);
 
-      // Also fetch landing_whatsapp_positioning and activation_fee_enabled from app_settings
+      // Fetch the activation requirement setting used by the admin control.
       supabase
         .from('app_settings')
-        .select('key, value')
-        .in('key', ['landing_whatsapp_positioning', 'activation_fee_enabled'])
+        .select('value')
+        .eq('key', 'activation_fee_enabled')
+        .maybeSingle()
         .then(({ data }) => {
-          (data || []).forEach((row: any) => {
-            if (row.key === 'landing_whatsapp_positioning' && row.value !== null) {
-              setWhatsappPositioning(row.value === 'true');
-            }
-            if (row.key === 'activation_fee_enabled' && row.value !== null) {
-              setActivationFeeEnabled(['true', '1', 'on', 'yes'].includes(String(row.value).trim().toLowerCase()));
-            }
-          });
+          if (data?.value !== null && data?.value !== undefined) {
+            setActivationFeeEnabled(['true', '1', 'on', 'yes'].includes(String(data.value).trim().toLowerCase()));
+          }
         });
 
       await fetchFeatures();
@@ -180,89 +166,6 @@ const AdminFeatureToggles: React.FC<AdminFeatureTogglesProps> = ({
       toast.error('Failed to update activation requirement: ' + (err?.message || 'Permission denied'));
     } finally {
       setSavingActivationToggle(false);
-    }
-  };
-
-  const toggleWhatsappPositioning = async (checked: boolean) => {
-    if (savingWhatsappToggle) return;
-    const val = checked ? 'true' : 'false';
-    const previousState = whatsappPositioning;
-
-    // Optimistically update toggle state
-    setWhatsappPositioning(checked);
-    setSavingWhatsappToggle(true);
-
-    const getValidToken = async (forceRefresh = false): Promise<string | null> => {
-      if (forceRefresh) {
-        const { data: refreshed } = await supabase.auth.refreshSession();
-        return refreshed?.session?.access_token || null;
-      }
-      const { data: { session } } = await supabase.auth.getSession();
-      const expiresAtMs = session?.expires_at ? session.expires_at * 1000 : 0;
-      const isNearExpiry = expiresAtMs > 0 && expiresAtMs < Date.now() + 60_000;
-      if (!session?.access_token || isNearExpiry) {
-        const { data: refreshed } = await supabase.auth.refreshSession();
-        if (refreshed?.session?.access_token) {
-          return refreshed.session.access_token;
-        }
-      }
-      return session?.access_token || getLocalSession()?.access_token || null;
-    };
-
-    try {
-      let token = await getValidToken(false);
-      if (!token) {
-        throw new Error('Active session token missing. Please sign in as administrator.');
-      }
-
-      // 1. Authoritative server function call verifying admin role from session token
-      let resp = await fetch('/api/admin/settings/landing_whatsapp_positioning', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ enabled: checked }),
-      });
-
-      // Retry once with refreshed token if session just expired
-      if (resp.status === 401) {
-        const freshToken = await getValidToken(true);
-        if (freshToken) {
-          resp = await fetch('/api/admin/settings/landing_whatsapp_positioning', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${freshToken}`,
-            },
-            body: JSON.stringify({ enabled: checked }),
-          });
-        }
-      }
-
-      const data = await resp.json().catch(() => ({ success: false, error: 'Server communication error' }));
-
-      if (!resp.ok || data.success !== true) {
-        throw new Error(data.error || 'Server rejected setting change');
-      }
-
-      // 2. Only write to localStorage after confirmed save
-      try {
-        localStorage.setItem('landing_whatsapp_positioning', val);
-      } catch {}
-
-      window.dispatchEvent(new CustomEvent('ggd-whatsapp-positioning-changed', { detail: { enabled: checked } }));
-
-      toast.success(checked 
-        ? 'Enable WhatsApp Promoter Positioning: ON' 
-        : 'Enable WhatsApp Promoter Positioning: OFF'
-      );
-    } catch (err: any) {
-      // Revert toggle state, show error toast, do not write to localStorage
-      setWhatsappPositioning(previousState);
-      toast.error('Failed to change setting: ' + (err.message || 'Permission denied'));
-    } finally {
-      setSavingWhatsappToggle(false);
     }
   };
 
@@ -1018,50 +921,6 @@ const AdminFeatureToggles: React.FC<AdminFeatureTogglesProps> = ({
                 <p className="text-muted-foreground text-[11px] leading-relaxed">
                   Activates the strict single-purpose mode: disables banner ads, credit tasks, video watch-to-earn, business directory, storefronts, community feed, AI tools, and restricts Syndicate distribution to WhatsApp (Status, Group, Channel). Escrow, wallet funding, payouts, and referrals remain live.
                 </p>
-              </div>
-            </div>
-
-            {/* Landing Page WhatsApp Promoter Positioning Setting */}
-            <div className={`p-4 rounded-2xl border-2 transition-all duration-300 ${
-              whatsappPositioning
-                ? 'bg-emerald-500/10 border-emerald-500/30'
-                : 'bg-secondary/40 border-border/60'
-            }`}>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-black uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                      Hero Positioning Setting
-                    </span>
-                    {whatsappPositioning ? (
-                      <span className="inline-flex items-center gap-1 bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full text-[10px] font-bold">
-                        <CheckCircle2 className="h-3 w-3" /> LIVE • WhatsApp Promoter Focus
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 bg-secondary text-muted-foreground border border-border px-2 py-0.5 rounded-full text-[10px] font-bold">
-                        OFF • Default General Copy
-                      </span>
-                    )}
-                  </div>
-                  <h5 className="text-sm font-bold text-foreground">
-                    Enable WhatsApp Promoter Positioning
-                  </h5>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    When enabled, replaces the landing page hero headline with <em>"Get customers messaging you on WhatsApp."</em>, subheadline with promoter team copy, badge with <em>"WhatsApp Promotion Team"</em>, CTA with <em>"Start my campaign"</em>, and SEO metadata. Key: <code>app_settings.landing_whatsapp_positioning</code> (Default OFF).
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
-                  <span className="text-xs font-bold text-muted-foreground">
-                    {whatsappPositioning ? 'Enabled' : 'Disabled'}
-                  </span>
-                  <Switch
-                    checked={whatsappPositioning}
-                    onCheckedChange={toggleWhatsappPositioning}
-                    disabled={savingWhatsappToggle}
-                    className="data-[state=checked]:bg-emerald-600 cursor-pointer"
-                  />
-                </div>
               </div>
             </div>
 

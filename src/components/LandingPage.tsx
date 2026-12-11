@@ -23,7 +23,6 @@ import { HomepageSectionImage } from "@/components/HomepageSectionImage";
 
 interface LandingPageProps {
   onGetStarted: () => void;
-  whatsappPositioning?: boolean;
 }
 
 // Smooth animated counter hook
@@ -60,7 +59,7 @@ const useCountUp = (end: number, duration: number = 2000, active: boolean = true
   return count;
 };
 
-const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageProps) => {
+const LandingPage = ({ onGetStarted }: LandingPageProps) => {
   const navigate = useNavigate();
   const [waGroupLink, setWaGroupLink] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -102,7 +101,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
     supabase.from('app_settings').select('value').eq('key', 'landing_search_enabled').maybeSingle()
       .then(({ data }) => { if (data?.value === 'false') setSearchEnabled(false); });
 
-    if (whatsappPositioning) {
+    if (false) {
       // When WhatsApp positioning is ON, query ONLY real verified WhatsApp reach from approved syndicate submissions/assignments
       const fetchWhatsappReach = async () => {
         try {
@@ -155,9 +154,9 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
           const totalImpressions = allAds.reduce((sum, a) => sum + (Number(a.impressions) || 0), 0);
 
           setLiveStats({
-            impressions: totalImpressions > 0 ? totalImpressions : 2280,
-            campaigns: totalActiveCampaigns > 0 ? totalActiveCampaigns : Math.max(activeAdsCount, 1),
-            sites: (keysRes.count && keysRes.count > 0) ? keysRes.count : 14,
+            impressions: totalImpressions,
+            campaigns: totalActiveCampaigns,
+            sites: keysRes.count || 0,
           });
         } catch (err) {
           console.warn('Error fetching live campaign stats:', err);
@@ -165,7 +164,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
       };
       fetchStats();
     }
-  }, [whatsappPositioning]);
+  }, [false]);
 
   const scrollTo = (id: string) => {
     setMenuOpen(false);
@@ -191,7 +190,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
   const featureWalletImage = getImage('feature_wallet');
   const featureMarketplaceImage = getImage('feature_marketplace');
 
-  const navItems = whatsappPositioning
+  const navItems = false
     ? [
         { id: 'why-us', label: 'Why GGD' },
         { id: 'how-it-works', label: 'How It Works' },
@@ -202,6 +201,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
     : [
         { id: 'business', label: 'For Businesses' },
         { id: 'promote-earn', label: 'Earn & Promote' },
+        { id: 'targeting', label: 'Local Reach' },
         { id: 'how-it-works', label: 'How It Works' },
         { id: 'faq', label: 'FAQ' },
         { id: 'contact-info', label: 'Contact' },
@@ -343,7 +343,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
               onClick={onGetStarted}
               className="h-10 bg-[#e67e22] hover:bg-[#d35400] text-white font-bold px-5 rounded-xl shadow-md shadow-[#e67e22]/25 transition-all cursor-pointer"
             >
-              {whatsappPositioning ? "Start My Campaign" : "Get Started"}
+              {false ? "Start My Campaign" : "Get Started"}
             </Button>
           </div>
 
@@ -354,7 +354,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
               onClick={onGetStarted}
               className="h-10 px-3.5 bg-[#e67e22] hover:bg-[#d35400] text-white text-xs font-bold rounded-xl shadow-md shadow-[#e67e22]/25 cursor-pointer"
             >
-              {whatsappPositioning ? "Start Campaign" : "Get Started"}
+              {false ? "Start Campaign" : "Get Started"}
             </Button>
             <button
               type="button"
@@ -415,7 +415,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                     onClick={() => { setMenuOpen(false); onGetStarted(); }}
                     className="w-full min-h-[48px] bg-[#e67e22] hover:bg-[#d35400] text-white text-sm font-bold rounded-xl shadow-lg cursor-pointer"
                   >
-                    {whatsappPositioning ? "Start Campaign" : "Get Started"}
+                    {false ? "Start Campaign" : "Get Started"}
                   </Button>
                 </div>
               </div>
@@ -429,7 +429,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(230,126,34,0.13),transparent_65%)] pointer-events-none" />
 
         <div className="container mx-auto px-4 sm:px-6 max-w-6xl relative z-10">
-          {!whatsappPositioning && searchEnabled && (
+          {!false && searchEnabled && (
             <div className="mb-7 sm:mb-10">
               <GlobalSearchBar />
             </div>
@@ -453,7 +453,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
 
               {/* Sub-headline Paragraph */}
               <p className="text-[15px] sm:text-lg text-gray-300 leading-[1.65] max-w-2xl animate-fade-in">
-                GGD connects businesses with people, communities and local promotional networks across Nigeria. Advertise through targeted digital campaigns, while everyday people can take part in available promotional tasks and earn eligible rewards.
+                GGD Ad Network is built to connect businesses with local audiences across 32 Nigerian states and the Federal Capital Territory (FCT). Choose the locations that matter to your business, subject to active local coverage, and promote through WhatsApp Status, groups and communities, banner ads, YouTube promotion and everyday connections. Everyone has influence — and every connection can help a business get discovered.
               </p>
 
               {/* 4 Key Checkpoints (2x2 Grid) */}
@@ -462,25 +462,25 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   <div className="h-5 w-5 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center flex-shrink-0">
                     <Check className="h-3.5 w-3.5" />
                   </div>
-                  <span>Reach audiences by state and local market</span>
+                  <span>Choose target states and connect with local audiences</span>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <div className="h-5 w-5 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center flex-shrink-0">
                     <Check className="h-3.5 w-3.5" />
                   </div>
-                  <span>Take part in tasks and earn eligible rewards</span>
+                  <span>People can participate in eligible promotional opportunities</span>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <div className="h-5 w-5 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center flex-shrink-0">
                     <Check className="h-3.5 w-3.5" />
                   </div>
-                  <span>Advertising options for Nigerian businesses</span>
+                  <span>WhatsApp, banner and YouTube promotion options</span>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <div className="h-5 w-5 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center flex-shrink-0">
                     <Check className="h-3.5 w-3.5" />
                   </div>
-                  <span>Campaign reporting and proof where applicable</span>
+                  <span>Campaign activity and available delivery evidence</span>
                 </div>
               </div>
 
@@ -552,7 +552,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
               </h2>
             </div>
             <p className="text-sm sm:text-base text-gray-300 max-w-md leading-relaxed">
-              Many small businesses struggle to get noticed, while everyday people have connections and influence that often go unrecognised. GGD brings businesses, local audiences and promotional opportunities together in one network.
+              Many businesses struggle to reach the right people in the places they serve. At the same time, everyday people have influence through friends, customers, colleagues and local communities. GGD connects these businesses and audiences through a people-powered local advertising network.
             </p>
           </div>
 
@@ -567,7 +567,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 problemIcon: DollarSign,
                 solutionTitle: "Local Advertising Opportunities",
                 solutionDesc:
-                  "Use GGD advertising channels and location targeting to put your business in front of relevant audiences across selected Nigerian markets.",
+                  "Choose the states and locations that matter to your business, then use available local promotional channels and people-powered distribution to connect with audiences in those markets.",
                 solutionHighlight: "Reach people in the markets you choose",
                 solutionIcon: Users,
               },
@@ -575,11 +575,11 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 num: "02",
                 problemTitle: "Everyday Influence Goes Unrecognised",
                 problemDesc:
-                  "People do not need huge follower counts to have influence. Their everyday contacts, communities and local connections can help useful businesses get discovered.",
+                  "You don't have to be a celebrity or content creator to have influence. Friends, family, colleagues, customers, neighbours and communities are all part of the connections that can help a business get discovered.",
                 problemIcon: Smartphone,
                 solutionTitle: "Opportunities to Participate and Earn",
                 solutionDesc:
-                  "Explore available community tasks and verified promotional campaigns. Complete the stated requirements and receive eligible credits or rewards after approval.",
+                  "People can take part in available promotional tasks and campaigns, sharing relevant messages in a natural, conversational way. Approved participation earns the applicable GGG Credits or campaign rewards.",
                 solutionHighlight: "Every connection can create an opportunity",
                 solutionIcon: Coins,
               },
@@ -591,7 +591,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 problemIcon: AlertTriangle,
                 solutionTitle: "One Connected Advertising Network",
                 solutionDesc:
-                  "GGD brings business discovery, advertising channels, local targeting, community tasks and promotional networks together in one connected platform.",
+                  "GGD brings local advertising, business discovery, people-powered promotion, community participation and digital opportunities together in one connected network.",
                 solutionHighlight: "Connect businesses, audiences and opportunities",
                 solutionIcon: Layers,
               },
@@ -673,7 +673,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
       </section>
 
       {/* Stats Bar */}
-      {whatsappPositioning ? (
+      {false ? (
         (verifiedWhatsappReach !== null && verifiedWhatsappReach > 0) ? (
           <div className="border-b border-white/[0.07] bg-[#101012]">
             <div className="container mx-auto px-4 sm:px-6 max-w-6xl py-8 sm:py-10" ref={statsRef}>
@@ -682,7 +682,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   <div className="text-2xl sm:text-3xl font-extrabold text-[#f39c12] tabular-nums">
                     {whatsappReachCount.toLocaleString()}+
                   </div>
-                  <div className="text-xs sm:text-sm text-gray-400 mt-1">Verified WhatsApp Reach Delivered</div>
+                  <div className="text-xs sm:text-sm text-gray-400 mt-1">Approved Promotional Assignments</div>
                 </div>
               </div>
             </div>
@@ -710,7 +710,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
 
       {/* Features Section */}
       <div id="why-us" className="container mx-auto px-4 sm:px-6 max-w-6xl py-14 sm:py-20">
-        {whatsappPositioning ? (
+        {false ? (
           <div className="space-y-10 sm:space-y-12">
             <div className="text-center space-y-2.5">
               <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-[#f39c12]">
@@ -744,46 +744,46 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
             <div className="text-center space-y-2.5">
               <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white [text-wrap:balance]">What GGD Helps You Do</h2>
               <p className="text-gray-300 max-w-xl mx-auto text-sm sm:text-base leading-relaxed">
-                Build your business presence, reach relevant local audiences and make it easier for people to discover what you offer.
+                Build your business presence, choose your target locations and connect with the local audiences that matter to you.
               </p>
             </div>
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
               {[
                 {
                   title: "Community & Social Feed",
-                  desc: "Connect with local entrepreneurs, share business updates, build brand loyalty, and engage in community discussions.",
+                  desc: "Connect with people and businesses, share useful updates, discover local opportunities and build relationships across the GGD community.",
                   media: featureCommunityImage,
                   badge: "Community"
                 },
                 {
                   title: "Credit Tasks & Earning",
-                  desc: "Complete social shares, video views, and daily tasks to earn GGG credits redeemable for real value, ECO rewards, and free advertising for your business.",
+                  desc: "Participate in available engagement and promotional tasks, follow each campaign's requirements and earn eligible GGG Credits or rewards after approval.",
                   media: forPeopleImage,
                   badge: "Tasks"
                 },
                 {
                   title: "Banner Ads & Visibility",
-                  desc: "Promote your business through banner advertising placements across GGD and supported partner sites.",
+                  desc: "Give your business added visibility through banner advertising placements across GGD and supported partner sites.",
                   media: featureBannerAdsImage,
                   badge: "Ads"
                 },
                 {
                   title: "Wallet & Cash Rewards",
-                  desc: "Manage Naira cash balances, earnings from syndicate campaigns, and instant airtime redemptions seamlessly.",
+                  desc: "Access your available wallet features, eligible campaign rewards and supported redemption options in one place.",
                   media: featureWalletImage,
                   badge: "Wallet"
                 },
                 {
                   title: "Marketing Apps Marketplace",
-                  desc: "Access admin-curated marketing apps, AI tools, and growth engines designed to scale Nigerian businesses.",
+                  desc: "Discover digital products, marketing resources, software, templates and tools that can support your business and learning goals.",
                   media: featureMarketplaceImage,
                   badge: "Marketplace"
                 },
                 {
-                  title: "Syndicate Promoter Network",
-                  desc: "Work with verified promoters to introduce your business to audiences through supported social and messaging channels.",
+                  title: "People-Powered Local Promotion",
+                  desc: "Connect with local promoters and everyday people through WhatsApp Status, groups and communities. Campaign messages should feel natural, conversational and relevant to the relationship between sender and recipient — not like another generic broadcast.",
                   media: promoterNetworkImage,
-                  badge: "Syndicate"
+                  badge: "Connections"
                 }
               ].map((card, idx) => (
                 <Card key={idx} className="bg-[#19191d] border-white/[0.08] rounded-2xl overflow-hidden hover:border-[#e67e22]/45 transition-all duration-200 group shadow-sm hover:shadow-xl flex flex-col">
@@ -826,7 +826,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
           <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white [text-wrap:balance]">How It Works</h2>
           <p className="text-gray-300 max-w-2xl mx-auto text-sm sm:text-base leading-relaxed">
             {howItWorksTab === 'business'
-              ? (whatsappPositioning
+              ? (false
                   ? "Select your target location, deploy vetted promoters, verify proof, and review campaign metrics."
                   : "Introduce your business, choose how to promote it, reach relevant audiences and build visibility over time.")
               : "Explore available tasks and promotional opportunities, complete their requirements and earn eligible GGG Credits or campaign rewards."}
@@ -873,7 +873,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
 
         {howItWorksTab === 'business' ? (
           <div className="space-y-10">
-            {whatsappPositioning ? (
+            {false ? (
               /* 4 Responsive Step Cards with Commercial Photography */
               <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
                 {[
@@ -991,7 +991,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 size="lg"
                 className="w-full sm:w-auto min-h-[52px] bg-[#e67e22] hover:bg-[#d35400] text-white px-8 text-base font-bold shadow-lg shadow-[#e67e22]/25 rounded-2xl transition-all cursor-pointer"
               >
-                {whatsappPositioning ? "Launch WhatsApp Campaign" : "Advertise Your Business"} <ArrowRight className="ml-2 h-5 w-5" />
+                {false ? "Launch WhatsApp Campaign" : "Advertise Your Business"} <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
             </div>
           </div>
@@ -1085,7 +1085,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
       </section>
 
       {/* State Targeting & Managed Promoter Team Section */}
-      {(whatsappPositioning || stateTargetingImage.isCustomPublished) && (
+      {(
         <div id="targeting" className="container mx-auto px-4 sm:px-6 max-w-6xl py-14 sm:py-20 space-y-8 sm:space-y-10">
           {/* Card 1: State Targeting */}
           <div className="bg-[#18181e] border border-white/[0.09] rounded-3xl p-6 sm:p-10 overflow-hidden shadow-xl">
@@ -1096,23 +1096,23 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   <span>Regional Reach across Nigeria</span>
                 </p>
                 <h3 className="text-2xl sm:text-3xl font-extrabold text-white [text-wrap:balance]">
-                  Target Customers by Nigerian State
+                  Connect With Local Audiences Across Nigeria
                 </h3>
                 <p className="text-gray-300 text-sm sm:text-base leading-relaxed">
-                  Focus your campaign on active local audiences in Lagos, Abuja, Rivers, Oyo, Kano, and across Nigeria. Your business offer reaches potential buyers exactly in the states where you deliver.
+                  Choose the Nigerian states and local markets that matter to your business. GGD is building a people-powered distribution network across 32 states and the Federal Capital Territory (FCT), helping campaigns connect with audiences closer to the places they live, work and do business. Campaign availability depends on active local coverage.
                 </p>
                 <ul className="space-y-2.5 text-sm text-gray-200 pt-1">
                   <li className="flex items-center gap-2.5">
                     <CheckCircle2 className="h-4 w-4 text-emerald-400 flex-shrink-0" />
-                    <span>Geo-targeted audience distribution by state</span>
+                    <span>Choose campaign locations across the 32-state and FCT network</span>
                   </li>
                   <li className="flex items-center gap-2.5">
                     <CheckCircle2 className="h-4 w-4 text-emerald-400 flex-shrink-0" />
-                    <span>Local status viewers & active group members</span>
+                    <span>WhatsApp Status, groups and community connections</span>
                   </li>
                   <li className="flex items-center gap-2.5">
                     <CheckCircle2 className="h-4 w-4 text-emerald-400 flex-shrink-0" />
-                    <span>Direct inquiry routing to your WhatsApp number</span>
+                    <span>Make it easier for interested people to contact your business</span>
                   </li>
                 </ul>
               </div>
@@ -1133,7 +1133,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
           </div>
 
           {/* Card 2: Managed Promoter Team */}
-          {whatsappPositioning && (
+          {false && (
           <div className="bg-[#171c19] border border-white/[0.09] rounded-3xl p-6 sm:p-10 overflow-hidden shadow-xl">
             <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
               <div className="lg:col-span-6 order-2 lg:order-1">
@@ -1181,8 +1181,8 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
         </div>
       )}
 
-      {/* Hidden when whatsappPositioning is ON: Marketing Apps Marketplace */}
-      {!whatsappPositioning && isEnabled('marketing_apps_marketplace') && (
+      {/* Hidden when false is ON: Marketing Apps Marketplace */}
+      {!false && isEnabled('marketing_apps_marketplace') && (
         <section id="marketing-apps" className="py-14 sm:py-20 bg-[#141418] border-y border-white/[0.07]">
           <div className="container mx-auto px-4 sm:px-6 max-w-6xl">
             <MarketingAppsMarketplace
@@ -1195,8 +1195,8 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
         </section>
       )}
 
-      {/* Hidden when whatsappPositioning is ON: For Businesses Section */}
-      {!whatsappPositioning && (
+      {/* Hidden when false is ON: For Businesses Section */}
+      {!false && (
         <div id="business" className="container mx-auto px-4 sm:px-6 max-w-6xl py-14 sm:py-20">
           <Card className="bg-[#161a24] border-blue-500/20 rounded-3xl max-w-5xl mx-auto overflow-hidden shadow-xl">
             <CardContent className="p-6 sm:p-10 md:p-12 space-y-8 relative">
@@ -1280,8 +1280,8 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
         </div>
       )}
 
-      {/* Hidden when whatsappPositioning is ON: Promote & Earn Section */}
-      {!whatsappPositioning && (
+      {/* Hidden when false is ON: Promote & Earn Section */}
+      {!false && (
         <div id="promote-earn" className="container mx-auto px-4 sm:px-6 max-w-6xl py-14 sm:py-20">
           <div className="text-center mb-10 sm:mb-12 space-y-2.5">
             <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-[#f39c12]">
@@ -1392,8 +1392,8 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
         </div>
       )}
 
-      {/* Hidden when whatsappPositioning is ON: AI Content Section */}
-      {!whatsappPositioning && isEnabled('blog_creator') && (
+      {/* Hidden when false is ON: AI Content Section */}
+      {!false && isEnabled('blog_creator') && (
         <div id="content-ai" className="container mx-auto px-4 sm:px-6 max-w-6xl py-14 sm:py-20">
           <Card className="bg-[#181521] border-purple-500/25 rounded-3xl max-w-5xl mx-auto overflow-hidden shadow-xl">
             <CardContent className="p-6 sm:p-10 md:p-12 space-y-6 relative">
@@ -1463,7 +1463,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
       <AdNetworkFAQ
         id="faq"
         variant="dark"
-        whatsappPositioning={whatsappPositioning}
+        false={false}
         onGetStarted={onGetStarted}
         onContactSupport={() => {
           if (waGroupLink) {
@@ -1556,16 +1556,16 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
 
           <div className="relative z-10 px-6 py-10 sm:p-12 md:p-16 text-center max-w-3xl mx-auto space-y-6">
             <h2 className="text-2xl sm:text-4xl md:text-5xl font-extrabold text-white leading-tight [text-wrap:balance]">
-              {whatsappPositioning ? "Ready to Get Customers Messaging You?" : "Ready to Grow Your Business?"}
+              {false ? "Ready to Get Customers Messaging You?" : "Ready to Grow Your Business?"}
             </h2>
             <p className="text-gray-200 text-sm sm:text-base md:text-lg leading-relaxed">
-              {whatsappPositioning
+              {false
                 ? "Pick your target state, set your campaign budget, and our managed promoter team will handle the posting."
-                : "Connect with a network that helps businesses reach people and gives everyday influence room to count. 10 contacts. 100 contacts. Every connection counts."}
+                : "Connect with a network that helps businesses reach people and gives everyday influence room to count. Everyone Has Influence. Every Business Deserves Visibility. Every Connection Counts."}
             </p>
             <div className="flex flex-col sm:flex-row gap-3.5 justify-center pt-2">
               <Button onClick={onGetStarted} size="lg" className="w-full sm:w-auto min-h-[52px] bg-[#e67e22] hover:bg-[#d35400] text-white px-8 text-base sm:text-lg font-bold rounded-2xl shadow-xl transition-all cursor-pointer">
-                {whatsappPositioning ? "Start My Campaign" : "Start Free"} <ArrowRight className="ml-2 h-5 w-5" />
+                {false ? "Start My Campaign" : "Start Free"} <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
               <Button size="lg" variant="outline" onClick={() => window.open('https://wa.me/2347043537401?text=' + encodeURIComponent('Hello GGD Ad Network Support, I would like to inquire about advertising on GGD.'), '_blank')}
                 className="w-full sm:w-auto min-h-[52px] border-white/35 text-white hover:bg-white/10 px-8 text-base sm:text-lg font-semibold rounded-2xl bg-black/45 backdrop-blur-md cursor-pointer">
@@ -1586,7 +1586,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                 <span className="font-bold text-white">GGD Ad Network</span>
               </div>
               <p className="text-xs text-gray-400 leading-relaxed">
-                Nigeria's local advertising network — connecting businesses with people, communities and local promotional opportunities.
+                A local advertising network powered by people, connections and trust. Connecting businesses with local audiences across 32 states and the FCT.
               </p>
             </div>
 

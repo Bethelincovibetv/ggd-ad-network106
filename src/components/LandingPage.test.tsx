@@ -91,7 +91,7 @@ describe("LandingPage design refinement preservation", () => {
 
     render(
       <MemoryRouter>
-        <LandingPage onGetStarted={onGetStarted} whatsappPositioning={false} />
+        <LandingPage onGetStarted={onGetStarted} />
       </MemoryRouter>
     );
 
@@ -123,20 +123,4 @@ describe("LandingPage design refinement preservation", () => {
     });
   }, 15000);
 
-  it("preserves WhatsApp positioning mode cards and CTAs cleanly", async () => {
-    const onGetStarted = vi.fn();
-
-    render(
-      <MemoryRouter>
-        <LandingPage onGetStarted={onGetStarted} whatsappPositioning={true} />
-      </MemoryRouter>
-    );
-
-    await waitFor(() => {
-      expect(screen.getByText(/Why Businesses Use GGD/i)).toBeTruthy();
-      expect(screen.getByText(/Target Customers by Nigerian State/i)).toBeTruthy();
-      expect(screen.getByText(/Vetted & Managed Promoter Team/i)).toBeTruthy();
-      expect(screen.getByText(/Ready to Get Customers Messaging You\?/i)).toBeTruthy();
-    });
-  }, 15000);
 });
