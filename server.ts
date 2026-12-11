@@ -3907,17 +3907,25 @@ async function buildSocialPreviewHtml(req: express.Request, indexHtmlPath: strin
       const isService = listing.listing_type === 'service';
       title = String(listing.title || 'Business listing') + ' — ' + (isService ? 'Service' : 'Product') + ' by ' + businessName + ' | GGD Ad Network';
       description = String(listing.description || listing.long_description || (isService ? 'Professional service from ' : 'Quality product from ') + businessName + ' on GGD Ad Network.').replace(/\s+/g, ' ').slice(0, 200);
-      if (typeof listing.image_url === 'string' && listing.image_url.trim()) image = listing.image_url.startsWith('http') ? listing.image_url : origin + (listing.image_url.startsWith('/') ? listing.image_url : '/' + listing.image_url);
+      const listingImage = listing.image_url || (Array.isArray(listing.extra_images) ? listing.extra_images[0] : null);
+      if (typeof listingImage === 'string' && listingImage.trim()) image = listingImage.startsWith('http') ? listingImage : origin + (listingImage.startsWith('/') ? listingImage : '/' + listingImage);
+      const detailParts = [description];
+      if (listing.price != null && Number(listing.price) > 0) detailParts.push('Price: ₦' + Number(listing.price).toLocaleString('en-NG'));
+      if (business?.address) detailParts.push('Location: ' + String(business.address));
+      description = detailParts.join(' | ').slice(0, 200);
       ogType = isService ? 'website' : 'product';
       structuredData = { '@context': 'https://schema.org', '@type': isService ? 'Service' : 'Product', name: listing.title, description, image, brand: { '@type': 'Brand', name: businessName }, ...(listing.price != null && Number(listing.price) > 0 ? { offers: { '@type': 'Offer', price: Number(listing.price), priceCurrency: 'NGN', availability: 'https://schema.org/InStock' } } : {}) };
     } else { title = 'Business listing | GGD Ad Network'; description = 'Discover products and services from local businesses on GGD Ad Network.'; }
-  } else if ((pathParts[0] === 'business' || pathParts[0] === 'b') && pathParts[1]) {
+  } else if ((pathParts[0] === 'business' || pathParts[0] === 'b' || pathParts[0] === 'user') && pathParts[1]) {
     const isSlugRoute = pathParts[0] === 'b';
+    const isUserRoute = pathParts[0] === 'user';
     const business = isSlugRoute
       ? await getPublicSocialPreviewRow('profiles', 'select=user_id,business_name,display_name,business_slug,business_logo_url,avatar_url&business_slug=eq.' + encodeURIComponent(decodeURIComponent(pathParts[1])))
-      : await getPublicSocialPreviewRow('business_profiles', 'select=*&id=eq.' + encodeURIComponent(decodeURIComponent(pathParts[1])));
+      : isUserRoute
+        ? await getPublicSocialPreviewRow('profiles', 'select=user_id,business_name,display_name,business_slug,business_logo_url,avatar_url&user_id=eq.' + encodeURIComponent(decodeURIComponent(pathParts[1])))
+        : await getPublicSocialPreviewRow('business_profiles', 'select=*&id=eq.' + encodeURIComponent(decodeURIComponent(pathParts[1])));
     let businessProfile = business;
-    if (isSlugRoute && business?.user_id) businessProfile = await getPublicSocialPreviewRow('business_profiles', 'select=*&user_id=eq.' + encodeURIComponent(String(business.user_id))) || business;
+    if ((isSlugRoute || isUserRoute) && business?.user_id) businessProfile = await getPublicSocialPreviewRow('business_profiles', 'select=*&user_id=eq.' + encodeURIComponent(String(business.user_id))) || business;
     if (businessProfile) {
       const businessName = businessProfile.business_name || business?.business_name || business?.display_name || 'Local Business';
       title = businessName + ' | Business Profile on GGD Ad Network';
