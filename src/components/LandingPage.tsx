@@ -454,7 +454,7 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
 
               {/* Sub-headline Paragraph */}
               <p className="text-[15px] sm:text-lg text-gray-300 leading-[1.65] max-w-2xl animate-fade-in">
-                GGD Ad Network connects businesses with local audiences through a people-powered network spanning 32 Nigerian states and the Federal Capital Territory (FCT). Choose the locations that matter to your business and promote through WhatsApp Status, groups and communities, banner ads, YouTube promotion and local connections. Everyone has influence — and every connection can help a business get discovered.
+                GGD Ad Network is built to connect businesses with local audiences across 32 Nigerian states and the Federal Capital Territory (FCT). Choose the locations that matter to your business, subject to active local coverage, and promote through WhatsApp Status, groups and communities, banner ads, YouTube promotion and everyday connections. Everyone has influence — and every connection can help a business get discovered.
               </p>
 
               {/* 4 Key Checkpoints (2x2 Grid) */}
@@ -781,10 +781,10 @@ const LandingPage = ({ onGetStarted, whatsappPositioning = false }: LandingPageP
                   badge: "Marketplace"
                 },
                 {
-                  title: "Syndicate Promoter Network",
-                  desc: "Connect with people-powered local promotion through WhatsApp Status, groups and communities. Campaign messages should feel natural, conversational and relevant to the relationship between sender and recipient — not like another generic broadcast.",
+                  title: "People-Powered Local Promotion",
+                  desc: "Connect with local promoters and everyday people through WhatsApp Status, groups and communities. Campaign messages should feel natural, conversational and relevant to the relationship between sender and recipient — not like another generic broadcast.",
                   media: promoterNetworkImage,
-                  badge: "Syndicate"
+                  badge: "Connections"
                 }
               ].map((card, idx) => (
                 <Card key={idx} className="bg-[#19191d] border-white/[0.08] rounded-2xl overflow-hidden hover:border-[#e67e22]/45 transition-all duration-200 group shadow-sm hover:shadow-xl flex flex-col">
