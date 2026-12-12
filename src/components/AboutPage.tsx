@@ -54,30 +54,11 @@ const AboutPage: React.FC = () => {
   const { isEnabled, aiChatEnabled, loading: togglesLoading } = useFeatureToggles();
   const [ceo, setCeo] = useState<CeoConfig>(DEFAULT_CEO_CONFIG);
   const [showFullFlyer, setShowFullFlyer] = useState(false);
-  const [showCeoSection, setShowCeoSection] = useState<boolean>(true);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const showCeoSection = true;
 
   useEffect(() => {
     fetchCeoSettings();
-    checkAdmin();
   }, []);
-
-  const checkAdmin = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      if (user.email === 'goodgiftdigital@gmail.com' || user.email === 'accessa787@gmail.com') {
-        setIsAdmin(true);
-        return;
-      }
-      const { data: roles } = await supabase.from('user_roles').select('role').eq('user_id', user.id);
-      if (roles?.some(r => r.role === 'admin')) {
-        setIsAdmin(true);
-      }
-    } catch {
-      // non-fatal
-    }
-  };
 
   const fetchCeoSettings = async () => {
     try {
@@ -85,10 +66,6 @@ const AboutPage: React.FC = () => {
       const map: Record<string, string> = {};
       if (data && data.length > 0) {
         data.forEach(s => { map[s.key] = s.value; });
-
-        if (map.show_ceo_on_about_page !== undefined) {
-          setShowCeoSection(map.show_ceo_on_about_page !== 'false');
-        }
 
         setCeo(prev => ({
           ...prev,
@@ -112,9 +89,6 @@ const AboutPage: React.FC = () => {
         const fsDoc = await getDoc(doc(db, 'admin_settings', 'about_page'));
         if (fsDoc.exists()) {
           const fsData = fsDoc.data();
-          if (fsData.show_ceo_on_about_page !== undefined) {
-            setShowCeoSection(fsData.show_ceo_on_about_page !== 'false' && fsData.show_ceo_on_about_page !== false);
-          }
         }
       } catch (e) {
         // non-fatal
@@ -233,27 +207,7 @@ const AboutPage: React.FC = () => {
         </p>
       </div>
 
-      {/* ADMIN STATUS BANNER WHEN CEO INFORMATION IS SWITCHED OFF */}
-      {!showCeoSection && isAdmin && (
-        <div className="p-4 rounded-2xl bg-amber-500/10 border-2 border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-xs">
-          <div className="flex items-center gap-2.5 text-amber-800 dark:text-amber-300 font-medium">
-            <EyeOff className="h-4 w-4 shrink-0 text-amber-600" />
-            <span>
-              <strong>Admin Notice:</strong> The Founder & CEO profile is currently switched <strong>OFF</strong> in Admin Settings and concealed from public visitors.
-            </span>
-          </div>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => navigate('/admin?tab=settings')}
-            className="h-8 text-xs font-bold rounded-xl border-amber-500/40 text-amber-800 dark:text-amber-200 hover:bg-amber-500/20 gap-1.5 shrink-0 self-start sm:self-auto cursor-pointer"
-          >
-            <Settings className="h-3.5 w-3.5" /> Turn On in Admin Settings
-          </Button>
-        </div>
-      )}
-
-      {/* CEO SECTIONS (CONTROLLABLE BY ADMIN SWITCH) */}
+      {/* Founder & CEO profile */}
       {showCeoSection && (
         <>
           {/* SECTION 1: PROFESSIONAL FOUNDER & EXECUTIVE FLYER BANNER */}
