@@ -276,8 +276,8 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
       icon: Users,
       title: "Work With Promoters",
       description: allowNonWhatsapp
-        ? "Partner with verified Syndicate promoters who share your business campaigns across WhatsApp, Facebook, Instagram, and TikTok."
-        : "Partner with verified Syndicate promoters who share your business campaigns across WhatsApp Status, Groups, and Channels.",
+        ? "Work with the GGD Direct Team to coordinate promotion through the channels supported for your campaign."
+        : "Work with the GGD Direct Team to coordinate WhatsApp and community promotion where available.",
       color: "text-purple-400 bg-purple-500/10"
     },
     ...(isEnabled('blog_creator') ? [{
@@ -343,7 +343,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
               onClick={() => navigate('/syndicate-register')}
               className="px-3 py-2 rounded-xl text-sm text-[#f39c12] hover:text-white hover:bg-white/[0.05] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
             >
-              <Users className="h-4 w-4 text-[#e67e22]" /> Join Syndicate
+              <Users className="h-4 w-4 text-[#e67e22]" /> Join Direct Team
             </button>
           </div>
 
@@ -418,7 +418,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                   onClick={() => { setMenuOpen(false); navigate('/syndicate-register'); }}
                   className="w-full min-h-[48px] bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 text-white text-sm font-bold rounded-xl shadow-lg cursor-pointer"
                 >
-                  <Users className="mr-2 h-4 w-4" /> Register as Syndicate Member
+                  <Users className="mr-2 h-4 w-4" /> Apply to Join Direct Team
                 </Button>
                 <div className="grid grid-cols-2 gap-3">
                   <Button
@@ -1043,15 +1043,15 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                       isEnabled('blog_creator') && "Craft marketing copy with AI Content Assistant",
                       isEnabled('banner_ads') && "launch Banner Ads",
                       isEnabled('credit_tasks') && "post promotional tasks",
-                      "launch verified Syndicate campaigns"
+                      "request managed promotion through the GGD Direct Team"
                     ].filter(Boolean).join(", or ") + "."
                   },
                   {
                     step: "03",
                     title: "Reach Customers",
                     desc: allowNonWhatsapp
-                      ? "Community members and verified Syndicate promoters amplify your reach across social platforms and websites."
-                      : "Verified Syndicate promoters amplify your reach across high-intent WhatsApp communities."
+                      ? "Participating people and local communities help extend your campaign visibility across supported channels."
+                      : "The GGD Direct Team coordinates campaign distribution through WhatsApp and relevant communities where available."
                   },
                   {
                     step: "04",
@@ -1082,7 +1082,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
             </div>
           </div>
         ) : (
-          /* Dedicated 4-Step Earning Guide: Community Credit Tasks + WhatsApp Syndicate */
+          /* Participation Guide: Community Credit Tasks + GGD Direct Team */
           <div className="space-y-10">
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
               {[
@@ -1090,7 +1090,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                   step: "01",
                   badge: "Get Started",
                   title: "Sign Up & Choose Your Channel",
-                  desc: "Create an account to explore available community tasks or apply to join the verified promoter network.",
+                  desc: "Create an account to explore eligible community tasks or apply to join the GGD Direct Team partner network.",
                   icon: Users,
                 },
                 {
@@ -1104,14 +1104,14 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                   step: "03",
                   badge: "Proof Review",
                   title: "Submit Screenshot Proof",
-                  desc: "Upload clear screenshot evidence showing your completed engagement or live WhatsApp Status view count. Automated and human audits verify your delivery fast.",
+                  desc: "Submit the evidence requested for your activity or campaign. Reviews follow the instructions and approval requirements shown for that activity.",
                   icon: BadgeCheck,
                 },
                 {
                   step: "04",
                   badge: "Payouts & Rewards",
-                  title: "Withdraw Cash, Airtime & Data",
-                  desc: "Receive eligible campaign rewards or use GGG Credits through the redemption options available on the platform. Rewards depend on approved activity and applicable terms.",
+                  title: "Receive Approved Rewards",
+                  desc: "Eligible campaign payments and GGG Credit options follow the approval, wallet and redemption rules displayed on the platform.",
                   icon: Coins,
                 }
               ].map((item, idx) => {
@@ -1153,7 +1153,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                 size="lg"
                 className="w-full sm:w-auto min-h-[52px] bg-emerald-600 hover:bg-emerald-700 text-white px-8 text-base font-bold shadow-lg shadow-emerald-600/20 rounded-2xl transition-all cursor-pointer"
               >
-                Apply as Syndicate Promoter <ArrowRight className="ml-2 h-5 w-5" />
+                Apply to Join Direct Team <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
               <Button
                 type="button"
@@ -1335,7 +1335,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                     desc: "Amplify your message through " + [
                       isEnabled('banner_ads') && "commercial Banner Ads",
                       isEnabled('credit_tasks') && "community credit tasks",
-                      "verified Syndicate promoter campaigns"
+                      "GGD Direct Team managed campaigns"
                     ].filter(Boolean).join(", ") + "."
                   },
                   {
@@ -1372,13 +1372,13 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
           <div className="text-center mb-10 sm:mb-12 space-y-2.5">
             <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-[#f39c12]">
               <Coins className="h-3.5 w-3.5" />
-              <span>{isEnabled('credit_tasks') ? 'Two Distinct Channels' : 'Verified Syndicate Network'}</span>
+              <span>{isEnabled('credit_tasks') ? 'Two Distinct Channels' : 'GGD Direct Team'}</span>
             </p>
             <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white [text-wrap:balance]">Your Influence Has Value</h2>
             <p className="text-gray-300 max-w-2xl mx-auto text-sm sm:text-base leading-relaxed">
               {isEnabled('credit_tasks')
                 ? 'Everyday people can participate through available community tasks or apply for verified paid promotional campaigns. Each pathway has its own requirements and rewards.'
-                : 'Partner with verified Syndicate promoters to amplify your message across targeted WhatsApp audiences with proof of delivery.'}
+                : 'Work with the GGD Direct Team to coordinate promotion through the supported channels and communities for your campaign.'}
             </p>
           </div>
 
@@ -1436,12 +1436,12 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
               </Card>
             )}
 
-            {/* Syndicate Card */}
+            {/* Direct Team Card */}
             <Card className="bg-[#1a1520] border-purple-500/25 rounded-3xl overflow-hidden flex flex-col w-full shadow-lg">
               <CardContent className="p-6 sm:p-8 space-y-5 flex-1 flex flex-col">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-bold uppercase tracking-wider text-purple-300">
-                    Paid Syndicate Network
+                    GGD Direct Team
                   </span>
                   <span className="text-gray-400">Real Paid Rewards</span>
                 </div>
@@ -1450,7 +1450,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                   <div className="h-12 w-12 rounded-2xl bg-purple-500/15 text-purple-400 flex items-center justify-center">
                     <Users className="h-6 w-6" />
                   </div>
-                  <h3 className="text-xl font-extrabold text-white">Syndicate Promoters</h3>
+                  <h3 className="text-xl font-extrabold text-white">Direct Team Partners</h3>
                   <p className="text-sm text-gray-300 leading-relaxed">
                     {allowNonWhatsapp
                       ? 'Verified promoters take on eligible paid campaigns and share business offers through the channels supported for each campaign, submitting proof as required.'
@@ -1459,17 +1459,17 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                 </div>
 
                 <div className="space-y-2.5 bg-black/25 rounded-2xl p-4 sm:p-5 border border-white/[0.06] text-xs sm:text-sm text-gray-300">
-                  <p className="font-semibold text-purple-300">How the Syndicate Economy Works:</p>
+                  <p className="font-semibold text-purple-300">How Direct Team Promotion Works:</p>
                   <ul className="space-y-1.5 list-disc list-inside text-gray-300">
                     <li>Businesses create campaigns to reach <strong className="text-white">selected audiences</strong> through supported promotional channels.</li>
-                    <li>Verified Syndicate promoters share content and upload <strong className="text-white">proof of posting</strong>.</li>
-                    <li>Promoters earn cash rewards into their <strong className="text-white">separate Syndicate wallet</strong>.</li>
+                    <li>Direct Team partners carry out assigned promotional activities and submit <strong className="text-white">required delivery evidence</strong>.</li>
+                    <li>Eligible campaign payments are tracked separately from GGG Credits in the applicable earnings balance.</li>
                   </ul>
                 </div>
 
                 <div className="pt-2 mt-auto">
                   <Button onClick={() => navigate('/syndicate-register')} className="w-full min-h-[48px] bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-bold rounded-2xl cursor-pointer">
-                    Become a Syndicate Promoter <ArrowRight className="ml-2 h-4 w-4" />
+                    Apply to Join Direct Team <ArrowRight className="ml-2 h-4 w-4" />
                   </Button>
                 </div>
               </CardContent>
@@ -1501,7 +1501,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                   { step: "1. Generate", desc: "Draft high-converting articles and promo copy tailored to your business." },
                   { step: "2. Edit & Save", desc: "Refine content in the editor and save to your private drafts library." },
                   { step: "3. Publish", desc: "Publish content to build organic search and platform discoverability." },
-                  { step: "4. Promote", desc: "Link content directly to Banner Ads or Syndicate campaigns for maximum reach." },
+                  { step: "4. Promote", desc: "Connect content with Banner Ads or GGD Direct Team managed campaigns." },
                 ].map((item, i) => (
                   <div key={i} className="bg-black/25 border border-white/[0.07] rounded-2xl p-4 sm:p-5 text-left sm:text-center space-y-1.5">
                     <h4 className="text-xs sm:text-sm font-bold text-purple-300">{item.step}</h4>
