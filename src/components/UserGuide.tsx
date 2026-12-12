@@ -293,7 +293,7 @@ const getSections = (
     videoSection: 'guide_syndicate',
     actionTab: 'syndicate',
     actionLabel: 'Open Direct Team',
-    flyerUrl: flyerGuideSyndicate,
+    flyerUrl: flyerGuideGrowth,
     flyerCaption: 'GGD Direct Team Managed Promotion Guide',
     content: (
       <div className="space-y-3">
