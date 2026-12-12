@@ -1,4 +1,4 @@
-import { handleVixoraApiRequest } from '../src/lib/vixoraServerHandler';
+import { handleVixoraApiRequest } from '../src/lib/vixoraServerHandler.ts';
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Origin', '*');
