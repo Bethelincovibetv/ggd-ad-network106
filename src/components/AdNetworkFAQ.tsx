@@ -34,7 +34,7 @@ export interface FAQItem {
   id: string;
   question: string;
   answer: string;
-  category: 'General' | 'Advertisers' | 'Syndicate' | 'Payments' | 'Tools';
+  category: 'General' | 'Advertisers' | 'Promoters' | 'Payments' | 'Tools';
   tags?: string[];
   featured?: boolean;
   feature?: string;
@@ -45,78 +45,76 @@ export const DEFAULT_AD_NETWORK_FAQS: FAQItem[] = [
     id: 'faq-1',
     category: 'General',
     featured: true,
-    question: 'What is GGD Ad Network and how does it work?',
-    answer: 'GGD Ad Network is Nigeria\'s premier social distribution, banner advertising, and verified merchant platform. We bridge the gap between growing businesses seeking real customers and an active network of publishers, audience promoters (Syndicate), and verified buyers. Advertisers create high-impact banner or social campaigns, which are distributed across our partner websites, social channels, and WhatsApp communities.',
-    tags: ['Overview', 'How It Works', 'Basics']
+    question: 'What is GGD Ad Network?',
+    answer: 'GGD Ad Network is a Nigerian digital advertising network powered by people, local connections and trust. It helps businesses improve visibility and connect with audiences through a range of advertising and discovery channels. WhatsApp is one of the channels—not the whole network.',
+    tags: ['Overview', 'People-powered advertising', 'Nigeria']
   },
   {
     id: 'faq-2',
     category: 'Advertisers',
     featured: true,
-    question: 'How do businesses advertise and reach real customers on GGD?',
-    answer: 'Businesses can run multiple campaign types: (1) High-visibility Banner Ads that rotate across our verified publisher network, (2) Paid Syndicate Social Campaigns where micro-promoters broadcast your offer to their WhatsApp statuses, Facebook groups, and TikTok pages with verifiable proof, and (3) Digital Storefront listings in our verified Accredited Business Directory that connect buyers directly to your WhatsApp.',
-    tags: ['Advertising', 'Banner Ads', 'Storefront']
+    question: 'How can my business advertise on GGD?',
+    answer: 'Businesses can choose from the advertising and discovery options currently available on the platform. Depending on availability and eligibility, these may include WhatsApp promotions, banner advertising, YouTube video promotion and business listings. The campaign setup will show the options and requirements available to your account.',
+    tags: ['Advertise', 'Campaigns', 'Business visibility']
   },
   {
     id: 'faq-3',
-    category: 'Syndicate',
+    category: 'General',
     featured: true,
-    question: 'What is the Syndicate Promoter Network and how do promoters earn?',
-    answer: 'The Syndicate is a dedicated community of verified promoters who get paid to distribute promotional content. Promoters browse active paid campaigns, share the business graphics and links to their WhatsApp status, Instagram, Facebook, or TikTok, and submit screenshots as proof of posting. Once approved, cash rewards are paid directly into their Syndicate wallet, which can be withdrawn to any Nigerian bank account.',
-    tags: ['Syndicate', 'Earn Money', 'Promoters']
+    question: 'What makes GGD Ad Network different?',
+    answer: 'GGD is built around people, local connections and community distribution. It helps businesses reach beyond their immediate audience by connecting campaigns with participating people and relevant communities. The aim is to make business visibility more accessible—not to promise automatic sales.',
+    tags: ['Local reach', 'Connections', 'Community']
   },
   {
     id: 'faq-4',
-    category: 'General',
-    feature: 'business_directory',
-    question: 'What is the Accredited Business Directory & Digital Storefront?',
-    answer: 'The GGD Business Directory is a search-indexed catalog of verified merchants across Nigeria. Every registered business receives a customized digital storefront featuring their logo, verified badge, product catalog, custom pricing, and direct WhatsApp contact buttons. It is SEO-optimized to help local and national buyers find and trust your brand.',
-    tags: ['Directory', 'Storefront', 'Verification']
+    category: 'Advertisers',
+    question: 'Can I promote my business in a particular state?',
+    answer: 'State and audience targeting may be available for selected campaign types. Choose the locations offered during campaign setup and review the campaign details before payment or submission. Available coverage can vary by promotion type.',
+    tags: ['States', 'Local advertising', 'Targeting']
   },
   {
     id: 'faq-5',
-    category: 'Payments',
+    category: 'Promoters',
     featured: true,
-    feature: 'credit_tasks',
-    question: 'What is the difference between Community Credits (GGG) and the Syndicate Wallet?',
-    answer: 'Community Credits (GGG) are earned by completing community engagement and social tasks. You can use credits to promote your own business for free, or redeem them for ecosystem rewards, airtime, and wallet conversion perks. In contrast, the Syndicate Wallet holds direct cash earnings (in Naira ₦) earned by verified promoters for running paid client campaigns, which are withdrawable directly to any CBN-licensed Nigerian bank account.',
-    tags: ['Credits', 'Wallet', 'Withdrawals']
+    question: 'How can people participate and earn?',
+    answer: 'Eligible members can take part in available promotional tasks or campaigns. Follow the instructions shown for each task, complete the required activity and submit proof where requested. Submissions are reviewed under the applicable campaign rules, and eligible rewards or payments are handled through the platform’s stated process.',
+    tags: ['Promoters', 'Tasks', 'Earnings']
   },
   {
     id: 'faq-6',
     category: 'Payments',
-    question: 'How do I fund my wallet or withdraw earnings?',
-    answer: 'You can fund your account securely using Paystack (debit cards, bank transfer, USSD, and instant EFT) or via direct platform bank transfers with instant verification. For Syndicate earnings, withdrawals are processed to all CBN-licensed Nigerian commercial banks, microfinance banks, and fintechs (Opay, Palmpay, Kuda) with minimal processing turnaround.',
-    tags: ['Funding', 'Paystack', 'Bank Transfer']
+    featured: true,
+    question: 'What are GGG Credits?',
+    answer: 'GGG Credits are an internal platform balance used for eligible activities and features on GGD. The ways to earn, use or redeem credits depend on the active options and rules displayed in your account. GGG Credits should not be confused with cash campaign earnings.',
+    tags: ['GGG Credits', 'Wallet', 'Rewards']
   },
   {
     id: 'faq-7',
-    category: 'Tools',
-    feature: 'blog_creator',
-    question: 'What marketing and AI tools are included inside GGD?',
-    answer: 'GGD includes a comprehensive suite of digital marketing tools: AI Content Assistant (generates high-converting articles and sales copy), Sales Funnel Generator (builds landing pages and capture forms), Ebook Generator, Dynamic Link Shortener with analytics, and Web App Generator — all designed to accelerate customer acquisition.',
-    tags: ['Content AI', 'Sales Funnel', 'Tools']
+    category: 'Payments',
+    question: 'How do payments and withdrawals work?',
+    answer: 'Payment methods, campaign charges and any available withdrawal options are shown in the relevant wallet or campaign flow. Review the amount, terms and status displayed before confirming a transaction. Processing and eligibility depend on the specific service and platform rules.',
+    tags: ['Payments', 'Wallet', 'Withdrawals']
   },
   {
     id: 'faq-8',
     category: 'General',
-    question: 'Is GGD Ad Network safe, verified, and secure?',
-    answer: 'Yes. GGD Ad Network employs bank-grade encryption, certified Paystack payment gateways, manual & AI-assisted advertiser verification, and strict anti-fraud tracking. Both businesses and promoters are protected with transparent escrow verification before funds are released.',
-    tags: ['Security', 'Trust', 'Verification']
+    question: 'Does advertising on GGD guarantee sales?',
+    answer: 'No advertising platform can guarantee that viewers will become customers. GGD helps businesses build visibility and reach audiences through available channels. Results depend on factors such as the offer, audience fit, creative, pricing and follow-up.',
+    tags: ['Sales', 'Results', 'Advertising']
   },
   {
     id: 'faq-9',
-    category: 'Advertisers',
-    question: 'How do I get started as a business or advertiser?',
-    answer: 'Simply create a free account, complete your Business Profile in the directory, and fund your wallet. You can then launch your first banner ad or paid promoter campaign in less than 5 minutes with real-time performance analytics.',
-    tags: ['Get Started', 'Advertisers', 'Quickstart']
+    category: 'General',
+    question: 'How does GGD support trust and campaign accountability?',
+    answer: 'GGD provides platform processes for account checks, campaign instructions and proof review where required. Always use the official platform flows, check campaign details carefully and contact support if something looks incorrect. Verification and proof requirements vary by service.',
+    tags: ['Trust', 'Verification', 'Proof']
   },
   {
     id: 'faq-10',
-    category: 'Syndicate',
-    question: 'Are there requirements to become a Syndicate promoter?',
-    answer: 'Anyone with an active social media following (such as active WhatsApp contacts, Facebook friends, Instagram followers, or TikTok audience) can apply to join the Syndicate. Once approved, you gain immediate access to claim paid business tasks and start earning.',
-    tags: ['Syndicate Application', 'Requirements']
+    category: 'Tools',
+    question: 'Does GGD offer business discovery and promotional resources?',
+    answer: 'Yes. Depending on the features currently enabled, members may find business listings, product or service showcases, promotional resources, community features and campaign tools. What appears in your account can depend on your role and the platform’s active features.',
+    tags: ['Business directory', 'Resources', 'Tools']
   }
 ];
 
@@ -125,33 +123,33 @@ export const WHATSAPP_POSITIONING_FAQS: FAQItem[] = [
     id: 'wa-faq-1',
     category: 'General',
     featured: true,
-    question: 'What placements are available?',
-    answer: 'We promote your business across WhatsApp Status, WhatsApp Groups, WhatsApp Channels, and targeted community groups in the Nigerian states you select.',
-    tags: ['Placements', 'WhatsApp', 'Reach']
+    question: 'How does WhatsApp promotion fit into GGD Ad Network?',
+    answer: 'WhatsApp Status, groups and channels are among the ways a business may reach audiences through GGD. They are part of a wider people-powered advertising network that can include other promotion and discovery channels.',
+    tags: ['WhatsApp', 'Placements', 'Reach']
   },
   {
     id: 'wa-faq-2',
     category: 'Payments',
     featured: true,
-    question: 'How does payment work?',
-    answer: 'You pay only for the views we prove. You set your budget and target states, and payment covers verified view delivery.',
-    tags: ['Payments', 'Verified Views', 'Pricing']
+    question: 'How do I know what a WhatsApp campaign includes?',
+    answer: 'Review the campaign setup, selected locations, delivery requirements and pricing shown before confirming. The available options and reporting depend on the campaign type.',
+    tags: ['Payments', 'Campaign details']
   },
   {
     id: 'wa-faq-3',
     category: 'Advertisers',
     featured: true,
-    question: 'What proof do you receive?',
-    answer: 'You receive a proof report with verified screenshots showing the actual WhatsApp status views, group posts, and audience reach delivered by our promoter team.',
-    tags: ['Proof', 'Screenshots', 'Delivery']
+    question: 'What campaign proof may be provided?',
+    answer: 'Where a campaign requires proof, the participating promoter or team submits the requested evidence for review. The type of evidence and report depend on the campaign instructions.',
+    tags: ['Proof', 'Reporting']
   },
   {
     id: 'wa-faq-4',
     category: 'General',
     featured: true,
     question: 'Are sales guaranteed?',
-    answer: 'No. We deliver verified views and reach from real people in your chosen states, and interested customers message you directly on WhatsApp.',
-    tags: ['Guarantee', 'Sales', 'Direct Contact']
+    answer: 'No. WhatsApp promotion can help increase visibility, but sales depend on the offer, audience, pricing and customer follow-up.',
+    tags: ['Guarantee', 'Sales']
   }
 ];
 
@@ -175,7 +173,7 @@ const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   'All': <HelpCircle className="h-3.5 w-3.5" />,
   'General': <Sparkles className="h-3.5 w-3.5 text-amber-400" />,
   'Advertisers': <Megaphone className="h-3.5 w-3.5 text-orange-400" />,
-  'Syndicate': <Users className="h-3.5 w-3.5 text-purple-400" />,
+  'Promoters': <Users className="h-3.5 w-3.5 text-purple-400" />,
   'Payments': <Coins className="h-3.5 w-3.5 text-emerald-400" />,
   'Tools': <Zap className="h-3.5 w-3.5 text-blue-400" />
 };
@@ -197,8 +195,8 @@ export const AdNetworkFAQ: React.FC<AdNetworkFAQProps> = ({
 }) => {
   const activeItems = whatsappPositioning ? WHATSAPP_POSITIONING_FAQS : (items || DEFAULT_AD_NETWORK_FAQS);
   const activeSubtitle = subtitle || (whatsappPositioning 
-    ? "Everything you need to know about promoting your business through our managed WhatsApp promoter team." 
-    : "Everything you need to know about promoting, earning, and scaling your business on GGD Ad Network.");
+    ? "Learn how WhatsApp promotion fits into GGD’s wider advertising network." 
+    : "Understand how businesses, promoters and communities use GGD Ad Network.");
 
   const { isEnabled } = useFeatureToggles();
   const [searchQuery, setSearchQuery] = useState('');
@@ -466,7 +464,7 @@ export const AdNetworkFAQ: React.FC<AdNetworkFAQProps> = ({
                     if (onContactSupport) {
                       onContactSupport();
                     } else {
-                      window.open('https://wa.me/2348131107416?text=' + encodeURIComponent('Hello GGD Ad Network Team, I have a question about the platform.'), '_blank');
+                      window.open('https://wa.me/2347043537401?text=' + encodeURIComponent('Hello GGD Ad Network Team, I have a question about the platform.'), '_blank');
                     }
                   }}
                   className={`w-full sm:w-auto min-h-[44px] font-semibold rounded-xl px-6 text-sm border cursor-pointer ${
