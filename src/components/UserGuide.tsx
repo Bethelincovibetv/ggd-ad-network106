@@ -13,7 +13,6 @@ import guideHero from '@/assets/guide-hero.jpg';
 import flyerYtBoost from '@/assets/images/flyer_yt_boost_1789298427901.jpg';
 import flyerGuideGrowth from '@/assets/images/flyer_guide_growth_1789298441003.jpg';
 import flyerGuideTasks from '@/assets/images/flyer_guide_tasks_1789298456727.jpg';
-import flyerGuideSyndicate from '@/assets/images/flyer_guide_syndicate_1789298469399.jpg';
 import flyerGuideBannerAds from '@/assets/images/flyer_guide_bannerads_1789298482554.jpg';
 import { supabase } from '@/integrations/supabase/client';
 import { guideService } from '@/services/guideService';
