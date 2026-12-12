@@ -535,7 +535,7 @@ Return JSON in this EXACT schema:
         const clean = k.trim();
         return !clean || clean === 'undefined' || clean === 'null' || clean === 'your_gemini_api_key_here' || clean.startsWith('AIzaSy...');
       };
-      const effectiveKey = (!isInvalidKey(apiKey) ? apiKey : '') || process.env.GEMINI_API_KEY || process.env.API_KEY || '';
+      const effectiveKey = (!isInvalidKey(apiKey) ? apiKey : '') || (process.env.GEMINI_API_KEY || process.env.GEMENINI_API_KEY) || process.env.API_KEY || '';
 
       if (effectiveKey) {
         try {
@@ -619,7 +619,7 @@ Return JSON in this EXACT schema:
         const clean = k.trim();
         return !clean || clean === 'undefined' || clean === 'null' || clean === 'your_gemini_api_key_here' || clean.startsWith('AIzaSy...');
       };
-      const effectiveKey = (!isInvalidKey(apiKey) ? apiKey : '') || process.env.GEMINI_API_KEY || process.env.API_KEY || '';
+      const effectiveKey = (!isInvalidKey(apiKey) ? apiKey : '') || (process.env.GEMINI_API_KEY || process.env.GEMENINI_API_KEY) || process.env.API_KEY || '';
 
       if (effectiveKey && voiceoverBase64) {
         try {
@@ -699,7 +699,7 @@ Return JSON in this EXACT schema:
         const clean = k.trim();
         return !clean || clean === 'undefined' || clean === 'null' || clean === 'your_gemini_api_key_here' || clean.startsWith('AIzaSy...');
       };
-      const effectiveKey = (!isInvalidKey(apiKey) ? apiKey : '') || process.env.GEMINI_API_KEY || process.env.API_KEY || '';
+      const effectiveKey = (!isInvalidKey(apiKey) ? apiKey : '') || (process.env.GEMINI_API_KEY || process.env.GEMENINI_API_KEY) || process.env.API_KEY || '';
 
       const systemInstruction = `You are "Sister Vixora Content Master", an elite AI Content Coach and Faith-Aligned Media Strategist.
 Your persona is a warm, highly intelligent, articulate Nigerian sister with immense warmth, spiritual wisdom, and deep social media mastery.
@@ -773,7 +773,7 @@ CORE DIRECTIVES:
   app.post(['/api/vixora/ai/chat', '/api/vixora/ai/assistant', '/api/public/v1/ai/assistant'], handleAssistantChat);
 
   app.get(['/api/vixora/ai/live-key', '/api/public/v1/ai/live-key'], (_req, res) => {
-    const configured = Boolean(process.env.GEMINI_API_KEY || process.env.API_KEY);
+    const configured = Boolean((process.env.GEMINI_API_KEY || process.env.GEMENINI_API_KEY) || process.env.API_KEY);
     return res.json({ ok: true, configured, serverManaged: true });
   });
 
@@ -808,7 +808,7 @@ CORE DIRECTIVES:
         const clean = k.trim();
         return !clean || clean === 'undefined' || clean === 'null' || clean === 'your_gemini_api_key_here' || clean.startsWith('AIzaSy...');
       };
-      const effectiveKey = (!isInvalidKey(apiKey) ? apiKey : '') || process.env.GEMINI_API_KEY || process.env.API_KEY || '';
+      const effectiveKey = (!isInvalidKey(apiKey) ? apiKey : '') || (process.env.GEMINI_API_KEY || process.env.GEMENINI_API_KEY) || process.env.API_KEY || '';
 
       const defaultRoadmap = {
         title: `4-Week ${niche} Viral Content Mastery`,
@@ -893,7 +893,7 @@ Return strictly valid JSON with keys: title, niche, platform, goal, faithAlignme
       
       const candidateKeys = [
         !isInvalidKey(apiKey) ? apiKey!.trim() : '',
-        process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.trim() : '',
+        (process.env.GEMINI_API_KEY || process.env.GEMENINI_API_KEY) ? (process.env.GEMINI_API_KEY || process.env.GEMENINI_API_KEY).trim() : '',
         process.env.API_KEY ? process.env.API_KEY.trim() : '',
         process.env.VITE_GEMINI_API_KEY ? process.env.VITE_GEMINI_API_KEY.trim() : ''
       ].filter(k => Boolean(k && !isInvalidKey(k)));
@@ -1031,7 +1031,7 @@ Return strictly valid JSON with keys: title, niche, platform, goal, faithAlignme
       };
 
       const googleVoiceName = resolveGoogleVoiceName(voice);
-      const effectiveKey = (!isInvalidKey(apiKey) ? apiKey : '') || process.env.GEMINI_API_KEY || process.env.API_KEY || '';
+      const effectiveKey = (!isInvalidKey(apiKey) ? apiKey : '') || (process.env.GEMINI_API_KEY || process.env.GEMENINI_API_KEY) || process.env.API_KEY || '';
       
       let audioBuffer: Buffer | null = null;
       let rawBase64 = '';
