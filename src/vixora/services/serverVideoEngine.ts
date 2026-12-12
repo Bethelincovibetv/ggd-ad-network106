@@ -24,7 +24,7 @@ export function getSupabase() {
 
 let geminiClient: GoogleGenAI | null = null;
 export function getGemini(explicitKey?: string): GoogleGenAI {
-  const key = explicitKey || process.env.GEMINI_API_KEY || process.env.API_KEY || process.env.VITE_GEMINI_API_KEY || '';
+  const key = explicitKey || (process.env.GEMINI_API_KEY || process.env.GEMENINI_API_KEY) || process.env.API_KEY || process.env.VITE_GEMINI_API_KEY || '';
   if (!geminiClient || explicitKey) {
     geminiClient = new GoogleGenAI({ 
       apiKey: key,
