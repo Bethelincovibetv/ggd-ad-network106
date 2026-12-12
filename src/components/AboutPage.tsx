@@ -217,36 +217,21 @@ const AboutPage: React.FC = () => {
             <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-900 flex items-center justify-center">
               <img
                 src={ceo.flyerUrl}
-                alt="Bethel Chukwunyere - Founder & CEO of GGD Ad Network Official Executive Flyer"
+                alt="Bethel Chukwunyere - Founder & CEO of GGD Ad Network"
                 className="w-full h-full object-cover group-hover:scale-[1.01] transition-transform duration-500"
                 referrerPolicy="no-referrer"
               />
               
-              {/* Action Overlay */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent flex flex-col justify-between p-4 sm:p-6 opacity-95 group-hover:opacity-100 transition-opacity">
-                <div className="flex items-center justify-between">
-                  <Badge className="bg-orange-500/90 hover:bg-orange-600 text-white font-black text-[11px] uppercase tracking-wider backdrop-blur-md px-3 py-1 border-0 shadow-md">
-                    Official Executive Keynote
-                  </Badge>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setShowFullFlyer(true)}
-                    className="bg-white/20 hover:bg-white/40 text-white backdrop-blur-md rounded-xl text-xs font-bold gap-1.5 h-8 px-3 border border-white/30"
-                  >
-                    <Maximize2 className="h-3.5 w-3.5" /> Expand Flyer
-                  </Button>
-                </div>
-
-                <div className="space-y-1">
-                  <p className="text-xs text-orange-400 font-bold uppercase tracking-wider">Leadership & Vision</p>
-                  <h2 className="text-lg sm:text-2xl font-black text-white tracking-tight drop-shadow-md">
-                    Connecting Nigerian Businesses with People, Communities & Local Audiences
-                  </h2>
-                  <p className="text-[11px] sm:text-xs text-slate-300 line-clamp-1">
-                    Bethel Chukwunyere • Founder & CEO, GGD Ad Network & Goodgift Digital
-                  </p>
-                </div>
+              {/* Minimal image control: the executive artwork carries its own message. */}
+              <div className="absolute right-3 top-3 sm:right-5 sm:top-5">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setShowFullFlyer(true)}
+                  className="bg-black/55 hover:bg-black/75 text-white backdrop-blur-md rounded-xl text-xs font-bold gap-1.5 h-8 px-3 border border-white/20"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" /> View full card
+                </Button>
               </div>
             </div>
           </div>
@@ -621,7 +606,7 @@ const AboutPage: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
           <div className="relative max-w-4xl w-full bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
             <div className="flex items-center justify-between p-3 border-b border-slate-800 bg-slate-900 text-white">
-              <span className="text-xs font-bold text-orange-400">Bethel Chukwunyere - Official Executive Flyer</span>
+              <span className="text-xs font-bold text-orange-400">Bethel Chukwunyere - Founder & CEO</span>
               <button
                 type="button"
                 onClick={() => setShowFullFlyer(false)}
