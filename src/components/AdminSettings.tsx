@@ -420,7 +420,7 @@ const AdminSettings = () => {
         </div>
         <CardContent className="p-4 space-y-4">
           <div className="grid sm:grid-cols-[160px_1fr] gap-4 items-start">
-            <div className="rounded-xl overflow-hidden border bg-secondary/30 aspect-[1200/630]"><img src={settings.default_social_preview_image || settings.admin_logo_url || '/favicon.png'} alt="Current GGD social sharing preview" className="w-full h-full object-cover" onError={e => { e.currentTarget.src = settings.admin_logo_url || '/favicon.png'; }} /></div>
+            <div className="rounded-xl overflow-hidden border bg-secondary/30 aspect-[1200/630]"><img src={settings.default_social_preview_image || settings.admin_logo_url || '/assets/ggd-logo-CKro8XX6.png'} alt="Current GGD social sharing preview" className="w-full h-full object-cover" onError={e => { e.currentTarget.src = settings.admin_logo_url || '/assets/ggd-logo-CKro8XX6.png'; }} /></div>
             <div className="space-y-2">
               <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Upload default preview image</Label>
               <Input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadSocialPreview} disabled={uploadingSocialPreview} className="h-10 rounded-xl bg-secondary/30 border-0 text-xs" />
