@@ -416,11 +416,11 @@ const AdminSettings = () => {
       <Card className="border-0 shadow-md rounded-2xl overflow-hidden">
         <div className="bg-gradient-to-r from-orange-600 via-amber-600 to-red-600 p-3.5 text-white">
           <div className="flex items-center gap-2"><Image className="h-4 w-4" /><h4 className="text-sm font-bold">Website Social Sharing Preview</h4></div>
-          <p className="text-[11px] text-white/85 mt-1">Control the default image shown when your homepage and general pages are shared on WhatsApp and social platforms.</p>
+          <p className="text-[11px] text-white/85 mt-1">The image uploaded here is used for homepage and general-page social previews on WhatsApp and other platforms. If none is uploaded, the Platform Logo is used. Product and business pages can show their own images.</p>
         </div>
         <CardContent className="p-4 space-y-4">
           <div className="grid sm:grid-cols-[160px_1fr] gap-4 items-start">
-            <div className="rounded-xl overflow-hidden border bg-secondary/30 aspect-[1200/630]"><img src={settings.default_social_preview_image || '/og-image.png'} alt="Current GGD social sharing preview" className="w-full h-full object-cover" onError={e => { e.currentTarget.src = '/og-image.png'; }} /></div>
+            <div className="rounded-xl overflow-hidden border bg-secondary/30 aspect-[1200/630]"><img src={settings.default_social_preview_image || settings.admin_logo_url || '/favicon.png'} alt="Current GGD social sharing preview" className="w-full h-full object-cover" onError={e => { e.currentTarget.src = settings.admin_logo_url || '/favicon.png'; }} /></div>
             <div className="space-y-2">
               <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Upload default preview image</Label>
               <Input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadSocialPreview} disabled={uploadingSocialPreview} className="h-10 rounded-xl bg-secondary/30 border-0 text-xs" />
