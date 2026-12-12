@@ -86,6 +86,12 @@ const navGroups: NavGroup[] = [
     ]
   },
   {
+    title: 'WITHDRAWALS & PAYOUTS',
+    items: [
+      { id: 'withdrawals', icon: WalletCards, label: 'Withdrawals & Payouts', sublabel: 'Review and process member withdrawals', color: 'text-white', gradient: 'from-emerald-600 to-teal-700' },
+    ]
+  },
+  {
     title: 'ADVERTISING & CAMPAIGNS',
     items: [
       { id: 'vixora-admin', icon: MessageSquare, label: 'Vixora AI Chat & API', sublabel: 'Gemini/Gemma chat models, keys & jobs', color: 'text-white', gradient: 'from-orange-500 via-purple-600 to-indigo-700' },
@@ -224,9 +230,9 @@ const AdminPage = () => {
     const { section, tab, id, userId, ticketId, taskId } = dest;
     setActiveSection(section);
 
-    if (section === 'syndicate') {
+    if (section === 'syndicate' || section === 'withdrawals') {
       setSyndicateProps({
-        initialTab: tab || 'tasks',
+        initialTab: section === 'withdrawals' ? 'withdrawals' : (tab || 'tasks'),
         initialCampaignId: id || undefined,
       });
     }
@@ -335,6 +341,9 @@ const AdminPage = () => {
     if (sectionId === 'syndicate' && extraProps) {
       setSyndicateProps(extraProps);
     }
+    if (sectionId === 'withdrawals') {
+      setSyndicateProps({ initialTab: 'withdrawals' });
+    }
     if (sectionId === 'features') {
       setFeatureProps({
         featureSearch: extraProps?.featureSearch ?? '',
@@ -413,6 +422,13 @@ const AdminPage = () => {
       case 'guide': return <AdminGuide />;
       case 'analytics': return <AdminAnalytics />;
       case 'campaign-financials': return <AdminCampaignFinancials />;
+      case 'withdrawals':
+        return (
+          <AdminSyndicateManager
+            initialTab="withdrawals"
+            onNavigateSection={navigateToSection}
+          />
+        );
       case 'users': return <AdminUserManager />;
       case 'activation-fee': return <AdminActivationManager />;
       case 'verification':
