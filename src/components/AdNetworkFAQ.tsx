@@ -34,7 +34,7 @@ export interface FAQItem {
   id: string;
   question: string;
   answer: string;
-  category: 'General' | 'Advertisers' | 'Promoters' | 'Payments' | 'Tools';
+  category: 'General' | 'Advertisers' | 'Direct Team' | 'Payments' | 'Tools';
   tags?: string[];
   featured?: boolean;
   feature?: string;
@@ -74,11 +74,11 @@ export const DEFAULT_AD_NETWORK_FAQS: FAQItem[] = [
   },
   {
     id: 'faq-5',
-    category: 'Promoters',
+    category: 'Direct Team',
     featured: true,
-    question: 'How can people participate and earn?',
-    answer: 'Eligible members can take part in available promotional tasks or campaigns. Follow the instructions shown for each task, complete the required activity and submit proof where requested. Submissions are reviewed under the applicable campaign rules, and eligible rewards or payments are handled through the platform’s stated process.',
-    tags: ['Promoters', 'Tasks', 'Earnings']
+    question: 'How can I join the GGD Direct Team?',
+    answer: 'Apply through the Direct Team application and tell us about the channels and local audiences you can reach. Applications are reviewed by the GGD team. If approved, you may take part in assigned managed promotional activities, with eligible campaign payments handled under the stated terms. Community Credit Tasks are a separate participation option and use GGG Credits.',
+    tags: ['Direct Team', 'Application', 'Campaign work']
   },
   {
     id: 'faq-6',
@@ -173,7 +173,7 @@ const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   'All': <HelpCircle className="h-3.5 w-3.5" />,
   'General': <Sparkles className="h-3.5 w-3.5 text-amber-400" />,
   'Advertisers': <Megaphone className="h-3.5 w-3.5 text-orange-400" />,
-  'Promoters': <Users className="h-3.5 w-3.5 text-purple-400" />,
+  'Direct Team': <Users className="h-3.5 w-3.5 text-purple-400" />,
   'Payments': <Coins className="h-3.5 w-3.5 text-emerald-400" />,
   'Tools': <Zap className="h-3.5 w-3.5 text-blue-400" />
 };
