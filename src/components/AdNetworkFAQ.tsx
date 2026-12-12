@@ -447,7 +447,7 @@ export const AdNetworkFAQ: React.FC<AdNetworkFAQProps> = ({
               <p className={`text-sm leading-relaxed ${
                 isDark ? 'text-gray-300' : 'text-slate-600'
               }`}>
-                Our support specialists and community managers are available 24/7 on WhatsApp and Live Chat to assist with onboarding, campaign setup, and payouts.
+                Contact the GGD support team through the available WhatsApp or in-platform support options for help with your account, campaigns or payments.
               </p>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
                 {onGetStarted && (
