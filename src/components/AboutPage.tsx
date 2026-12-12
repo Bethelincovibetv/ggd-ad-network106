@@ -38,9 +38,9 @@ const DEFAULT_CEO_CONFIG: CeoConfig = {
   name: "Bethel Chukwunyere",
   role: "Founder & CEO",
   location: "Lagos, Nigeria",
-  background: "Founder of Goodgift Digital, web developer, software product builder, and Mass Communication student at Miva Open University.",
+  background: "Founder of Goodgift Digital, graphic designer, digital creator and AI-powered digital solutions creator, with a focus on creative design, AI video creation, digital marketing, and building websites and apps.",
   focus: "Building a people-powered local advertising network that helps Nigerian businesses gain visibility through connections, communities and digital channels.",
-  bio1: "Bethel Chukwunyere is the Founder of Goodgift Digital and GGD Ad Network, based in Lagos, Nigeria. His work brings together digital development, marketing and community-led business growth. With a background in web development and ongoing studies in Mass Communication at Miva Open University, he is interested in how technology and meaningful connections can help small businesses, entrepreneurs and creators become more visible.",
+  bio1: "Bethel Chukwunyere is the Founder of Goodgift Digital and GGD Ad Network, based in Lagos, Nigeria. His work brings together graphic design and layout, AI video creation, digital marketing, and building websites, apps and other digital solutions with AI-powered tools. Alongside his studies in Mass Communication at Miva Open University, he focuses on using creativity, technology and meaningful connections to help small businesses, entrepreneurs and creators become more visible.",
   bio2: "Through GGD Ad Network, Bethel is developing a Nigerian advertising network that connects businesses with people, local audiences and participating promotional communities. The platform brings together channels such as WhatsApp promotions, banner advertising, YouTube video promotion and business discovery features, with the goal of making visibility more accessible and helping every connection count.",
   speech: "At GGD Ad Network, we believe every business deserves visibility. We are building a local advertising network powered by people, connections and trust—bringing businesses closer to audiences through practical digital advertising and community reach. Everyone Has Influence. Every Business Deserves Visibility. Every Connection Counts.",
   avatarUrl: "",
@@ -54,30 +54,11 @@ const AboutPage: React.FC = () => {
   const { isEnabled, aiChatEnabled, loading: togglesLoading } = useFeatureToggles();
   const [ceo, setCeo] = useState<CeoConfig>(DEFAULT_CEO_CONFIG);
   const [showFullFlyer, setShowFullFlyer] = useState(false);
-  const [showCeoSection, setShowCeoSection] = useState<boolean>(true);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const showCeoSection = true;
 
   useEffect(() => {
     fetchCeoSettings();
-    checkAdmin();
   }, []);
-
-  const checkAdmin = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      if (user.email === 'goodgiftdigital@gmail.com' || user.email === 'accessa787@gmail.com') {
-        setIsAdmin(true);
-        return;
-      }
-      const { data: roles } = await supabase.from('user_roles').select('role').eq('user_id', user.id);
-      if (roles?.some(r => r.role === 'admin')) {
-        setIsAdmin(true);
-      }
-    } catch {
-      // non-fatal
-    }
-  };
 
   const fetchCeoSettings = async () => {
     try {
@@ -85,10 +66,6 @@ const AboutPage: React.FC = () => {
       const map: Record<string, string> = {};
       if (data && data.length > 0) {
         data.forEach(s => { map[s.key] = s.value; });
-
-        if (map.show_ceo_on_about_page !== undefined) {
-          setShowCeoSection(map.show_ceo_on_about_page !== 'false');
-        }
 
         setCeo(prev => ({
           ...prev,
@@ -112,9 +89,6 @@ const AboutPage: React.FC = () => {
         const fsDoc = await getDoc(doc(db, 'admin_settings', 'about_page'));
         if (fsDoc.exists()) {
           const fsData = fsDoc.data();
-          if (fsData.show_ceo_on_about_page !== undefined) {
-            setShowCeoSection(fsData.show_ceo_on_about_page !== 'false' && fsData.show_ceo_on_about_page !== false);
-          }
         }
       } catch (e) {
         // non-fatal
@@ -167,7 +141,9 @@ const AboutPage: React.FC = () => {
       "knowsAbout": [
         "Digital Tools & Business Growth",
         "Automated Advertising Platforms",
-        "Web Solutions & Software Product Architecture",
+        "Graphic Design & Creative Layout",
+        "AI Video Creation & Digital Marketing",
+        "AI-Powered Website and App Building",
         "Mass Communication",
         "Nigerian Digital Advertising & People-Powered Promotion"
       ],
@@ -233,27 +209,7 @@ const AboutPage: React.FC = () => {
         </p>
       </div>
 
-      {/* ADMIN STATUS BANNER WHEN CEO INFORMATION IS SWITCHED OFF */}
-      {!showCeoSection && isAdmin && (
-        <div className="p-4 rounded-2xl bg-amber-500/10 border-2 border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-xs">
-          <div className="flex items-center gap-2.5 text-amber-800 dark:text-amber-300 font-medium">
-            <EyeOff className="h-4 w-4 shrink-0 text-amber-600" />
-            <span>
-              <strong>Admin Notice:</strong> The Founder & CEO profile is currently switched <strong>OFF</strong> in Admin Settings and concealed from public visitors.
-            </span>
-          </div>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => navigate('/admin?tab=settings')}
-            className="h-8 text-xs font-bold rounded-xl border-amber-500/40 text-amber-800 dark:text-amber-200 hover:bg-amber-500/20 gap-1.5 shrink-0 self-start sm:self-auto cursor-pointer"
-          >
-            <Settings className="h-3.5 w-3.5" /> Turn On in Admin Settings
-          </Button>
-        </div>
-      )}
-
-      {/* CEO SECTIONS (CONTROLLABLE BY ADMIN SWITCH) */}
+      {/* Founder & CEO profile */}
       {showCeoSection && (
         <>
           {/* SECTION 1: PROFESSIONAL FOUNDER & EXECUTIVE FLYER BANNER */}
@@ -261,36 +217,21 @@ const AboutPage: React.FC = () => {
             <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-900 flex items-center justify-center">
               <img
                 src={ceo.flyerUrl}
-                alt="Bethel Chukwunyere - Founder & CEO of GGD Ad Network Official Executive Flyer"
+                alt="Bethel Chukwunyere - Founder & CEO of GGD Ad Network"
                 className="w-full h-full object-cover group-hover:scale-[1.01] transition-transform duration-500"
                 referrerPolicy="no-referrer"
               />
               
-              {/* Action Overlay */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent flex flex-col justify-between p-4 sm:p-6 opacity-95 group-hover:opacity-100 transition-opacity">
-                <div className="flex items-center justify-between">
-                  <Badge className="bg-orange-500/90 hover:bg-orange-600 text-white font-black text-[11px] uppercase tracking-wider backdrop-blur-md px-3 py-1 border-0 shadow-md">
-                    Official Executive Keynote
-                  </Badge>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setShowFullFlyer(true)}
-                    className="bg-white/20 hover:bg-white/40 text-white backdrop-blur-md rounded-xl text-xs font-bold gap-1.5 h-8 px-3 border border-white/30"
-                  >
-                    <Maximize2 className="h-3.5 w-3.5" /> Expand Flyer
-                  </Button>
-                </div>
-
-                <div className="space-y-1">
-                  <p className="text-xs text-orange-400 font-bold uppercase tracking-wider">Leadership & Vision</p>
-                  <h2 className="text-lg sm:text-2xl font-black text-white tracking-tight drop-shadow-md">
-                    Connecting Nigerian Businesses with People, Communities & Local Audiences
-                  </h2>
-                  <p className="text-[11px] sm:text-xs text-slate-300 line-clamp-1">
-                    Bethel Chukwunyere • Founder & CEO, GGD Ad Network & Goodgift Digital
-                  </p>
-                </div>
+              {/* Minimal image control: the executive artwork carries its own message. */}
+              <div className="absolute right-3 top-3 sm:right-5 sm:top-5">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setShowFullFlyer(true)}
+                  className="bg-black/55 hover:bg-black/75 text-white backdrop-blur-md rounded-xl text-xs font-bold gap-1.5 h-8 px-3 border border-white/20"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" /> View full card
+                </Button>
               </div>
             </div>
           </div>
@@ -355,7 +296,7 @@ const AboutPage: React.FC = () => {
                   </div>
 
                   <p className="text-xs font-semibold text-orange-600 dark:text-orange-400">
-                    Web Developer • Software Product Builder • Digital Entrepreneur
+                    Graphic Designer • Digital Creator • AI-Powered Digital Solutions Creator
                   </p>
                 </div>
               </div>
@@ -368,6 +309,29 @@ const AboutPage: React.FC = () => {
                 <p>
                   {ceo.bio2}
                 </p>
+              </div>
+
+              {/* Founder Story: Why GGD Ad Network Exists */}
+              <div className="rounded-2xl border border-orange-500/20 bg-gradient-to-br from-orange-500/[0.07] via-background to-amber-500/[0.05] p-5 sm:p-6 space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="h-9 w-9 rounded-xl bg-orange-500/10 text-orange-600 flex items-center justify-center">
+                    <Heart className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400">The Idea Behind the Network</p>
+                    <h3 className="text-lg sm:text-xl font-black text-foreground">Why I Started GGD Ad Network</h3>
+                  </div>
+                </div>
+                <p className="text-sm sm:text-base text-foreground/90 leading-relaxed">
+                  I believe a good business should not have to remain unseen simply because it does not have the reach of a big brand. Across Nigeria, small businesses, entrepreneurs and creators have valuable products, services and ideas—but getting those ideas in front of the right people can be difficult.
+                </p>
+                <p className="text-sm sm:text-base text-foreground/90 leading-relaxed">
+                  That belief is part of what inspired GGD Ad Network: to build a local advertising network where businesses can connect with people, communities and audiences through practical digital channels. Instead of treating advertising as just a space to display an advert, we are building around the power of people, local connections and trust.
+                </p>
+                <p className="text-sm sm:text-base text-foreground/90 leading-relaxed">
+                  The goal is to make business visibility more accessible, create meaningful ways for people to participate in promotion, and help every connection count. We are building this step by step, with the belief that every business deserves an opportunity to be seen.
+                </p>
+                <p className="text-xs font-bold text-orange-600 dark:text-orange-400">— {ceo.name}, Founder & CEO</p>
               </div>
 
               {/* Keynote Speech Quote Box */}
@@ -642,7 +606,7 @@ const AboutPage: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
           <div className="relative max-w-4xl w-full bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
             <div className="flex items-center justify-between p-3 border-b border-slate-800 bg-slate-900 text-white">
-              <span className="text-xs font-bold text-orange-400">Bethel Chukwunyere - Official Executive Flyer</span>
+              <span className="text-xs font-bold text-orange-400">Bethel Chukwunyere - Founder & CEO</span>
               <button
                 type="button"
                 onClick={() => setShowFullFlyer(false)}

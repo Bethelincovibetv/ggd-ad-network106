@@ -110,7 +110,7 @@ const AdminSettings = () => {
     }
 
     // Sync CEO & About page settings to Firestore for high durability
-    if (key.startsWith('ceo_') || key === 'show_ceo_on_about_page') {
+    if (key.startsWith('ceo_')) {
       try {
         await setDoc(doc(db, 'admin_settings', 'about_page'), {
           [key]: value,
@@ -137,12 +137,10 @@ const AdminSettings = () => {
         'premium_tier0_days', 'ad_duration_free_days', 'premium_business_contact',
         'syndicate_payout_percentage', 'landing_search_enabled', 'ad_display_template',
         'default_business_website_template',
-        DIGITAL_PRODUCT_CATEGORIES_SETTINGS_KEY,
         'auto_payout_enabled', 'max_auto_payout_amount', 'syndicate_withdraw_cooldown_hours',
         'activation_fee_enabled', 'activation_fee_amount', 'activation_bonus_credits',
         // Founder & CEO Profile Keys
         'default_social_preview_image',
-        'show_ceo_on_about_page',
         'ceo_name', 'ceo_role', 'ceo_location', 'ceo_background', 'ceo_focus',
         'ceo_bio_1', 'ceo_bio_2', 'ceo_speech', 'ceo_avatar_url', 'ceo_flyer_url',
         'ceo_whatsapp', 'ceo_email'
@@ -576,72 +574,7 @@ const AdminSettings = () => {
             Manage the official Founder & CEO profile displayed across the About Page, public executive address, and SEO Schema.org structured data indexing.
           </p>
 
-          {/* MASTER VISIBILITY TOGGLE SWITCH */}
-          <div className={`p-4 rounded-2xl border-2 transition-all duration-300 ${
-            settings.show_ceo_on_about_page === 'false'
-              ? 'bg-amber-500/10 border-amber-500/30'
-              : 'bg-orange-500/10 border-orange-500/30'
-          }`}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-black uppercase tracking-wider text-orange-600 dark:text-orange-400">
-                    Public Visibility Control
-                  </span>
-                  {settings.show_ceo_on_about_page === 'false' ? (
-                    <span className="inline-flex items-center gap-1 bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-full text-[10px] font-bold">
-                      <EyeOff className="h-3 w-3" /> OFF • Hidden from About Page
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full text-[10px] font-bold">
-                      <Eye className="h-3 w-3" /> LIVE • Visible on About Page
-                    </span>
-                  )}
-                </div>
-                <h5 className="text-sm font-bold text-foreground">
-                  Display CEO Information & Executive Flyer on About Page
-                </h5>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Turn this switch <strong>OFF</strong> to completely conceal the Founder & CEO profile card, executive flyer banner, keynote message, and personal bio from the public About Page.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
-                <span className="text-xs font-bold text-muted-foreground">
-                  {settings.show_ceo_on_about_page === 'false' ? 'Disabled' : 'Enabled'}
-                </span>
-                <Switch
-                  checked={settings.show_ceo_on_about_page !== 'false'}
-                  onCheckedChange={async (checked) => {
-                    const val = checked ? 'true' : 'false';
-                    setSettings(p => ({ ...p, show_ceo_on_about_page: val }));
-                    try {
-                      await saveSetting('show_ceo_on_about_page', val);
-                      if (checked) {
-                        toast.success('CEO Information switched ON (Visible on About Page)');
-                      } else {
-                        toast.success('CEO Information switched OFF (Hidden from About Page)');
-                      }
-                    } catch (err: any) {
-                      toast.error('Failed to update CEO visibility: ' + (err.message || 'Error'));
-                    }
-                  }}
-                  className="data-[state=checked]:bg-orange-600 cursor-pointer"
-                />
-              </div>
-            </div>
-
-            {settings.show_ceo_on_about_page === 'false' && (
-              <div className="mt-3 pt-3 border-t border-amber-500/20 flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300 font-medium">
-                <EyeOff className="h-3.5 w-3.5 shrink-0" />
-                <span>Notice: CEO details are currently hidden from public visitors. You can still modify the profile below; your changes will be saved safely.</span>
-              </div>
-            )}
-          </div>
-
-          {/* Photo & Flyer Upload Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-2xl bg-secondary/30 border border-border/60">
-            {/* CEO Avatar Photo */}
+          {/* CEO Avatar Photo */}
             <div className="space-y-2">
               <Label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                 Founder & CEO Photo / Portrait
@@ -708,7 +641,6 @@ const AdminSettings = () => {
                 </Button>
               </div>
             </div>
-          </div>
 
           {/* Core Info Fields */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -731,7 +663,7 @@ const AdminSettings = () => {
                 value={settings.ceo_background || ''}
                 onChange={e => setSettings(p => ({ ...p, ceo_background: e.target.value }))}
                 className="h-10 rounded-xl bg-secondary/30 border-0 font-medium text-xs"
-                placeholder="Founder of Goodgift Digital, web developer, software product builder, and Mass Communication student at Miva Open University."
+                placeholder="Founder of Goodgift Digital, graphic designer, digital creator and AI-powered digital solutions creator."
               />
             </div>
 
@@ -759,7 +691,7 @@ const AdminSettings = () => {
                 value={settings.ceo_bio_1 || ''}
                 onChange={e => setSettings(p => ({ ...p, ceo_bio_1: e.target.value }))}
                 className="rounded-xl bg-secondary/30 border-0 text-xs leading-relaxed"
-                placeholder="Bethel Chukwunyere is a visionary software product builder, full-stack web developer..."
+                placeholder="Bethel Chukwunyere is the Founder of Goodgift Digital and GGD Ad Network, a graphic designer, digital creator and AI-powered digital solutions creator..."
               />
             </div>
 
@@ -797,7 +729,6 @@ const AdminSettings = () => {
               size="sm"
               disabled={savingAll}
               onClick={() => saveSection([
-                'show_ceo_on_about_page',
                 'ceo_name', 'ceo_role', 'ceo_location', 'ceo_background', 'ceo_focus',
                 'ceo_bio_1', 'ceo_bio_2', 'ceo_speech', 'ceo_avatar_url', 'ceo_flyer_url',
                 'ceo_whatsapp', 'ceo_email'
