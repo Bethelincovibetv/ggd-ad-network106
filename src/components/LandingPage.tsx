@@ -1555,7 +1555,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
           if (waGroupLink) {
             window.open(waGroupLink, '_blank');
           } else {
-            window.open('https://wa.me/2348131107416?text=' + encodeURIComponent('Hello GGD Ad Network Support, I have a question about the platform.'), '_blank');
+            window.open('https://wa.me/2347043537401?text=' + encodeURIComponent('Hello GGD Ad Network Support, I have a question about the platform.'), '_blank');
           }
         }}
       />
