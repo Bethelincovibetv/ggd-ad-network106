@@ -44,7 +44,7 @@ const SyndicateRegister = () => {
         email: authData.email, password: authData.password,
       });
       if (!signInError) {
-        toast.success("Logged in! Now complete your syndicate application.");
+        toast.success("Logged in! Now complete your GGD Direct Team application.");
         setStep('application');
         setIsLoading(false);
         return;
@@ -59,7 +59,7 @@ const SyndicateRegister = () => {
       toast.success("Account created! Check your email to verify, then come back to complete your application.");
       setStep('application');
     } catch (error: any) {
-      console.error("Syndicate auth error:", error);
+      console.error("Direct Team registration error:", error);
       const rawMsg = error?.message || error?.error_description || String(error);
       if (rawMsg.includes("Failed to fetch") || rawMsg.includes("NetworkError") || rawMsg.includes("Load failed")) {
         toast.error("Database connection failure. Could not reach the authentication server. Please check your internet connection or try again shortly.");
@@ -72,7 +72,7 @@ const SyndicateRegister = () => {
   };
 
   const handleApplication = async () => {
-    if (!requireActivation('join Syndicate campaigns')) return;
+    if (!requireActivation('join the GGD Direct Team')) return;
     const hasInfluence = [form.whatsapp_influence, form.facebook_influence, form.telegram_influence, form.tiktok_influence, form.twitter_influence].some(v => v.trim());
     if (!hasInfluence) { toast.error("Provide at least one platform influence detail"); return; }
     if (!form.state) { toast.error("Please select your state"); return; }
@@ -100,23 +100,23 @@ const SyndicateRegister = () => {
 
     // Create real database notification for all authorized Admins
     await notifyAdminsOfApprovalRequired({
-      title: "📋 New Syndicate Application",
-      message: `A new applicant (${form.state}) applied to join the Syndicate Direct Team.`,
+      title: "📋 New Direct Team Application",
+      message: `A new applicant (${form.state}) applied to join the GGD Direct Team.`,
       type: 'syndicate_approval',
       tab: 'applications',
       linkUrl: '/admin?section=syndicate&tab=applications',
     });
 
-    toast.success("Application submitted! Admin will review it.");
+    toast.success("Application submitted! The GGD team will review it and notify you of the decision.");
     setStep('done');
     setIsLoading(false);
   };
 
   const benefits = [
-    { icon: DollarSign, title: "Earn Daily", desc: "Get paid for every task you complete" },
-    { icon: Smartphone, title: "Work From Phone", desc: "No laptop needed — just your mobile" },
-    { icon: Globe, title: "Work Anywhere", desc: "Share content from wherever you are" },
-    { icon: Star, title: "Grow Your Income", desc: "Top syndicates earn premium rates" },
+    { icon: DollarSign, title: "Campaign Opportunities", desc: "Receive payment for approved campaign work you complete" },
+    { icon: Smartphone, title: "Mobile-Friendly Work", desc: "Complete your assigned activities using your phone" },
+    { icon: Globe, title: "Local Connections", desc: "Share promotions with audiences relevant to your selected location" },
+    { icon: Star, title: "Earn Through Approved Work", desc: "Eligible payments depend on approved campaign work and applicable terms" },
   ];
 
   const platforms = [
@@ -130,17 +130,17 @@ const SyndicateRegister = () => {
   return (
     <div className="min-h-screen bg-[#1a1a1a]">
       <MetaTags
-        title="Become a Syndicate Promoter — GGD Ad Network"
-        description="Get paid daily to share business campaigns to your WhatsApp status, WhatsApp groups, Telegram, Facebook, and TikTok."
-        badge="SYNDICATE EARNINGS"
-        keywords={['syndicate promoter', 'earn from home', 'WhatsApp status earnings', 'social media promoters Nigeria', 'paid task campaigns']}
+        title="Join the GGD Direct Team — GGD Ad Network"
+        description="Apply to join the GGD Direct Team and take part in managed promotional campaigns through supported channels and local communities."
+        badge="GGD DIRECT TEAM"
+        keywords={['GGD Direct Team', 'promotional partner Nigeria', 'business promotion Nigeria', 'local advertising network', 'managed advertising campaigns']}
       />
       {/* Header */}
       <nav className="sticky top-0 z-50 bg-gradient-to-r from-purple-600 to-fuchsia-600 shadow-lg">
         <div className="container mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <img loading="lazy" src={ggdLogo} alt="GGD" className="h-8 w-8 rounded-lg" />
-            <span className="font-black text-xl text-white">GGD Syndicate</span>
+            <span className="font-black text-xl text-white">GGD Direct Team</span>
           </div>
           <button onClick={() => navigate('/')} className="text-white/80 hover:text-white text-sm flex items-center gap-1">
             <ArrowLeft className="h-4 w-4" /> Home
@@ -154,8 +154,8 @@ const SyndicateRegister = () => {
           <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-3xl" />
           <div className="absolute -left-6 -bottom-6 h-28 w-28 rounded-full bg-yellow-300/15 blur-2xl" />
           <Users className="h-12 w-12 mx-auto mb-3 drop-shadow-lg relative" />
-          <h1 className="text-2xl font-black relative">Become a Syndicate</h1>
-          <p className="text-sm opacity-80 mt-1 relative">Turn your social media into daily income</p>
+          <h1 className="text-2xl font-black relative">Join the GGD Direct Team</h1>
+          <p className="text-sm opacity-80 mt-1 relative">Use your social reach and local connections to support business promotion</p>
         </div>
 
         {step === 'info' && (
@@ -182,7 +182,7 @@ const SyndicateRegister = () => {
                   "Register your account below",
                   "Tell us about your social media reach",
                   "Admin reviews & approves your application",
-                  "Start accepting tasks and earning money!",
+                  "If approved, take part in managed promotional activities and receive eligible campaign payments.",
                 ].map((s, i) => (
                   <div key={i} className="flex items-start gap-2">
                     <div className="min-w-5 h-5 rounded-full bg-purple-500/20 flex items-center justify-center text-[10px] font-bold text-purple-400">{i + 1}</div>
@@ -193,7 +193,7 @@ const SyndicateRegister = () => {
             </Card>
 
             <Button onClick={() => setStep('register')} className="w-full bg-gradient-to-r from-purple-500 to-fuchsia-600 text-white py-6 text-base font-bold rounded-xl hover:scale-105 transition-transform">
-              Register as Syndicate <Users className="ml-2 h-5 w-5" />
+              Apply to Join Direct Team <Users className="ml-2 h-5 w-5" />
             </Button>
           </>
         )}
@@ -240,8 +240,8 @@ const SyndicateRegister = () => {
         {step === 'application' && (
           <Card className="bg-[#222] border-[#333]">
             <CardContent className="p-5 space-y-4">
-              <h3 className="text-base font-bold text-white text-center">Your Social Media Influence</h3>
-              <p className="text-xs text-gray-400 text-center">Tell us about your reach on each platform</p>
+              <h3 className="text-base font-bold text-white text-center">Your Promotional Reach</h3>
+              <p className="text-xs text-gray-400 text-center">Tell us about the channels and audiences you can reach</p>
 
               <div>
                 <Label className="text-xs text-gray-300">Your State *</Label>
@@ -272,7 +272,7 @@ const SyndicateRegister = () => {
             <CardContent className="p-8 text-center space-y-4">
               <CheckCircle className="h-16 w-16 text-green-500 mx-auto" />
               <h3 className="text-lg font-bold text-white">Application Submitted!</h3>
-              <p className="text-sm text-gray-400">Admin will review your application shortly. You'll be notified once approved.</p>
+              <p className="text-sm text-gray-400">The GGD team will review your application. You’ll be notified when a decision is made.</p>
               <Button onClick={() => navigate('/')} className="bg-gradient-to-r from-purple-500 to-fuchsia-600 text-white px-8 py-5 rounded-xl font-bold">
                 Go to Dashboard →
               </Button>
