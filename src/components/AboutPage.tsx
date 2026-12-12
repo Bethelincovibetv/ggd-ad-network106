@@ -45,8 +45,8 @@ const DEFAULT_CEO_CONFIG: CeoConfig = {
   speech: "At GGD Ad Network, we believe every business deserves visibility. We are building a local advertising network powered by people, connections and trust—bringing businesses closer to audiences through practical digital advertising and community reach. Everyone Has Influence. Every Business Deserves Visibility. Every Connection Counts.",
   avatarUrl: "",
   flyerUrl: defaultCeoFlyer,
-  whatsapp: "+2348000000000",
-  email: "contact@goodgiftdigital.com",
+  whatsapp: "+2347043537401",
+  email: "bethelgoodgift3@gmail.com",
 };
 
 const AboutPage: React.FC = () => {
@@ -148,7 +148,7 @@ const AboutPage: React.FC = () => {
       "worksFor": {
         "@type": "Organization",
         "name": "GGD Ad Network",
-        "url": typeof window !== "undefined" ? window.location.origin : "https://ggdadnetwork.com",
+        "url": typeof window !== "undefined" ? window.location.origin : "https://ggdadnetwork.com.ng",
         "parentOrganization": {
           "@type": "Organization",
           "name": "Goodgift Digital"
