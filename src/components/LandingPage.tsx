@@ -304,7 +304,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
     <div className="min-h-screen overflow-x-hidden bg-[#111114] dark text-foreground font-['Plus_Jakarta_Sans',system-ui,sans-serif] antialiased selection:bg-[#e67e22] selection:text-white">
       {/* Navigation */}
       <nav
-        className="sticky top-0 z-50 bg-[#141417]/95 backdrop-blur-xl border-t-2 border-t-[#e67e22] border-b border-white/[0.08] shadow-sm"
+        className="relative z-50 bg-[#141417] border-t-2 border-t-[#e67e22] border-b border-white/[0.08] shadow-sm"
         aria-label="Main navigation"
       >
         <div className="container mx-auto px-4 sm:px-6 max-w-6xl h-16 flex items-center justify-between gap-3">
