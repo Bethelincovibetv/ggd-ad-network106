@@ -434,7 +434,7 @@ const AboutPage: React.FC = () => {
                       <p className="text-[11px] text-muted-foreground">
                         {isEnabled('syndicate_non_whatsapp_channels')
                           ? 'Connecting participating promoters and local communities with businesses that need greater visibility.'
-                          : 'Connecting participating promoters and local communities with businesses through available promotional campaigns.'}
+                          : 'Connecting participating people and local communities with businesses through the promotional channels available to each campaign.'}
                       </p>
                     </div>
                   </div>
@@ -545,7 +545,7 @@ const AboutPage: React.FC = () => {
                 ? "Use eligible Credit Tasks for community participation or work with the GGD Direct Team for managed promotion."
                 : isEnabled('syndicate_non_whatsapp_channels')
                 ? "Work with the GGD Direct Team for managed promotion across the channels available for your campaign."
-                : "Work with the GGD Direct Team for managed WhatsApp and community promotion where available.",
+                : "Work with the GGD Direct Team for managed promotion through the supported channels available to your campaign.",
               color: "text-purple-500 bg-purple-500/10",
             },
             {
@@ -608,7 +608,7 @@ const AboutPage: React.FC = () => {
                 title: 'Reach Customers',
                 desc: isEnabled('syndicate_non_whatsapp_channels')
                   ? 'Participating people and local communities help extend campaign visibility across supported channels.'
-                  : 'The GGD Direct Team helps distribute campaigns through WhatsApp Status and community placements where available.',
+                  : 'The GGD Direct Team helps coordinate campaign distribution through supported channels and relevant communities.',
               },
               {
                 step: '04',
