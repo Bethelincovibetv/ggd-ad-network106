@@ -663,7 +663,7 @@ const AdminSettings = () => {
                 value={settings.ceo_background || ''}
                 onChange={e => setSettings(p => ({ ...p, ceo_background: e.target.value }))}
                 className="h-10 rounded-xl bg-secondary/30 border-0 font-medium text-xs"
-                placeholder="Founder of Goodgift Digital, web developer, software product builder, and Mass Communication student at Miva Open University."
+                placeholder="Founder of Goodgift Digital, graphic designer, digital creator and AI-powered digital solutions creator."
               />
             </div>
 
@@ -691,7 +691,7 @@ const AdminSettings = () => {
                 value={settings.ceo_bio_1 || ''}
                 onChange={e => setSettings(p => ({ ...p, ceo_bio_1: e.target.value }))}
                 className="rounded-xl bg-secondary/30 border-0 text-xs leading-relaxed"
-                placeholder="Bethel Chukwunyere is a visionary software product builder, full-stack web developer..."
+                placeholder="Bethel Chukwunyere is the Founder of Goodgift Digital and GGD Ad Network, a graphic designer, digital creator and AI-powered digital solutions creator..."
               />
             </div>
 
