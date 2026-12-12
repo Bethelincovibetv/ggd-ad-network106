@@ -38,7 +38,7 @@ const DEFAULT_CEO_CONFIG: CeoConfig = {
   name: "Bethel Chukwunyere",
   role: "Founder & CEO",
   location: "Lagos, Nigeria",
-  background: "Founder of Goodgift Digital, graphic designer, digital creator and AI-powered digital solutions builder, with a focus on creative design, AI video creation, digital marketing, and building websites and apps.",
+  background: "Founder of Goodgift Digital, graphic designer, digital creator and AI-powered digital solutions creator, with a focus on creative design, AI video creation, digital marketing, and building websites and apps.",
   focus: "Building a people-powered local advertising network that helps Nigerian businesses gain visibility through connections, communities and digital channels.",
   bio1: "Bethel Chukwunyere is the Founder of Goodgift Digital and GGD Ad Network, based in Lagos, Nigeria. His work brings together graphic design and layout, AI video creation, digital marketing, and building websites, apps and other digital solutions with AI-powered tools. Alongside his studies in Mass Communication at Miva Open University, he focuses on using creativity, technology and meaningful connections to help small businesses, entrepreneurs and creators become more visible.",
   bio2: "Through GGD Ad Network, Bethel is developing a Nigerian advertising network that connects businesses with people, local audiences and participating promotional communities. The platform brings together channels such as WhatsApp promotions, banner advertising, YouTube video promotion and business discovery features, with the goal of making visibility more accessible and helping every connection count.",
@@ -311,7 +311,7 @@ const AboutPage: React.FC = () => {
                   </div>
 
                   <p className="text-xs font-semibold text-orange-600 dark:text-orange-400">
-                    Graphic Designer • Digital Creator • AI-Powered Solutions Builder
+                    Graphic Designer • Digital Creator • AI-Powered Digital Solutions Creator
                   </p>
                 </div>
               </div>
