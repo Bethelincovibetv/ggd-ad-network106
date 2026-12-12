@@ -135,7 +135,7 @@ const AdminSettings = () => {
         'premium_tier1_price', 'premium_tier2_price', 'premium_tier3_price',
         'premium_tier1_days', 'premium_tier2_days', 'premium_tier3_days',
         'premium_tier0_days', 'ad_duration_free_days', 'premium_business_contact',
-        'syndicate_payout_percentage', 'landing_search_enabled', 'ad_display_template',
+        'syndicate_payout_percentage', 'landing_search_enabled', 'landing_nav_sticky', 'ad_display_template',
         'default_business_website_template',
         DIGITAL_PRODUCT_CATEGORIES_SETTINGS_KEY,
         'auto_payout_enabled', 'max_auto_payout_amount', 'syndicate_withdraw_cooldown_hours',
@@ -413,6 +413,41 @@ const AdminSettings = () => {
         </div>
         <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-orange-500/20 blur-3xl pointer-events-none" />
       </div>
+
+      {/* LANDING PAGE NAVIGATION BEHAVIOUR */}
+      <Card className="border-0 shadow-md rounded-2xl overflow-hidden">
+        <div className="bg-gradient-to-r from-orange-600 via-amber-600 to-red-600 p-3.5 text-white">
+          <div className="flex items-center gap-2"><Globe className="h-4 w-4" /><h4 className="text-sm font-bold">Landing Page Navigation</h4></div>
+          <p className="text-[11px] text-white/85 mt-1">Choose whether the public website navigation stays visible while visitors scroll.</p>
+        </div>
+        <CardContent className="p-4 space-y-3">
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-sm font-semibold">Sticky navigation</p>
+              <p className="text-xs text-muted-foreground">When enabled, the header remains at the top during scrolling. When disabled, it scrolls away with the page.</p>
+              <p className="text-[11px] text-muted-foreground">Default: Enabled</p>
+            </div>
+            <Switch
+              checked={settings.landing_nav_sticky !== 'false'}
+              onCheckedChange={checked => setSettings(prev => ({ ...prev, landing_nav_sticky: String(checked) }))}
+              aria-label="Enable sticky landing page navigation"
+              className="data-[state=checked]:bg-orange-600"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3 border-t border-border/60 pt-3">
+            <p className="text-[11px] text-muted-foreground">Setting key: <code>landing_nav_sticky</code></p>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => saveSetting('landing_nav_sticky', settings.landing_nav_sticky ?? 'true')}
+              disabled={savingAll}
+              className="rounded-xl bg-orange-600 hover:bg-orange-700 text-white"
+            >
+              <Save className="h-3.5 w-3.5 mr-1.5" /> Save navigation setting
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* DEFAULT SOCIAL SHARING PREVIEW */}
       <Card className="border-0 shadow-md rounded-2xl overflow-hidden">
