@@ -94,7 +94,7 @@ export default async function handler(req: HandlerRequest, res: HandlerResponse)
     // platform brand logo configured in Platform Logo settings.
     const uploadedSocialImage = absoluteImage(settings.default_social_preview_image || "", origin);
     const platformLogo = absoluteImage(settings.admin_logo_url || "", origin);
-    const defaultImage = uploadedSocialImage || platformLogo || origin + "/favicon.png";
+    const defaultImage = uploadedSocialImage || platformLogo || origin + "/assets/ggd-logo-CKro8XX6.png";
 
     let title = "GGD Ad Network | Every Business Deserves Visibility";
     let description = "A local advertising network powered by people, connections and trust. Promote your business, reach local audiences and discover products and services across Nigeria.";
