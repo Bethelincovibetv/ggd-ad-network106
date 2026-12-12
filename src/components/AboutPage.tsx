@@ -46,7 +46,7 @@ const DEFAULT_CEO_CONFIG: CeoConfig = {
   avatarUrl: "",
   flyerUrl: defaultCeoFlyer,
   whatsapp: "+2347043537401",
-  email: "bethelgoodgift3@gmail.com",
+  email: "",
 };
 
 const AboutPage: React.FC = () => {
