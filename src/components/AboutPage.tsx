@@ -38,9 +38,9 @@ const DEFAULT_CEO_CONFIG: CeoConfig = {
   name: "Bethel Chukwunyere",
   role: "Founder & CEO",
   location: "Lagos, Nigeria",
-  background: "Founder of Goodgift Digital, web developer, software product builder, and Mass Communication student at Miva Open University.",
+  background: "Founder of Goodgift Digital, graphic designer, digital creator and AI-powered digital solutions builder, with a focus on creative design, AI video creation, digital marketing, and building websites and apps.",
   focus: "Building a people-powered local advertising network that helps Nigerian businesses gain visibility through connections, communities and digital channels.",
-  bio1: "Bethel Chukwunyere is the Founder of Goodgift Digital and GGD Ad Network, based in Lagos, Nigeria. His work brings together digital development, marketing and community-led business growth. With a background in web development and ongoing studies in Mass Communication at Miva Open University, he is interested in how technology and meaningful connections can help small businesses, entrepreneurs and creators become more visible.",
+  bio1: "Bethel Chukwunyere is the Founder of Goodgift Digital and GGD Ad Network, based in Lagos, Nigeria. His work brings together graphic design and layout, AI video creation, digital marketing, and building websites, apps and other digital solutions with AI-powered tools. Alongside his studies in Mass Communication at Miva Open University, he focuses on using creativity, technology and meaningful connections to help small businesses, entrepreneurs and creators become more visible.",
   bio2: "Through GGD Ad Network, Bethel is developing a Nigerian advertising network that connects businesses with people, local audiences and participating promotional communities. The platform brings together channels such as WhatsApp promotions, banner advertising, YouTube video promotion and business discovery features, with the goal of making visibility more accessible and helping every connection count.",
   speech: "At GGD Ad Network, we believe every business deserves visibility. We are building a local advertising network powered by people, connections and trust—bringing businesses closer to audiences through practical digital advertising and community reach. Everyone Has Influence. Every Business Deserves Visibility. Every Connection Counts.",
   avatarUrl: "",
@@ -141,7 +141,9 @@ const AboutPage: React.FC = () => {
       "knowsAbout": [
         "Digital Tools & Business Growth",
         "Automated Advertising Platforms",
-        "Web Solutions & Software Product Architecture",
+        "Graphic Design & Creative Layout",
+        "AI Video Creation & Digital Marketing",
+        "AI-Powered Website and App Building",
         "Mass Communication",
         "Nigerian Digital Advertising & People-Powered Promotion"
       ],
@@ -309,7 +311,7 @@ const AboutPage: React.FC = () => {
                   </div>
 
                   <p className="text-xs font-semibold text-orange-600 dark:text-orange-400">
-                    Web Developer • Software Product Builder • Digital Entrepreneur
+                    Graphic Designer • Digital Creator • AI-Powered Solutions Builder
                   </p>
                 </div>
               </div>
