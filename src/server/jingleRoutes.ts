@@ -196,9 +196,9 @@ export async function verifyJingleAccess(
 const VALID_VOICE_NAMES = new Set(['Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr']);
 
 // Module-scope v1beta TTS client initialized from server environment key when present
-const defaultTtsAi = process.env.GEMINI_API_KEY
+const defaultTtsAi = (process.env.GEMINI_API_KEY || process.env.GEMENINI_API_KEY)
   ? new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
+      apiKey: (process.env.GEMINI_API_KEY || process.env.GEMENINI_API_KEY),
       apiVersion: 'v1beta',
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     })
@@ -206,7 +206,7 @@ const defaultTtsAi = process.env.GEMINI_API_KEY
 
 const ttsClientCache = new Map<string, GoogleGenAI>();
 function getV1BetaTtsClient(apiKey: string): GoogleGenAI {
-  if (defaultTtsAi && process.env.GEMINI_API_KEY === apiKey) {
+  if (defaultTtsAi && (process.env.GEMINI_API_KEY || process.env.GEMENINI_API_KEY) === apiKey) {
     return defaultTtsAi;
   }
   let cached = ttsClientCache.get(apiKey);
