@@ -324,6 +324,29 @@ const AboutPage: React.FC = () => {
                 </p>
               </div>
 
+              {/* Founder Story: Why GGD Ad Network Exists */}
+              <div className="rounded-2xl border border-orange-500/20 bg-gradient-to-br from-orange-500/[0.07] via-background to-amber-500/[0.05] p-5 sm:p-6 space-y-3">
+                <div className="flex items-center gap-2">
+                  <div className="h-9 w-9 rounded-xl bg-orange-500/10 text-orange-600 flex items-center justify-center">
+                    <Heart className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400">The Idea Behind the Network</p>
+                    <h3 className="text-lg sm:text-xl font-black text-foreground">Why I Started GGD Ad Network</h3>
+                  </div>
+                </div>
+                <p className="text-sm sm:text-base text-foreground/90 leading-relaxed">
+                  I believe a good business should not have to remain unseen simply because it does not have the reach of a big brand. Across Nigeria, small businesses, entrepreneurs and creators have valuable products, services and ideas—but getting those ideas in front of the right people can be difficult.
+                </p>
+                <p className="text-sm sm:text-base text-foreground/90 leading-relaxed">
+                  That belief is part of what inspired GGD Ad Network: to build a local advertising network where businesses can connect with people, communities and audiences through practical digital channels. Instead of treating advertising as just a space to display an advert, we are building around the power of people, local connections and trust.
+                </p>
+                <p className="text-sm sm:text-base text-foreground/90 leading-relaxed">
+                  The goal is to make business visibility more accessible, create meaningful ways for people to participate in promotion, and help every connection count. We are building this step by step, with the belief that every business deserves an opportunity to be seen.
+                </p>
+                <p className="text-xs font-bold text-orange-600 dark:text-orange-400">— {ceo.name}, Founder & CEO</p>
+              </div>
+
               {/* Keynote Speech Quote Box */}
               <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-orange-500/10 via-amber-500/10 to-transparent border-l-4 border-orange-500 relative">
                 <Quote className="h-8 w-8 text-orange-500/30 absolute top-4 right-4" />
