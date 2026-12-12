@@ -66,6 +66,7 @@ export function resolveCandidateGeminiKeys(
 ): string[] {
   const raw = [
     env.GEMINI_API_KEY,
+    env.GEMENINI_API_KEY,
     env.API_KEY,
     env.VITE_GEMINI_API_KEY,
     ...fallbackKeys,
