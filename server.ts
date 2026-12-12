@@ -291,7 +291,7 @@ function isValidApiKeyFormat(key?: string): boolean {
 async function getCandidateGeminiKeys(explicitKey?: string): Promise<string[]> {
   const keys: string[] = [];
   if (isValidApiKeyFormat(explicitKey)) keys.push(explicitKey!.trim());
-  if (isValidApiKeyFormat(process.env.GEMINI_API_KEY)) keys.push(process.env.GEMINI_API_KEY!.trim());
+  if (isValidApiKeyFormat((process.env.GEMINI_API_KEY || process.env.GEMENINI_API_KEY))) keys.push((process.env.GEMINI_API_KEY || process.env.GEMENINI_API_KEY)!.trim());
   if (isValidApiKeyFormat(process.env.API_KEY)) keys.push(process.env.API_KEY!.trim());
   if (isValidApiKeyFormat(process.env.VITE_GEMINI_API_KEY)) keys.push(process.env.VITE_GEMINI_API_KEY!.trim());
   if (isValidApiKeyFormat(customGeminiKey)) keys.push(customGeminiKey.trim());
@@ -389,7 +389,7 @@ app.get('/api/admin/config', async (req, res) => {
   if (!authCheck.isAdmin) {
     return res.status(authCheck.status).json({ success: false, error: authCheck.error });
   }
-  const activeGemini = Boolean(customGeminiKey || process.env.GEMINI_API_KEY || process.env.VITE_GEMINI_API_KEY);
+  const activeGemini = Boolean(customGeminiKey || (process.env.GEMINI_API_KEY || process.env.GEMENINI_API_KEY) || process.env.VITE_GEMINI_API_KEY);
   const activePexels = Boolean(customPexelsKey || process.env.PEXELS_API_KEY || process.env.VITE_PEXELS_API_KEY);
   return res.json({
     hasGeminiKey: activeGemini,
@@ -412,7 +412,7 @@ app.post('/api/admin/config', async (req, res) => {
   return res.json({
     success: true,
     message: 'API keys updated successfully in server environment.',
-    hasGeminiKey: Boolean(customGeminiKey || process.env.GEMINI_API_KEY),
+    hasGeminiKey: Boolean(customGeminiKey || (process.env.GEMINI_API_KEY || process.env.GEMENINI_API_KEY)),
     hasPexelsKey: Boolean(customPexelsKey || process.env.PEXELS_API_KEY),
   });
 });
