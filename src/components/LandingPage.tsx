@@ -538,36 +538,88 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
               </div>
             </div>
 
-            {/* Hero Commercial Photograph Card */}
+            {/* Animated Nigeria Network Visual */}
             <div className="lg:col-span-5 relative group">
-              <div className="relative rounded-3xl overflow-hidden border border-white/[0.12] bg-[#1a1a1f] shadow-2xl">
-                <HomepageSectionImage
-                  src={heroImage.src}
-                  fallbackSrc={heroImage.fallbackSrc}
-                  alt={heroImage.alt}
-                  width={1200}
-                  height={900}
-                  className="w-full h-[270px] sm:h-[360px] lg:h-[410px] object-cover object-center group-hover:scale-[1.02] transition-transform duration-700"
-                  loading="eager"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#111114]/90 via-transparent to-transparent" />
-                <div className="absolute bottom-3.5 left-3.5 right-3.5 p-3.5 sm:p-4 rounded-2xl bg-[#111114]/85 backdrop-blur-md border border-white/[0.12] text-left">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-xl bg-[#e67e22]/20 border border-[#e67e22]/35 text-[#f39c12] flex items-center justify-center flex-shrink-0">
-                      <MessageCircle className="h-5 w-5" />
+              <div className="relative overflow-hidden rounded-3xl border border-[#e67e22]/30 bg-[#151519] shadow-[0_25px_80px_rgba(0,0,0,0.45)]">
+                <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(230,126,34,0.18),transparent_58%)]" />
+                <div className="relative p-5 sm:p-7">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] sm:text-xs font-extrabold tracking-[0.2em] text-[#f39c12] uppercase">People-powered reach</p>
+                      <p className="mt-1 text-sm sm:text-base font-bold text-white">One network. Local connections.</p>
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-bold text-white">Every Connection Counts</p>
-                      <p className="text-[11px] sm:text-xs text-gray-300 truncate">Local people, trusted connections and digital reach</p>
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                      NIGERIA
+                    </span>
+                  </div>
+
+                  <div className="relative mt-4">
+                    <svg viewBox="0 0 360 300" role="img" aria-label="Illustration of a connected network across Nigeria, with state connection points lighting up in sequence" className="w-full h-auto overflow-visible">
+                      <defs>
+                        <linearGradient id="ng-network-fill" x1="0" y1="0" x2="1" y2="1">
+                          <stop offset="0%" stopColor="#e67e22" stopOpacity="0.24" />
+                          <stop offset="100%" stopColor="#f39c12" stopOpacity="0.04" />
+                        </linearGradient>
+                        <filter id="ng-network-glow">
+                          <feGaussianBlur stdDeviation="3.5" result="blur" />
+                          <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+                        </filter>
+                      </defs>
+                      <path d="M83 24 L119 31 L145 20 L171 32 L199 29 L222 44 L247 43 L267 61 L292 72 L301 98 L289 119 L300 143 L282 165 L275 190 L256 205 L248 229 L222 237 L207 261 L178 266 L157 251 L132 256 L111 239 L87 237 L74 216 L57 207 L53 183 L39 164 L49 139 L39 115 L54 96 L52 72 L69 58 Z" fill="url(#ng-network-fill)" stroke="#e67e22" strokeOpacity="0.75" strokeWidth="2.2" strokeLinejoin="round" />
+                      <path d="M83 24 L119 31 L145 20 L171 32 L199 29 L222 44 L247 43 L267 61 L292 72 L301 98 L289 119 L300 143 L282 165 L275 190 L256 205 L248 229 L222 237 L207 261 L178 266 L157 251 L132 256 L111 239 L87 237 L74 216 L57 207 L53 183 L39 164 L49 139 L39 115 L54 96 L52 72 L69 58 Z" fill="none" stroke="#f39c12" strokeOpacity="0.22" strokeWidth="1" strokeDasharray="3 7" />
+                      <g stroke="#e67e22" strokeOpacity="0.28" strokeWidth="1.2">
+                        <path d="M180 148 L88 75 M180 148 L125 51 M180 148 L224 62 M180 148 L274 100 M180 148 L270 174 M180 148 L224 230 M180 148 L154 239 M180 148 L83 190 M180 148 L63 130 M180 148 L235 130 M180 148 L125 155 M180 148 L190 205" />
+                      </g>
+                      <g fill="#f39c12" fillOpacity="0.82">
+                        <circle cx="88" cy="75" r="3.2" /><circle cx="125" cy="51" r="3.2" /><circle cx="224" cy="62" r="3.2" />
+                        <circle cx="274" cy="100" r="3.2" /><circle cx="270" cy="174" r="3.2" /><circle cx="224" cy="230" r="3.2" />
+                        <circle cx="154" cy="239" r="3.2" /><circle cx="83" cy="190" r="3.2" /><circle cx="63" cy="130" r="3.2" />
+                        <circle cx="235" cy="130" r="3.2" /><circle cx="125" cy="155" r="3.2" /><circle cx="190" cy="205" r="3.2" />
+                      </g>
+                      <g transform="translate(180 148)">
+                        <circle r="25" fill="#e67e22" fillOpacity="0.08" />
+                        <circle r="14" fill="#e67e22" fillOpacity="0.16" stroke="#f39c12" strokeOpacity="0.8" />
+                        <circle r="5" fill="#f39c12" filter="url(#ng-network-glow)" />
+                        <text y="34" textAnchor="middle" fill="#f8fafc" fontSize="9" fontWeight="700" letterSpacing="1.5">CONNECTED</text>
+                      </g>
+                      <g transform="translate(0 0)">
+                        <circle cx="224" cy="62" r="12" fill="#f39c12" fillOpacity="0.16" className="animate-ping" style={{ transformOrigin: "224px 62px" }} />
+                      </g>
+                      {[
+                        [82,75],[125,51],[160,42],[198,43],[224,62],[258,76],[274,100],[286,132],[270,174],[250,205],
+                        [224,230],[190,245],[154,239],[125,225],[96,216],[83,190],[63,160],[63,130],[85,105],[110,90],
+                        [145,85],[180,82],[210,100],[238,118],[245,150],[225,170],[200,190],[175,210],[145,190],[120,170],
+                        [100,145],[145,125],[180,120],[205,145],[180,175],[155,155],[120,130]
+                      ].map(([x, y], index) => (
+                        <g key={index}>
+                          {index === activeHeroState && (
+                            <circle cx={x} cy={y} r="10" fill="#f39c12" fillOpacity="0.22" className="animate-ping" />
+                          )}
+                          <circle cx={x} cy={y} r={index === activeHeroState ? 5.5 : 2.4} fill={index === activeHeroState ? "#fff1d6" : "#e67e22"} fillOpacity={index === activeHeroState ? 1 : 0.72} filter={index === activeHeroState ? "url(#ng-network-glow)" : undefined} />
+                        </g>
+                      ))}
+                    </svg>
+                  </div>
+
+                  <div className="mt-1 rounded-2xl border border-[#e67e22]/25 bg-black/35 px-4 py-3.5">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-gray-400">State spotlight</p>
+                    <div className="mt-1 flex items-center justify-between gap-3">
+                      <p key={nigerianStates[activeHeroState]} className="text-xl sm:text-2xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-[#e67e22] via-[#f39c12] to-[#e74c3c] animate-fade-in">
+                        {nigerianStates[activeHeroState]}
+                      </p>
+                      <span className="text-[10px] sm:text-xs text-gray-400 text-right">Connections lighting up<br />across Nigeria</span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-1.5" aria-hidden="true">
+                      {nigerianStates.map((state, index) => (
+                        <span key={state} className={`h-1.5 rounded-full transition-all duration-500 ${index === activeHeroState ? 'w-5 bg-[#f39c12] shadow-[0_0_10px_rgba(243,156,18,0.8)]' : 'w-1.5 bg-white/20'}`} />
+                      ))}
                     </div>
                   </div>
+                  <p className="mt-3 text-center text-[10px] sm:text-xs text-gray-500">Illustrative network visual · State names cycle through all 36 states and the FCT</p>
                 </div>
               </div>
             </div>
-          </div>
-        </div>
-      </div>
-
       {/* The Problem We Are Solving Section */}
       <section id="problem-solving" className="relative border-b border-white/[0.07] bg-[#141417] py-14 sm:py-20 overflow-hidden">
         <div className="container mx-auto px-4 sm:px-6 relative z-10 max-w-6xl space-y-8 sm:space-y-10">
