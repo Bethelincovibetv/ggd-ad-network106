@@ -130,7 +130,7 @@ const AboutPage: React.FC = () => {
       "@context": "https://schema.org",
       "@type": "Organization",
       "name": "GGD Ad Network",
-      "url": typeof window !== "undefined" ? window.location.origin : "https://ggdadnetwork.com",
+      "url": typeof window !== "undefined" ? window.location.origin : "https://ggdadnetwork.com.ng",
       "description": "GGD Ad Network is a Nigerian digital advertising network powered by people, local connections and trust, helping businesses build visibility through WhatsApp promotions, banner advertising, YouTube video promotion and business discovery.",
       "parentOrganization": {
         "@type": "Organization",
@@ -178,7 +178,7 @@ const AboutPage: React.FC = () => {
       "@type": "ProfilePage",
       "name": `About ${ceo.name} - ${ceo.role} of GGD Ad Network`,
       "headline": `Meet ${ceo.name}, ${ceo.role} of GGD Ad Network`,
-      "description": `Meet ${ceo.name}, GGD Ad Network CEO & Lagos digital entrepreneur building AI-driven ad platforms & web tools for African creators and businesses.`,
+      "description": `Meet ${ceo.name}, Founder of Goodgift Digital and GGD Ad Network, building digital solutions and a people-powered advertising network for Nigerian businesses.`,
       "mainEntity": {
         "@type": "Person",
         "name": ceo.name,
@@ -534,7 +534,7 @@ const AboutPage: React.FC = () => {
               feature: 'banner_ads',
               icon: Megaphone,
               title: "Get Visibility",
-              desc: "Use commercial Banner Ads and eligible featured exposure across GGD to increase high-intent brand visibility.",
+              desc: "Use available Banner Ads and featured placements to build visibility for your business.",
               color: "text-orange-500 bg-orange-500/10",
             },
             {
