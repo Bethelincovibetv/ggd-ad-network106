@@ -1,1 +1,27 @@
-{\n  \"name\": \"AdBlaster\",\n  \"short_name\": \"AdBlaster\",\n  \"description\": \"A powerful ad management tool\",\n  \"start_url\": \\"/index.html\\",\n  \"display\": \"standalone\",\n  \"theme_color\": \"#ffffff\",\n  \"background_color\": \"#ffffff\",\n  \"icons\": [\n    {\n      \"src\": \"icons/grok-192.png\",\n      \"sizes\": \"192x192\",\n      \"type\": \"image/png\"\n    },\n    {\n      \"src\": \"icons/grok-512.png\",\n      \"sizes\": \"512x512\",\n      \"type\": \"image/png\"\n    }\n  ]\n}
+{
+  "id": "/",
+  "name": "GGD Ad Network",
+  "short_name": "GGD AdNet",
+  "description": "A local advertising network powered by people, connections and trust. Promote businesses, reach local audiences and discover products and services.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#111111",
+  "theme_color": "#E67E22",
+  "categories": [
+    "business",
+    "finance",
+    "shopping",
+    "productivity",
+    "social"
+  ],
+  "icons": [
+    {
+      "src": "/favicon.png?v=ggd-main-logo-20261212",
+      "sizes": "1920x1920",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
