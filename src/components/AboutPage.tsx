@@ -39,14 +39,14 @@ const DEFAULT_CEO_CONFIG: CeoConfig = {
   role: "Founder & CEO",
   location: "Lagos, Nigeria",
   background: "Founder of Goodgift Digital, web developer, software product builder, and Mass Communication student at Miva Open University.",
-  focus: "Building AI-driven digital tools, automated ad platforms, and web solutions for African creators and businesses.",
-  bio1: "Bethel Chukwunyere is a visionary software product builder, full-stack web developer, and digital entrepreneur based in Lagos, Nigeria. As the Founder & CEO of Goodgift Digital and GGD Ad Network, Bethel bridges the gap between deep technical engineering and strategic human connection—a perspective shaped by his academic pursuits in Mass Communication at Miva Open University. Driven by a mission to unlock economic opportunities across the continent, he has dedicated his career to engineering intuitive digital solutions that empower emerging African businesses, indie creators, and promoters to thrive in the modern online economy.",
-  bio2: "Under his strategic direction, GGD Ad Network has pioneered a decentralized, AI-enhanced advertising ecosystem that redefines how brands reach high-intent customers. Bethel's relentless focus centers on architecting automated ad platforms, intelligent marketing suites, and collaborative syndication networks that eliminate traditional advertising bottlenecks. By pairing advanced software architecture with accessible community distribution, Bethel continues to champion African technological innovation and pave the way for sustainable digital commerce across Africa.",
-  speech: "At GGD Ad Network, we believe every business—regardless of size or starting capital—deserves access to world-class advertising tools, verified promotional syndicates, and genuine customer discovery. Our mission is not just to build software; it is to engineer an interconnected digital economy where African creators, entrepreneurs, and merchants can scale fearlessly, get discovered instantly, and build generational value.",
+  focus: "Building a people-powered local advertising network that helps Nigerian businesses gain visibility through connections, communities and digital channels.",
+  bio1: "Bethel Chukwunyere is the Founder of Goodgift Digital and GGD Ad Network, based in Lagos, Nigeria. His work brings together digital development, marketing and community-led business growth. With a background in web development and ongoing studies in Mass Communication at Miva Open University, he is interested in how technology and meaningful connections can help small businesses, entrepreneurs and creators become more visible.",
+  bio2: "Through GGD Ad Network, Bethel is developing a Nigerian advertising network that connects businesses with people, local audiences and participating promotional communities. The platform brings together channels such as WhatsApp promotions, banner advertising, YouTube video promotion and business discovery features, with the goal of making visibility more accessible and helping every connection count.",
+  speech: "At GGD Ad Network, we believe every business deserves visibility. We are building a local advertising network powered by people, connections and trust—bringing businesses closer to audiences through practical digital advertising and community reach. Everyone Has Influence. Every Business Deserves Visibility. Every Connection Counts.",
   avatarUrl: "",
   flyerUrl: defaultCeoFlyer,
-  whatsapp: "+2348000000000",
-  email: "contact@goodgiftdigital.com",
+  whatsapp: "+2347043537401",
+  email: "",
 };
 
 const AboutPage: React.FC = () => {
@@ -130,8 +130,8 @@ const AboutPage: React.FC = () => {
       "@context": "https://schema.org",
       "@type": "Organization",
       "name": "GGD Ad Network",
-      "url": typeof window !== "undefined" ? window.location.origin : "https://ggdadnetwork.com",
-      "description": "GGD Ad Network is a next-generation digital business-growth and social advertising platform engineered to help African businesses get discovered, acquire high-intent customers, and scale sustainably.",
+      "url": typeof window !== "undefined" ? window.location.origin : "https://ggdadnetwork.com.ng",
+      "description": "GGD Ad Network is a Nigerian digital advertising network powered by people, local connections and trust, helping businesses build visibility through WhatsApp promotions, banner advertising, YouTube video promotion and business discovery.",
       "parentOrganization": {
         "@type": "Organization",
         "name": "Goodgift Digital"
@@ -148,7 +148,7 @@ const AboutPage: React.FC = () => {
       "worksFor": {
         "@type": "Organization",
         "name": "GGD Ad Network",
-        "url": typeof window !== "undefined" ? window.location.origin : "https://ggdadnetwork.com",
+        "url": typeof window !== "undefined" ? window.location.origin : "https://ggdadnetwork.com.ng",
         "parentOrganization": {
           "@type": "Organization",
           "name": "Goodgift Digital"
@@ -165,11 +165,11 @@ const AboutPage: React.FC = () => {
         "addressCountry": "Nigeria"
       },
       "knowsAbout": [
-        "AI-Driven Digital Tools",
+        "Digital Tools & Business Growth",
         "Automated Advertising Platforms",
         "Web Solutions & Software Product Architecture",
         "Mass Communication",
-        "African Digital Marketplace & Social Distribution"
+        "Nigerian Digital Advertising & People-Powered Promotion"
       ],
       "image": ceo.avatarUrl || ceo.flyerUrl
     },
@@ -178,7 +178,7 @@ const AboutPage: React.FC = () => {
       "@type": "ProfilePage",
       "name": `About ${ceo.name} - ${ceo.role} of GGD Ad Network`,
       "headline": `Meet ${ceo.name}, ${ceo.role} of GGD Ad Network`,
-      "description": `Meet ${ceo.name}, GGD Ad Network CEO & Lagos digital entrepreneur building AI-driven ad platforms & web tools for African creators and businesses.`,
+      "description": `Meet ${ceo.name}, Founder of Goodgift Digital and GGD Ad Network, building digital solutions and a people-powered advertising network for Nigerian businesses.`,
       "mainEntity": {
         "@type": "Person",
         "name": ceo.name,
@@ -193,17 +193,17 @@ const AboutPage: React.FC = () => {
       <MetaTags
         title={showCeoSection 
           ? "Bethel Chukwunyere - Founder & CEO | GGD Ad Network"
-          : "About GGD Ad Network - Next-Gen Business Growth & Advertising Platform"}
+          : "About GGD Ad Network - A People-Powered Advertising Network in Nigeria"}
         description={showCeoSection
-          ? "Meet Bethel Chukwunyere, GGD Ad Network CEO & Lagos digital entrepreneur building AI-driven ad platforms & web tools for African creators and businesses."
-          : "GGD Ad Network is a next-generation digital business-growth and social advertising platform engineered to help African businesses get discovered, acquire high-intent customers, and scale sustainably."}
+          ? "Meet Bethel Chukwunyere, Founder of Goodgift Digital and GGD Ad Network, building digital solutions and a people-powered advertising network for Nigerian businesses."
+          : "GGD Ad Network is a Nigerian digital advertising network powered by people, local connections and trust. It helps businesses build visibility through WhatsApp promotions, banner ads, YouTube video promotion and business discovery."}
         badge={showCeoSection ? "ABOUT & FOUNDER" : "ABOUT GGD AD NETWORK"}
         keywords={showCeoSection ? [
           'GGD Ad Network CEO',
           'Bethel Chukwunyere',
           'Digital Entrepreneur Lagos',
           'Founder of Goodgift Digital',
-          'AI-driven ad platforms Nigeria',
+          'Digital advertising network Nigeria',
           'African web solutions',
           'Miva Open University Mass Communication',
           'African creator tools'
@@ -211,7 +211,7 @@ const AboutPage: React.FC = () => {
           'About GGD Ad Network',
           'African Digital Advertising',
           'Business Growth Platform Nigeria',
-          'Social Syndication Advertising',
+          'People-powered advertising Nigeria',
           'Goodgift Digital',
           'Online Ad Platform Lagos',
           'Promote Business Nigeria'
@@ -229,7 +229,7 @@ const AboutPage: React.FC = () => {
           About GGD Ad Network
         </h1>
         <p className="text-sm md:text-base text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-          GGD Ad Network is a next-generation digital business-growth and social advertising platform engineered to help African businesses get discovered, acquire high-intent customers, and scale sustainably.
+          GGD Ad Network is a Nigerian digital advertising network powered by people, local connections and trust. It helps businesses build visibility through WhatsApp promotions, banner ads, YouTube video promotion and business discovery.
         </p>
       </div>
 
@@ -285,7 +285,7 @@ const AboutPage: React.FC = () => {
                 <div className="space-y-1">
                   <p className="text-xs text-orange-400 font-bold uppercase tracking-wider">Leadership & Vision</p>
                   <h2 className="text-lg sm:text-2xl font-black text-white tracking-tight drop-shadow-md">
-                    Empowering African Businesses & Creators with AI Ad Infrastructure
+                    Connecting Nigerian Businesses with People, Communities & Local Audiences
                   </h2>
                   <p className="text-[11px] sm:text-xs text-slate-300 line-clamp-1">
                     Bethel Chukwunyere • Founder & CEO, GGD Ad Network & Goodgift Digital
@@ -396,7 +396,7 @@ const AboutPage: React.FC = () => {
                       </div>
                       <div>
                         <h5 className="text-xs font-bold text-foreground">AI-Driven Digital Tools</h5>
-                        <p className="text-[11px] text-muted-foreground">Intelligent copywriting, automated asset synthesis, and campaign optimizers.</p>
+                        <p className="text-[11px] text-muted-foreground">Practical digital tools and resources that support business promotion, communication and growth.</p>
                       </div>
                     </div>
                   )}
@@ -407,8 +407,8 @@ const AboutPage: React.FC = () => {
                         <Megaphone className="h-4 w-4" />
                       </div>
                       <div>
-                        <h5 className="text-xs font-bold text-foreground">Automated Ad Platforms</h5>
-                        <p className="text-[11px] text-muted-foreground">Decentralized impressions, credit-backed actions, and verified brand distribution.</p>
+                        <h5 className="text-xs font-bold text-foreground">People-Powered Advertising</h5>
+                        <p className="text-[11px] text-muted-foreground">Advertising channels that connect businesses with participating people, communities and local audiences.</p>
                       </div>
                     </div>
                   )}
@@ -430,11 +430,11 @@ const AboutPage: React.FC = () => {
                       <Users className="h-4 w-4" />
                     </div>
                     <div>
-                      <h5 className="text-xs font-bold text-foreground">Syndicate Promoter Networks</h5>
+                      <h5 className="text-xs font-bold text-foreground">Direct Team & Promotion Partners</h5>
                       <p className="text-[11px] text-muted-foreground">
                         {isEnabled('syndicate_non_whatsapp_channels')
-                          ? 'Empowering promoters and everyday users to monetize their reach through viral campaigns.'
-                          : 'Empowering promoters and everyday users to monetize their reach through viral WhatsApp Status and community campaigns.'}
+                          ? 'Connecting participating promoters and local communities with businesses that need greater visibility.'
+                          : 'Connecting participating people and local communities with businesses through the promotional channels available to each campaign.'}
                       </p>
                     </div>
                   </div>
@@ -487,7 +487,7 @@ const AboutPage: React.FC = () => {
               <h2 className="text-lg font-bold text-foreground">Our Mission</h2>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              To make effective digital marketing and business growth accessible to every African business, merchant, and indie builder through intuitive AI tools and collaborative distribution.
+              To make business visibility more accessible by connecting Nigerian businesses with people, communities and digital advertising channels.
             </p>
           </CardContent>
         </Card>
@@ -501,7 +501,7 @@ const AboutPage: React.FC = () => {
               <h2 className="text-lg font-bold text-foreground">Our Vision</h2>
             </div>
             <p className="text-sm text-muted-foreground leading-relaxed">
-              To build a continent-wide digital ecosystem where businesses find loyal customers, promoters earn sustainable income, and African commerce scales globally.
+              To grow a trusted Nigerian advertising network where every business can build visibility and every person can contribute through meaningful connections.
             </p>
           </CardContent>
         </Card>
@@ -534,7 +534,7 @@ const AboutPage: React.FC = () => {
               feature: 'banner_ads',
               icon: Megaphone,
               title: "Get Visibility",
-              desc: "Use commercial Banner Ads and eligible featured exposure across GGD to increase high-intent brand visibility.",
+              desc: "Use available Banner Ads and featured placements to build visibility for your business.",
               color: "text-orange-500 bg-orange-500/10",
             },
             {
@@ -542,10 +542,10 @@ const AboutPage: React.FC = () => {
               icon: Users,
               title: "Promote & Reach",
               desc: isEnabled('credit_tasks')
-                ? "Use Credit Tasks for community promotion or work with verified Syndicate promoters for paid promotion."
+                ? "Use eligible Credit Tasks for community participation or work with the GGD Direct Team for managed promotion."
                 : isEnabled('syndicate_non_whatsapp_channels')
-                ? "Work with verified Syndicate promoters for paid multi-platform brand promotion with verified proof."
-                : "Work with verified Syndicate promoters for paid WhatsApp Status and community promotion with verified proof.",
+                ? "Work with the GGD Direct Team for managed promotion across the channels available for your campaign."
+                : "Work with the GGD Direct Team for managed promotion through the supported channels available to your campaign.",
               color: "text-purple-500 bg-purple-500/10",
             },
             {
@@ -600,15 +600,15 @@ const AboutPage: React.FC = () => {
                   if (isEnabled('banner_ads')) items.push('launch Banner Ads');
                   if (isEnabled('credit_tasks')) items.push('post promotional tasks');
                   if (items.length > 0) return `Craft marketing content with ${items.join(', ')}.`;
-                  return 'Launch targeted Syndicate campaigns with guaranteed audience delivery.';
+                  return 'Choose an available campaign option and review its audience, delivery requirements and pricing before launch.';
                 })(),
               },
               {
                 step: '03',
                 title: 'Reach Customers',
                 desc: isEnabled('syndicate_non_whatsapp_channels')
-                  ? 'Community members and verified Syndicate promoters amplify your reach across social platforms.'
-                  : 'Verified Syndicate promoters amplify your reach across high-view WhatsApp Status and group networks.',
+                  ? 'Participating people and local communities help extend campaign visibility across supported channels.'
+                  : 'The GGD Direct Team helps coordinate campaign distribution through supported channels and relevant communities.',
               },
               {
                 step: '04',

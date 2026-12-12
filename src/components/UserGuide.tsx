@@ -13,7 +13,6 @@ import guideHero from '@/assets/guide-hero.jpg';
 import flyerYtBoost from '@/assets/images/flyer_yt_boost_1789298427901.jpg';
 import flyerGuideGrowth from '@/assets/images/flyer_guide_growth_1789298441003.jpg';
 import flyerGuideTasks from '@/assets/images/flyer_guide_tasks_1789298456727.jpg';
-import flyerGuideSyndicate from '@/assets/images/flyer_guide_syndicate_1789298469399.jpg';
 import flyerGuideBannerAds from '@/assets/images/flyer_guide_bannerads_1789298482554.jpg';
 import { supabase } from '@/integrations/supabase/client';
 import { guideService } from '@/services/guideService';
@@ -51,7 +50,7 @@ const getSections = (
     keywords: 'welcome ggd ad network business growth marketing customers visibility discover get started',
     videoSection: 'guide_getting_started',
     actionTab: isEnabled('business_directory') ? 'directory' : 'syndicate',
-    actionLabel: isEnabled('business_directory') ? 'Explore Business Directory' : 'Explore Syndicate Hub',
+    actionLabel: isEnabled('business_directory') ? 'Explore Business Directory' : 'Explore GGD Promotion',
     flyerUrl: flyerGuideGrowth,
     flyerCaption: 'Official GGD Business Growth & Multi-Channel Discovery Flyer',
     content: (
@@ -71,8 +70,8 @@ const getSections = (
           <li>
             <strong>Promote:</strong>{' '}
             {isEnabled('credit_tasks')
-              ? 'use Credit Tasks for community promotion or verified Syndicate promoters for paid promotion.'
-              : 'work with verified Syndicate promoters for paid high-engagement audience promotion.'}
+              ? 'use eligible Credit Tasks for community participation or the GGD Direct Team for managed promotion.'
+              : 'work with the GGD Direct Team for managed promotion through the channels available for your campaign.'}
           </li>
           {isEnabled('youtube_boost') && (
             <li><strong>Boost Video:</strong> boost YouTube views, watch time hours, and channel subscribers.</li>
@@ -276,43 +275,43 @@ const getSections = (
             <p className="font-semibold text-foreground">The GGD credit loop</p>
             <p className="mt-1 text-sm text-muted-foreground">User A spends GGD credits → creates a promotion task → User B completes it → User B earns GGD credits → User B can use those credits for eligible GGD activities.</p>
           </div>
-          <p className="text-sm font-medium text-orange-600 dark:text-orange-400">Important: Credit Tasks are not the Syndicate system.</p>
+          <p className="text-sm font-medium text-orange-600 dark:text-orange-400">Important: Credit Tasks and Direct Team managed promotions are different services.</p>
         </div>
       ),
     });
   }
 
-  // 8. Syndicate (Core)
+  // 8. Direct Team managed promotion (Core)
   list.push({
-    title: 'Syndicate — Verified Paid Promotion Network',
-    badge: 'Promoters',
+    title: 'Direct Team — Managed Promotion Network',
+    badge: 'Direct Team',
     icon: <Users className="h-5 w-5" />,
     keywords: isEnabled('syndicate_non_whatsapp_channels')
-      ? 'syndicate verified promoter paid promotion whatsapp facebook instagram tiktok telegram proof earnings wallet payout'
-      : 'syndicate verified promoter paid promotion whatsapp status groups channel proof earnings wallet payout',
+      ? 'direct team managed promotion campaign whatsapp social channels proof earnings payout'
+      : 'direct team managed promotion campaign whatsapp status groups channels proof earnings payout',
     videoSection: 'guide_syndicate',
     actionTab: 'syndicate',
-    actionLabel: 'Open Syndicate Hub',
-    flyerUrl: flyerGuideSyndicate,
-    flyerCaption: 'Syndicate Professional Verified Promoter Network Flyer',
+    actionLabel: 'Open Direct Team',
+    flyerUrl: flyerGuideGrowth,
+    flyerCaption: 'GGD Direct Team Managed Promotion Guide',
     content: (
       <div className="space-y-3">
-        <p><strong>Syndicate</strong> is GGD's verified professional promotion network. Businesses fund paid campaigns and verified Syndicate promoters complete promotional work.</p>
+        <p><strong>GGD Direct Team</strong> is the managed promotion service within the wider advertising network. Businesses submit campaign requirements, and the team coordinates promotional delivery through the channels available for that campaign.</p>
         <ol className="list-decimal space-y-2 pl-5">
-          <li>A business creates and funds a Syndicate campaign.</li>
-          <li>A verified promoter accepts an available campaign.</li>
+          <li>A business submits a managed promotion request and reviews the campaign details.</li>
+          <li>The GGD Direct Team coordinates the approved promotional activity.</li>
           <li>
             {isEnabled('syndicate_non_whatsapp_channels')
-              ? 'The promoter carries out the required promotion on the specified channel.'
-              : 'The promoter carries out the required promotion on WhatsApp Status or WhatsApp Groups.'}
+              ? 'The team carries out the agreed promotion through the selected supported channel.'
+              : 'The team carries out the agreed WhatsApp or community promotion where selected and available.'}
           </li>
-          <li>The promoter submits proof/results when required.</li>
-          <li>The campaign is reviewed according to its approval mode and eligible earnings are paid.</li>
+          <li>Delivery evidence is submitted or recorded where the campaign requires it.</li>
+          <li>The campaign is reviewed against its stated requirements and payment is handled according to the agreed terms.</li>
         </ol>
         {isEnabled('credit_tasks') && (
           <div className="rounded-xl border p-4 bg-muted/30">
             <p className="font-semibold text-foreground">Two separate economies</p>
-            <p className="mt-1 text-sm text-muted-foreground">A Syndicate member keeps their normal GGD Credit Wallet and also has a separate Syndicate paid-earnings wallet. They are not the same balance.</p>
+            <p className="mt-1 text-sm text-muted-foreground">GGG Credits and any cash campaign earnings are separate balances. Check the relevant wallet for its available balance, eligibility and transaction status.</p>
           </div>
         )}
       </div>
@@ -387,7 +386,7 @@ const getSections = (
         <div className="space-y-3">
           <p><strong>GGG credits</strong> are the internal platform currency used for eligible GGD activities.</p>
           <p>Users may earn or obtain credits and spend them on eligible promotion, advertising or marketing features according to active platform rules.</p>
-          <p>Credit balances are separate from the <strong>Syndicate paid-earnings wallet</strong>.</p>
+          <p>Credit balances are separate from any <strong>cash campaign earnings</strong>.</p>
         </div>
       ),
     });
@@ -449,7 +448,7 @@ const getSections = (
       title: 'The Business Inside Your Business — 18-Sector Naira Revenue Lab',
       badge: 'Verified Business',
       icon: <Layers className="h-5 w-5" />,
-      keywords: 'business inside your business hidden revenue simulator naira 18 industries syndicate banner ads verified business management',
+      keywords: 'business inside your business hidden revenue simulator naira 18 industries direct team banner ads verified business management',
       actionTab: 'business-inside',
       actionLabel: 'Open Revenue Lab',
       flyerUrl: flyerGuideGrowth,
@@ -460,7 +459,7 @@ const getSections = (
           <ul className="list-disc space-y-2 pl-5">
             <li><strong>Searchable 18-Industry Playbook:</strong> Browse all 18 GGD Ad Network sectors (from Agriculture and Automobile to POS &amp; Fintech and Technology &amp; IT), each pre-populated with 3–4 realistic Nigerian hidden revenue streams.</li>
             <li><strong>Interactive Naira (₦) Simulator:</strong> Adjust customer volume, unit pricing (₦), and net operating margin sliders to estimate monthly gross revenue, net profit, annual upside, and payback time.</li>
-            <li><strong>Launch via GGD Syndicate &amp; Banner Ads:</strong> Open the promotion modal on any opportunity to copy ready-made WhatsApp hooks and banner headlines or launch directly into Syndicate and Banner Ad campaigns.</li>
+            <li><strong>Promote through GGD Direct Team &amp; Banner Ads:</strong> Open the promotion modal on any opportunity to copy ready-made WhatsApp hooks and banner headlines or launch directly into available Direct Team and Banner Ad campaigns.</li>
           </ul>
         </div>
       ),
@@ -501,7 +500,7 @@ const getSections = (
       actionLabel: 'Open Jingle Studio',
       content: (
         <div className="space-y-3">
-          <p>Create catchy audio brand jingles with Nigerian beats and voice promo scripts to boost recall across WhatsApp Status and social feeds.</p>
+          <p>Create audio branding and voice promo content to help your business stand out across the channels where you choose to share it.</p>
         </div>
       ),
     });
@@ -641,7 +640,7 @@ const UserGuide = () => {
             {[
               ['Get Discovered', 'Directory, storefront, products & services'],
               ['Get Visibility', 'Rich-media Banner Ads, slides & featured exposure'],
-              ['Promote & Grow', 'Credit Tasks, Syndicate promoters & Business Management'],
+              ['Promote & Grow', 'Credit Tasks, GGD Direct Team & Business Management'],
             ].map(([title, text]) => (
               <div key={title} className="rounded-xl bg-muted/60 p-4 border border-border/60">
                 <p className="font-black text-sm text-foreground">{title}</p>
@@ -654,7 +653,7 @@ const UserGuide = () => {
             <Input
               value={query}
               onChange={e => setQuery(e.target.value)}
-              placeholder="Search topics in the GGD Guide (e.g. ads, credits, syndicate, directory)..."
+              placeholder="Search topics in the GGD Guide (e.g. advertising, credits, Direct Team, directory)..."
               className="pl-9 h-11 text-sm bg-background border-border text-foreground font-medium"
             />
           </div>
@@ -823,7 +822,7 @@ const UserGuide = () => {
         <Card className="rounded-2xl">
           <CardContent className="py-12 text-center">
             <p className="font-bold text-base text-foreground">No guide section found</p>
-            <p className="mt-1 text-sm text-foreground/80 font-medium">Try keywords like ads, directory, credits, syndicate or content.</p>
+            <p className="mt-1 text-sm text-foreground/80 font-medium">Try keywords like advertising, directory, credits, Direct Team or content.</p>
           </CardContent>
         </Card>
       )}

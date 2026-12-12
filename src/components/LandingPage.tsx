@@ -68,6 +68,25 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
   const [searchEnabled, setSearchEnabled] = useState(true);
   const [howItWorksTab, setHowItWorksTab] = useState<'business' | 'earners'>('business');
 
+  // Rotate through every Nigerian state and the FCT in the hero headline.
+  const nigerianStates = [
+    'Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue',
+    'Borno', 'Cross River', 'Delta', 'Ebonyi', 'Edo', 'Ekiti', 'Enugu',
+    'Federal Capital Territory', 'Gombe', 'Imo', 'Jigawa', 'Kaduna', 'Kano',
+    'Katsina', 'Kebbi', 'Kogi', 'Kwara', 'Lagos', 'Nasarawa', 'Niger',
+    'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto', 'Taraba',
+    'Yobe', 'Zamfara',
+  ];
+  const [activeHeroState, setActiveHeroState] = useState(0);
+
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const rotation = window.setInterval(() => {
+      setActiveHeroState((current) => (current + 1) % nigerianStates.length);
+    }, 1900);
+    return () => window.clearInterval(rotation);
+  }, []);
+
   // Stats Intersection Observer & Visibility Trigger
   const statsRef = useRef<HTMLDivElement>(null);
   const [statsVisible, setStatsVisible] = useState(false);
@@ -216,8 +235,8 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
     },
     {
       icon: Users,
-      title: "A managed team of promoters, not strangers.",
-      description: "Our vetted network of active WhatsApp promoters post your flyer and text to their Status, groups, and channels.",
+      title: "Local promotion coordinated by the GGD Direct Team.",
+      description: "The GGD Direct Team coordinates campaign sharing through participating people and relevant WhatsApp communities.",
       color: "text-[#e74c3c] bg-[#e74c3c]/10"
     },
     {
@@ -255,10 +274,10 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
     }] : []),
     {
       icon: Users,
-      title: "Work With Promoters",
+      title: "Work With the GGD Direct Team",
       description: allowNonWhatsapp
-        ? "Partner with verified Syndicate promoters who share your business campaigns across WhatsApp, Facebook, Instagram, and TikTok."
-        : "Partner with verified Syndicate promoters who share your business campaigns across WhatsApp Status, Groups, and Channels.",
+        ? "Work with the GGD Direct Team to coordinate promotion through the channels supported for your campaign."
+        : "Work with the GGD Direct Team to coordinate WhatsApp and community promotion where available.",
       color: "text-purple-400 bg-purple-500/10"
     },
     ...(isEnabled('blog_creator') ? [{
@@ -324,7 +343,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
               onClick={() => navigate('/syndicate-register')}
               className="px-3 py-2 rounded-xl text-sm text-[#f39c12] hover:text-white hover:bg-white/[0.05] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
             >
-              <Users className="h-4 w-4 text-[#e67e22]" /> Join Syndicate
+              <Users className="h-4 w-4 text-[#e67e22]" /> Join Direct Team
             </button>
           </div>
 
@@ -399,7 +418,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                   onClick={() => { setMenuOpen(false); navigate('/syndicate-register'); }}
                   className="w-full min-h-[48px] bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 text-white text-sm font-bold rounded-xl shadow-lg cursor-pointer"
                 >
-                  <Users className="mr-2 h-4 w-4" /> Register as Syndicate Member
+                  <Users className="mr-2 h-4 w-4" /> Apply to Join Direct Team
                 </Button>
                 <div className="grid grid-cols-2 gap-3">
                   <Button
@@ -445,9 +464,20 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
 
               {/* Master Headline */}
               <h1 className="text-[2rem] sm:text-4xl md:text-5xl lg:text-[3.35rem] font-extrabold text-white leading-[1.12] tracking-[-0.02em] [text-wrap:balance] animate-fade-in">
-                Everyone Has Influence. Every{" "}
+                Everyone Has Influence.{" "}
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#e67e22] via-[#f39c12] to-[#e74c3c]">
-                  Business Deserves Visibility.
+                  Every Business Deserves Visibility
+                </span>
+                <span className="block mt-1 text-white">
+                  in{" "}
+                  <span
+                    key={nigerianStates[activeHeroState]}
+                    aria-live="polite"
+                    aria-atomic="true"
+                    className="inline-block min-w-[5ch] text-transparent bg-clip-text bg-gradient-to-r from-[#e67e22] via-[#f39c12] to-[#e74c3c] animate-fade-in"
+                  >
+                    {nigerianStates[activeHeroState]}.
+                  </span>
                 </span>
               </h1>
 
@@ -508,35 +538,91 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
               </div>
             </div>
 
-            {/* Hero Commercial Photograph Card */}
+            {/* Animated Nigeria Network Visual */}
             <div className="lg:col-span-5 relative group">
-              <div className="relative rounded-3xl overflow-hidden border border-white/[0.12] bg-[#1a1a1f] shadow-2xl">
-                <HomepageSectionImage
-                  src={heroImage.src}
-                  fallbackSrc={heroImage.fallbackSrc}
-                  alt={heroImage.alt}
-                  width={1200}
-                  height={900}
-                  className="w-full h-[270px] sm:h-[360px] lg:h-[410px] object-cover object-center group-hover:scale-[1.02] transition-transform duration-700"
-                  loading="eager"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#111114]/90 via-transparent to-transparent" />
-                <div className="absolute bottom-3.5 left-3.5 right-3.5 p-3.5 sm:p-4 rounded-2xl bg-[#111114]/85 backdrop-blur-md border border-white/[0.12] text-left">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-xl bg-[#e67e22]/20 border border-[#e67e22]/35 text-[#f39c12] flex items-center justify-center flex-shrink-0">
-                      <MessageCircle className="h-5 w-5" />
+              <div className="relative overflow-hidden rounded-3xl border border-[#e67e22]/30 bg-[#151519] shadow-[0_25px_80px_rgba(0,0,0,0.45)]">
+                <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(230,126,34,0.18),transparent_58%)]" />
+                <div className="relative p-5 sm:p-7">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] sm:text-xs font-extrabold tracking-[0.2em] text-[#f39c12] uppercase">People-powered reach</p>
+                      <p className="mt-1 text-sm sm:text-base font-bold text-white">One network. Local connections.</p>
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-bold text-white">Every Connection Counts</p>
-                      <p className="text-[11px] sm:text-xs text-gray-300 truncate">Local people, trusted connections and digital reach</p>
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                      NIGERIA
+                    </span>
+                  </div>
+
+                  <div className="relative mt-4">
+                    <svg viewBox="0 0 360 300" role="img" aria-label="Illustration of a connected network across Nigeria, with state connection points lighting up in sequence" className="w-full h-auto overflow-visible">
+                      <defs>
+                        <linearGradient id="ng-network-fill" x1="0" y1="0" x2="1" y2="1">
+                          <stop offset="0%" stopColor="#e67e22" stopOpacity="0.24" />
+                          <stop offset="100%" stopColor="#f39c12" stopOpacity="0.04" />
+                        </linearGradient>
+                        <filter id="ng-network-glow">
+                          <feGaussianBlur stdDeviation="3.5" result="blur" />
+                          <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+                        </filter>
+                      </defs>
+                      <path d="M83 24 L119 31 L145 20 L171 32 L199 29 L222 44 L247 43 L267 61 L292 72 L301 98 L289 119 L300 143 L282 165 L275 190 L256 205 L248 229 L222 237 L207 261 L178 266 L157 251 L132 256 L111 239 L87 237 L74 216 L57 207 L53 183 L39 164 L49 139 L39 115 L54 96 L52 72 L69 58 Z" fill="url(#ng-network-fill)" stroke="#e67e22" strokeOpacity="0.75" strokeWidth="2.2" strokeLinejoin="round" />
+                      <path d="M83 24 L119 31 L145 20 L171 32 L199 29 L222 44 L247 43 L267 61 L292 72 L301 98 L289 119 L300 143 L282 165 L275 190 L256 205 L248 229 L222 237 L207 261 L178 266 L157 251 L132 256 L111 239 L87 237 L74 216 L57 207 L53 183 L39 164 L49 139 L39 115 L54 96 L52 72 L69 58 Z" fill="none" stroke="#f39c12" strokeOpacity="0.22" strokeWidth="1" strokeDasharray="3 7" />
+                      <g stroke="#e67e22" strokeOpacity="0.28" strokeWidth="1.2">
+                        <path d="M180 148 L88 75 M180 148 L125 51 M180 148 L224 62 M180 148 L274 100 M180 148 L270 174 M180 148 L224 230 M180 148 L154 239 M180 148 L83 190 M180 148 L63 130 M180 148 L235 130 M180 148 L125 155 M180 148 L190 205" />
+                      </g>
+                      <g fill="#f39c12" fillOpacity="0.82">
+                        <circle cx="88" cy="75" r="3.2" /><circle cx="125" cy="51" r="3.2" /><circle cx="224" cy="62" r="3.2" />
+                        <circle cx="274" cy="100" r="3.2" /><circle cx="270" cy="174" r="3.2" /><circle cx="224" cy="230" r="3.2" />
+                        <circle cx="154" cy="239" r="3.2" /><circle cx="83" cy="190" r="3.2" /><circle cx="63" cy="130" r="3.2" />
+                        <circle cx="235" cy="130" r="3.2" /><circle cx="125" cy="155" r="3.2" /><circle cx="190" cy="205" r="3.2" />
+                      </g>
+                      <g transform="translate(180 148)">
+                        <circle r="25" fill="#e67e22" fillOpacity="0.08" />
+                        <circle r="14" fill="#e67e22" fillOpacity="0.16" stroke="#f39c12" strokeOpacity="0.8" />
+                        <circle r="5" fill="#f39c12" filter="url(#ng-network-glow)" />
+                        <text y="34" textAnchor="middle" fill="#f8fafc" fontSize="9" fontWeight="700" letterSpacing="1.5">CONNECTED</text>
+                      </g>
+                      <g transform="translate(0 0)">
+                        <circle cx="224" cy="62" r="12" fill="#f39c12" fillOpacity="0.16" className="animate-ping" style={{ transformOrigin: "224px 62px" }} />
+                      </g>
+                      {[
+                        [82,75],[125,51],[160,42],[198,43],[224,62],[258,76],[274,100],[286,132],[270,174],[250,205],
+                        [224,230],[190,245],[154,239],[125,225],[96,216],[83,190],[63,160],[63,130],[85,105],[110,90],
+                        [145,85],[180,82],[210,100],[238,118],[245,150],[225,170],[200,190],[175,210],[145,190],[120,170],
+                        [100,145],[145,125],[180,120],[205,145],[180,175],[155,155],[120,130]
+                      ].map(([x, y], index) => (
+                        <g key={index}>
+                          {index === activeHeroState && (
+                            <circle cx={x} cy={y} r="10" fill="#f39c12" fillOpacity="0.22" className="animate-ping" />
+                          )}
+                          <circle cx={x} cy={y} r={index === activeHeroState ? 5.5 : 2.4} fill={index === activeHeroState ? "#fff1d6" : "#e67e22"} fillOpacity={index === activeHeroState ? 1 : 0.72} filter={index === activeHeroState ? "url(#ng-network-glow)" : undefined} />
+                        </g>
+                      ))}
+                    </svg>
+                  </div>
+
+                  <div className="mt-1 rounded-2xl border border-[#e67e22]/25 bg-black/35 px-4 py-3.5">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-gray-400">State spotlight</p>
+                    <div className="mt-1 flex items-center justify-between gap-3">
+                      <p key={nigerianStates[activeHeroState]} className="text-xl sm:text-2xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-[#e67e22] via-[#f39c12] to-[#e74c3c] animate-fade-in">
+                        {nigerianStates[activeHeroState]}
+                      </p>
+                      <span className="text-[10px] sm:text-xs text-gray-400 text-right">Connections lighting up<br />across Nigeria</span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-1.5" aria-hidden="true">
+                      {nigerianStates.map((state, index) => (
+                        <span key={state} className={`h-1.5 rounded-full transition-all duration-500 ${index === activeHeroState ? 'w-5 bg-[#f39c12] shadow-[0_0_10px_rgba(243,156,18,0.8)]' : 'w-1.5 bg-white/20'}`} />
+                      ))}
                     </div>
                   </div>
+                  <p className="mt-3 text-center text-[10px] sm:text-xs text-gray-500">Illustrative network visual · State names cycle through all 36 states and the FCT</p>
                 </div>
               </div>
             </div>
+            </div>
           </div>
         </div>
-      </div>
 
       {/* The Problem We Are Solving Section */}
       <section id="problem-solving" className="relative border-b border-white/[0.07] bg-[#141417] py-14 sm:py-20 overflow-hidden">
@@ -957,15 +1043,15 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                       isEnabled('blog_creator') && "Craft marketing copy with AI Content Assistant",
                       isEnabled('banner_ads') && "launch Banner Ads",
                       isEnabled('credit_tasks') && "post promotional tasks",
-                      "launch verified Syndicate campaigns"
+                      "request managed promotion through the GGD Direct Team"
                     ].filter(Boolean).join(", or ") + "."
                   },
                   {
                     step: "03",
                     title: "Reach Customers",
                     desc: allowNonWhatsapp
-                      ? "Community members and verified Syndicate promoters amplify your reach across social platforms and websites."
-                      : "Verified Syndicate promoters amplify your reach across high-intent WhatsApp communities."
+                      ? "Participating people and local communities help extend your campaign visibility across supported channels."
+                      : "The GGD Direct Team coordinates campaign distribution through WhatsApp and relevant communities where available."
                   },
                   {
                     step: "04",
@@ -996,7 +1082,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
             </div>
           </div>
         ) : (
-          /* Dedicated 4-Step Earning Guide: Community Credit Tasks + WhatsApp Syndicate */
+          /* Participation Guide: Community Credit Tasks + GGD Direct Team */
           <div className="space-y-10">
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
               {[
@@ -1004,7 +1090,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                   step: "01",
                   badge: "Get Started",
                   title: "Sign Up & Choose Your Channel",
-                  desc: "Create an account to explore available community tasks or apply to join the verified promoter network.",
+                  desc: "Create an account to explore eligible community tasks or apply to join the GGD Direct Team partner network.",
                   icon: Users,
                 },
                 {
@@ -1018,14 +1104,14 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                   step: "03",
                   badge: "Proof Review",
                   title: "Submit Screenshot Proof",
-                  desc: "Upload clear screenshot evidence showing your completed engagement or live WhatsApp Status view count. Automated and human audits verify your delivery fast.",
+                  desc: "Submit the evidence requested for your activity or campaign. Reviews follow the instructions and approval requirements shown for that activity.",
                   icon: BadgeCheck,
                 },
                 {
                   step: "04",
                   badge: "Payouts & Rewards",
-                  title: "Withdraw Cash, Airtime & Data",
-                  desc: "Receive eligible campaign rewards or use GGG Credits through the redemption options available on the platform. Rewards depend on approved activity and applicable terms.",
+                  title: "Receive Approved Rewards",
+                  desc: "Eligible campaign payments and GGG Credit options follow the approval, wallet and redemption rules displayed on the platform.",
                   icon: Coins,
                 }
               ].map((item, idx) => {
@@ -1067,7 +1153,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                 size="lg"
                 className="w-full sm:w-auto min-h-[52px] bg-emerald-600 hover:bg-emerald-700 text-white px-8 text-base font-bold shadow-lg shadow-emerald-600/20 rounded-2xl transition-all cursor-pointer"
               >
-                Apply as Syndicate Promoter <ArrowRight className="ml-2 h-5 w-5" />
+                Apply to Join Direct Team <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
               <Button
                 type="button"
@@ -1249,7 +1335,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                     desc: "Amplify your message through " + [
                       isEnabled('banner_ads') && "commercial Banner Ads",
                       isEnabled('credit_tasks') && "community credit tasks",
-                      "verified Syndicate promoter campaigns"
+                      "GGD Direct Team managed campaigns"
                     ].filter(Boolean).join(", ") + "."
                   },
                   {
@@ -1286,13 +1372,13 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
           <div className="text-center mb-10 sm:mb-12 space-y-2.5">
             <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-[#f39c12]">
               <Coins className="h-3.5 w-3.5" />
-              <span>{isEnabled('credit_tasks') ? 'Two Distinct Channels' : 'Verified Syndicate Network'}</span>
+              <span>{isEnabled('credit_tasks') ? 'Two Distinct Channels' : 'GGD Direct Team'}</span>
             </p>
             <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white [text-wrap:balance]">Your Influence Has Value</h2>
             <p className="text-gray-300 max-w-2xl mx-auto text-sm sm:text-base leading-relaxed">
               {isEnabled('credit_tasks')
                 ? 'Everyday people can participate through available community tasks or apply for verified paid promotional campaigns. Each pathway has its own requirements and rewards.'
-                : 'Partner with verified Syndicate promoters to amplify your message across targeted WhatsApp audiences with proof of delivery.'}
+                : 'Work with the GGD Direct Team to coordinate promotion through the supported channels and communities for your campaign.'}
             </p>
           </div>
 
@@ -1350,12 +1436,12 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
               </Card>
             )}
 
-            {/* Syndicate Card */}
+            {/* Direct Team Card */}
             <Card className="bg-[#1a1520] border-purple-500/25 rounded-3xl overflow-hidden flex flex-col w-full shadow-lg">
               <CardContent className="p-6 sm:p-8 space-y-5 flex-1 flex flex-col">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-bold uppercase tracking-wider text-purple-300">
-                    Paid Syndicate Network
+                    GGD Direct Team
                   </span>
                   <span className="text-gray-400">Real Paid Rewards</span>
                 </div>
@@ -1364,26 +1450,26 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                   <div className="h-12 w-12 rounded-2xl bg-purple-500/15 text-purple-400 flex items-center justify-center">
                     <Users className="h-6 w-6" />
                   </div>
-                  <h3 className="text-xl font-extrabold text-white">Syndicate Promoters</h3>
+                  <h3 className="text-xl font-extrabold text-white">Direct Team Partners</h3>
                   <p className="text-sm text-gray-300 leading-relaxed">
                     {allowNonWhatsapp
-                      ? 'Verified promoters take on eligible paid campaigns and share business offers through the channels supported for each campaign, submitting proof as required.'
-                      : 'Verified promoters take on eligible paid campaigns and share business offers through WhatsApp Status, Groups or Channels, submitting proof as required.'}
+                      ? 'The GGD Direct Team coordinates eligible paid campaigns through the channels supported for each campaign, with delivery evidence submitted as required.'
+                      : 'The GGD Direct Team coordinates eligible WhatsApp and community campaigns, with delivery evidence submitted as required.'}
                   </p>
                 </div>
 
                 <div className="space-y-2.5 bg-black/25 rounded-2xl p-4 sm:p-5 border border-white/[0.06] text-xs sm:text-sm text-gray-300">
-                  <p className="font-semibold text-purple-300">How the Syndicate Economy Works:</p>
+                  <p className="font-semibold text-purple-300">How Direct Team Promotion Works:</p>
                   <ul className="space-y-1.5 list-disc list-inside text-gray-300">
                     <li>Businesses create campaigns to reach <strong className="text-white">selected audiences</strong> through supported promotional channels.</li>
-                    <li>Verified Syndicate promoters share content and upload <strong className="text-white">proof of posting</strong>.</li>
-                    <li>Promoters earn cash rewards into their <strong className="text-white">separate Syndicate wallet</strong>.</li>
+                    <li>Direct Team partners carry out assigned promotional activities and submit <strong className="text-white">required delivery evidence</strong>.</li>
+                    <li>Eligible campaign payments are tracked separately from GGG Credits in the applicable earnings balance.</li>
                   </ul>
                 </div>
 
                 <div className="pt-2 mt-auto">
                   <Button onClick={() => navigate('/syndicate-register')} className="w-full min-h-[48px] bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white font-bold rounded-2xl cursor-pointer">
-                    Become a Syndicate Promoter <ArrowRight className="ml-2 h-4 w-4" />
+                    Apply to Join Direct Team <ArrowRight className="ml-2 h-4 w-4" />
                   </Button>
                 </div>
               </CardContent>
@@ -1415,7 +1501,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                   { step: "1. Generate", desc: "Draft high-converting articles and promo copy tailored to your business." },
                   { step: "2. Edit & Save", desc: "Refine content in the editor and save to your private drafts library." },
                   { step: "3. Publish", desc: "Publish content to build organic search and platform discoverability." },
-                  { step: "4. Promote", desc: "Link content directly to Banner Ads or Syndicate campaigns for maximum reach." },
+                  { step: "4. Promote", desc: "Connect content with Banner Ads or GGD Direct Team managed campaigns." },
                 ].map((item, i) => (
                   <div key={i} className="bg-black/25 border border-white/[0.07] rounded-2xl p-4 sm:p-5 text-left sm:text-center space-y-1.5">
                     <h4 className="text-xs sm:text-sm font-bold text-purple-300">{item.step}</h4>
@@ -1469,7 +1555,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
           if (waGroupLink) {
             window.open(waGroupLink, '_blank');
           } else {
-            window.open('https://wa.me/2348131107416?text=' + encodeURIComponent('Hello GGD Ad Network Support, I have a question about the platform.'), '_blank');
+            window.open('https://wa.me/2347043537401?text=' + encodeURIComponent('Hello GGD Ad Network Support, I have a question about the platform.'), '_blank');
           }
         }}
       />
@@ -1623,7 +1709,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
               onClick={() => navigate('/syndicate-register')}
               className="text-xs text-[#f39c12] hover:text-white hover:underline font-medium transition-colors cursor-pointer"
             >
-              Become a promoter
+              Apply to Join Direct Team
             </button>
           </div>
         </div>

@@ -14,9 +14,9 @@ export const GuideDedicatedPage: React.FC = () => {
     <div className="min-h-screen bg-background text-foreground flex flex-col">
       <MetaTags
         title="GGD User Guide & Growth Academy"
-        description="Comprehensive guide on how to launch social syndicate campaigns, earn as a promoter, and scale sales on GGD Ad Network."
+        description="Learn how to use GGD Ad Network: discover advertising options, promote businesses, participate in eligible tasks, use GGG Credits and grow your visibility through local connections."
         badge="USER GUIDE"
-        keywords={['GGD guide', 'syndicate tutorial', 'how to earn on WhatsApp', 'Nigeria ad promotions', 'community credit tasks']}
+        keywords={['GGD user guide', 'digital advertising Nigeria', 'business promotion Nigeria', 'GGD Direct Team', 'GGG Credits', 'WhatsApp advertising', 'local advertising network']}
       />
       {/* Top Navbar */}
       <header className="sticky top-0 z-40 border-b border-border/80 bg-background/95 backdrop-blur-md">
