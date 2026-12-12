@@ -623,7 +623,6 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
             </div>
           </div>
         </div>
-      </div>
 
       {/* The Problem We Are Solving Section */}
       <section id="problem-solving" className="relative border-b border-white/[0.07] bg-[#141417] py-14 sm:py-20 overflow-hidden">
