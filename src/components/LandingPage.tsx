@@ -66,7 +66,6 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
   const [liveStats, setLiveStats] = useState({ impressions: 0, campaigns: 0, sites: 0 });
   const [verifiedWhatsappReach, setVerifiedWhatsappReach] = useState<number | null>(null);
   const [searchEnabled, setSearchEnabled] = useState(true);
-  const [landingNavSticky, setLandingNavSticky] = useState(true);
   const [howItWorksTab, setHowItWorksTab] = useState<'business' | 'earners'>('business');
 
   // Rotate through every Nigerian state and the FCT in the hero headline.
@@ -120,8 +119,6 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
       .then(({ data }) => { if (data?.value) setWaGroupLink(data.value); });
     supabase.from('app_settings').select('value').eq('key', 'landing_search_enabled').maybeSingle()
       .then(({ data }) => { if (data?.value === 'false') setSearchEnabled(false); });
-    supabase.from('app_settings').select('value').eq('key', 'landing_nav_sticky').maybeSingle()
-      .then(({ data }) => { if (data?.value !== null && data?.value !== undefined) setLandingNavSticky(data.value !== 'false'); });
 
     if (false) {
       // When WhatsApp positioning is ON, query ONLY real verified WhatsApp reach from approved syndicate submissions/assignments
@@ -307,7 +304,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
     <div className="min-h-screen overflow-x-clip bg-[#111114] dark text-foreground font-['Plus_Jakarta_Sans',system-ui,sans-serif] antialiased selection:bg-[#e67e22] selection:text-white">
       {/* Navigation */}
       <nav
-        className={`${landingNavSticky ? "sticky top-0" : "relative"} z-50 bg-[#141417]/95 backdrop-blur-xl border-t-2 border-t-[#e67e22] border-b border-white/[0.08] shadow-sm`}
+        className="fixed top-0 left-0 right-0 z-50 w-full bg-[#141417]/95 backdrop-blur-xl border-t-2 border-t-[#e67e22] border-b border-white/[0.08] shadow-sm"
         aria-label="Main navigation"
       >
         <div className="container mx-auto px-4 sm:px-6 max-w-6xl h-16 flex items-center justify-between gap-3">
@@ -390,6 +387,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
           </div>
         </div>
       </nav>
+      <div aria-hidden="true" className="h-16 w-full" />
 
       {/* Mobile App-Style Drawer */}
       {menuOpen && (
