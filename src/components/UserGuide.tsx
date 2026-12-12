@@ -276,13 +276,13 @@ const getSections = (
             <p className="font-semibold text-foreground">The GGD credit loop</p>
             <p className="mt-1 text-sm text-muted-foreground">User A spends GGD credits → creates a promotion task → User B completes it → User B earns GGD credits → User B can use those credits for eligible GGD activities.</p>
           </div>
-          <p className="text-sm font-medium text-orange-600 dark:text-orange-400">Important: Credit Tasks are not the Syndicate system.</p>
+          <p className="text-sm font-medium text-orange-600 dark:text-orange-400">Important: Credit Tasks and Direct Team managed promotions are different services.</p>
         </div>
       ),
     });
   }
 
-  // 8. Syndicate (Core)
+  // 8. Direct Team managed promotion (Core)
   list.push({
     title: 'Direct Team — Managed Promotion Network',
     badge: 'Promoters',
@@ -449,7 +449,7 @@ const getSections = (
       title: 'The Business Inside Your Business — 18-Sector Naira Revenue Lab',
       badge: 'Verified Business',
       icon: <Layers className="h-5 w-5" />,
-      keywords: 'business inside your business hidden revenue simulator naira 18 industries syndicate banner ads verified business management',
+      keywords: 'business inside your business hidden revenue simulator naira 18 industries direct team banner ads verified business management',
       actionTab: 'business-inside',
       actionLabel: 'Open Revenue Lab',
       flyerUrl: flyerGuideGrowth,
