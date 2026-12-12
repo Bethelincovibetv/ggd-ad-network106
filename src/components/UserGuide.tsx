@@ -284,7 +284,7 @@ const getSections = (
   // 8. Direct Team managed promotion (Core)
   list.push({
     title: 'Direct Team — Managed Promotion Network',
-    badge: 'Promoters',
+    badge: 'Direct Team',
     icon: <Users className="h-5 w-5" />,
     keywords: isEnabled('syndicate_non_whatsapp_channels')
       ? 'direct team managed promotion campaign whatsapp social channels proof earnings payout'
