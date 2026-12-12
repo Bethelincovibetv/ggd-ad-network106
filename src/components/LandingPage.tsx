@@ -235,8 +235,8 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
     },
     {
       icon: Users,
-      title: "A managed team of promoters, not strangers.",
-      description: "Our vetted network of active WhatsApp promoters post your flyer and text to their Status, groups, and channels.",
+      title: "Local promotion coordinated by the GGD Direct Team.",
+      description: "The GGD Direct Team coordinates campaign sharing through participating people and relevant WhatsApp communities.",
       color: "text-[#e74c3c] bg-[#e74c3c]/10"
     },
     {
@@ -274,7 +274,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
     }] : []),
     {
       icon: Users,
-      title: "Work With Promoters",
+      title: "Work With the GGD Direct Team",
       description: allowNonWhatsapp
         ? "Work with the GGD Direct Team to coordinate promotion through the channels supported for your campaign."
         : "Work with the GGD Direct Team to coordinate WhatsApp and community promotion where available.",
@@ -1453,8 +1453,8 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                   <h3 className="text-xl font-extrabold text-white">Direct Team Partners</h3>
                   <p className="text-sm text-gray-300 leading-relaxed">
                     {allowNonWhatsapp
-                      ? 'Verified promoters take on eligible paid campaigns and share business offers through the channels supported for each campaign, submitting proof as required.'
-                      : 'Verified promoters take on eligible paid campaigns and share business offers through WhatsApp Status, Groups or Channels, submitting proof as required.'}
+                      ? 'The GGD Direct Team coordinates eligible paid campaigns through the channels supported for each campaign, with delivery evidence submitted as required.'
+                      : 'The GGD Direct Team coordinates eligible WhatsApp and community campaigns, with delivery evidence submitted as required.'}
                   </p>
                 </div>
 
@@ -1709,7 +1709,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
               onClick={() => navigate('/syndicate-register')}
               className="text-xs text-[#f39c12] hover:text-white hover:underline font-medium transition-colors cursor-pointer"
             >
-              Become a promoter
+              Apply to Join Direct Team
             </button>
           </div>
         </div>
